@@ -23,7 +23,17 @@ if('IntersectionObserver' in window)new IntersectionObserver(entries=>{if(!entri
 if('IntersectionObserver' in window&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const observer=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){entry.target.classList.add('visible');observer.unobserve(entry.target);}}},{threshold:.08});document.querySelectorAll('.island-story,.widget-copy,.preferences-copy,.download-heading,.faq>div:first-child').forEach(item=>{item.classList.add('reveal');observer.observe(item);});}
 function safeHTTPS(value){try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:null;}catch{return null;}}
 function applyDownload(platform,url){const valid=safeHTTPS(url);if(!valid)return;const link=$(platform+'-download');link.href=valid;link.target='_blank';link.rel='noopener noreferrer';link.removeAttribute('aria-disabled');link.textContent=platform==='ios'?(new URL(valid).hostname==='testflight.apple.com'?'加入 iOS TestFlight 测试 ↗':'获取 iOS 版本 ↗'):'获取 Android 版本 ↗';$(platform+'-status').textContent='可获取';$(platform+'-description').textContent=platform==='ios'?'灵动岛与桌面小组件。':'查看 Android 版本。';}
-(async()=>{try{const response=await fetch('/api/public/downloads',{signal:AbortSignal.timeout(8000),credentials:'omit'});if(!response.ok)throw new Error('Unavailable');const data=await response.json();applyDownload('ios',data.ios);applyDownload('android',data.android);for(const key of ['privacy','terms']){const url=safeHTTPS(data[key]);if(url){const link=$(key+'-link');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.hidden=false;}}if(data.ios||data.android)$('download-note').textContent='选择你的设备，开始关注。';}catch{$('download-note').textContent='下载状态暂不可用，请稍后刷新。';}})();
+function applyMacDownload(release){
+ if(!release||release.architectures?.join(',')!=='arm64,x86_64'||release.minimum_macos!=='14.0'||release.channel!=='beta'||release.notarized!==false)return false;
+ const url=safeHTTPS(release.url),zip=safeHTTPS(release.zip_url),checksums=safeHTTPS(release.checksums_url);
+ const prefix='https://github.com/evanpanan/Nosce-Island/releases/download/';
+ if(!url?.startsWith(prefix)||!zip?.startsWith(prefix)||!checksums?.startsWith(prefix)||!/^[a-f0-9]{64}$/.test(release.sha256||''))return false;
+ const link=$('mac-download');link.href=url;link.rel='noopener noreferrer';link.removeAttribute('aria-disabled');link.textContent='下载 Mac 测试版';
+ $('mac-status').textContent='测试版';$('mac-version').textContent=release.version+' · Universal';
+ for(const [id,value]of [['mac-zip',zip],['mac-checksums',checksums]]){const item=$(id);item.href=value;item.rel='noopener noreferrer';item.hidden=false;}
+ return true;
+}
+(async()=>{try{const response=await fetch('/api/public/downloads',{signal:AbortSignal.timeout(8000),credentials:'omit'});if(!response.ok)throw new Error('Unavailable');const data=await response.json();const hasMac=applyMacDownload(data.mac);applyDownload('ios',data.ios);applyDownload('android',data.android);for(const key of ['privacy','terms']){const url=safeHTTPS(data[key]);if(url){const link=$(key+'-link');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.hidden=false;}}if(hasMac||data.ios||data.android)$('download-note').textContent='选择适合你的设备。Mac 测试版同时支持 Apple 芯片与 Intel。';}catch{$('download-note').textContent='下载状态暂不可用，请稍后刷新。';}})();
 $('year').textContent=String(new Date().getFullYear());
 
 // A single public connection feeds every surface on the website, not the iOS widgets.

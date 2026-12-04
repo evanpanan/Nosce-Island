@@ -18,10 +18,10 @@ test -d "$app"
 # Verify every embedded Mach-O, not just the top-level executable.
 while IFS= read -r -d '' binary; do
   if file "$binary" | grep -q 'Mach-O'; then
-    lipo -verify_arch arm64 x86_64 "$binary"
+    lipo "$binary" -verify_arch arm64 x86_64
   fi
 done < <(find "$app" -type f -print0)
-lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/NosceIslandMac"
+lipo "$app/Contents/MacOS/NosceIslandMac" -verify_arch arm64 x86_64
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" == '14.0' ]]
 # Ad-hoc signing checks integrity only. This is deliberately not labelled notarized.
 if [[ -d "$app/Contents/Frameworks" ]]; then
