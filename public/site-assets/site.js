@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const demoAssets={BTC:{price:'$78,382.00',change:'+1.03%'},ETH:{price:'$2,684.30',change:'+0.86%'},SOL:{price:'$93.18',change:'+2.17%'}};
 const island=$('island');let pinned=false,hovered=false,focused=false,current='BTC';
-function renderIsland(){const expanded=pinned||hovered||focused;island.classList.toggle('is-open',expanded);island.setAttribute('aria-expanded',String(expanded));island.querySelector('.island-expanded').setAttribute('aria-hidden',String(!expanded));island.querySelector('.island-compact').setAttribute('aria-hidden',String(expanded));island.setAttribute('aria-label',`${expanded?'收起':'展开'} ${current} 灵动岛演示；点击${pinned?'取消固定':'固定'}`);$('demo-instruction').textContent=pinned?'已固定展开 · 再次点击灵动岛收起':'悬停灵动岛展开 · 点击固定';}
+function renderIsland(){const expanded=pinned||hovered||focused;island.classList.toggle('is-open',expanded);island.setAttribute('aria-expanded',String(expanded));island.querySelector('.island-expanded').setAttribute('aria-hidden',String(!expanded));island.querySelector('.island-compact').setAttribute('aria-hidden',String(expanded));island.setAttribute('aria-label',`${expanded?'收起':'展开'} ${current} 灵动岛演示；点击${pinned?'取消固定':'固定'}`);}
 island.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'){hovered=true;renderIsland();}});
 island.addEventListener('pointerleave',()=>{hovered=false;renderIsland();});
 island.addEventListener('focus',()=>{if(island.matches(':focus-visible')){focused=true;renderIsland();}});
@@ -10,12 +10,11 @@ island.addEventListener('blur',()=>{focused=false;renderIsland();});
 island.addEventListener('click',()=>{pinned=!pinned;if(!pinned){hovered=false;focused=false;}renderIsland();});
 island.addEventListener('keydown',event=>{if(event.key==='Escape'){pinned=false;focused=false;hovered=false;renderIsland();}});
 document.querySelectorAll('[data-asset]').forEach(button=>button.addEventListener('click',()=>{current=button.dataset.asset;document.querySelectorAll('[data-asset]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));renderMarket();renderIsland();}));
-const sizeNotes={small:'小号 · 一个重点',medium:'中号 · 多资产并排',large:'大号 · 自选尽览'};
-document.querySelectorAll('[data-size][type=button]').forEach(button=>button.addEventListener('click',()=>{const size=button.dataset.size;document.querySelectorAll('[data-size][type=button]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));const widget=document.querySelector('.market-widget');widget.dataset.size=size;widget.setAttribute('aria-label',({small:'小号',medium:'中号',large:'大号'}[size])+'小组件示例');$('widget-caption').textContent=sizeNotes[size];}));
+document.querySelectorAll('[data-size][type=button]').forEach(button=>button.addEventListener('click',()=>{const size=button.dataset.size;document.querySelectorAll('[data-size][type=button]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));const widget=document.querySelector('.market-widget');widget.dataset.size=size;widget.setAttribute('aria-label',({small:'小号',medium:'中号',large:'大号'}[size])+'小组件示例');}));
 document.querySelectorAll('[data-colors]').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('[data-colors]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));document.querySelector('.preferences-preview').classList.toggle('red-up',button.dataset.colors==='red-up');}));
 // Rotation only starts on request, advances calmly, and ends after three changes.
 let rotation=null,rotationSteps=0;
-function stopRotation(){clearInterval(rotation);rotation=null;$('demo-play').textContent='播放轮播演示';$('demo-play').setAttribute('aria-pressed','false');}
+function stopRotation(){clearInterval(rotation);rotation=null;$('demo-play').textContent='轮播';$('demo-play').setAttribute('aria-pressed','false');}
 $('demo-play').addEventListener('click',()=>{if(rotation){stopRotation();return;}rotationSteps=0;$('demo-play').textContent='暂停轮播';$('demo-play').setAttribute('aria-pressed','true');rotation=setInterval(()=>{const assets=Object.keys(demoAssets),next=assets[(assets.indexOf(current)+1)%assets.length];document.querySelector('[data-asset="'+next+'"]').click();if(++rotationSteps>=3)stopRotation();},5000);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopRotation();});
 if('IntersectionObserver' in window)new IntersectionObserver(entries=>{if(!entries[0].isIntersecting)stopRotation();}).observe($('experience'));
@@ -35,7 +34,7 @@ function applyMacDownload(release){
 }
 let macDownloadReady=false,otherDownloadReady=false,downloadStatusError=false;
 function renderDownloadNote(){
- $('download-note').textContent=macDownloadReady?'Mac 测试版同时支持 Apple 芯片与 Intel。':otherDownloadReady?'选择适合你的设备。':downloadStatusError?'部分下载状态暂不可用，请稍后刷新。':'公开下载尚未开放。';
+ const note=$('download-note');note.hidden=macDownloadReady||otherDownloadReady||!downloadStatusError;note.textContent=note.hidden?'':'下载状态暂不可用，请刷新重试。';
 }
 // Mac releases are static public metadata: database outages must not hide downloads.
 (async()=>{try{const response=await fetch('/site-assets/mac-release.json',{signal:AbortSignal.timeout(8000),credentials:'omit',cache:'no-store'});if(!response.ok)throw new Error('Unavailable');macDownloadReady=applyMacDownload(await response.json());}catch{downloadStatusError=true;}renderDownloadNote();})();
@@ -66,8 +65,8 @@ function renderMarket(){
  const values=Object.values(quotes),allFresh=['BTC','ETH','SOL'].every(symbol=>quotes[symbol]&&now-quotes[symbol].receivedAt<15000);
  $('widget-source').textContent=allFresh?'Hyperliquid':values.length?'部分行情未更新':'连接中';
  $('widget-received').textContent=values.length?'收到 '+timeLabel(Math.min(...values.map(item=>item.receivedAt))):'等待行情';
- $('list-source').textContent=allFresh?'Hyperliquid · 合约标记价格':'公开行情 · 等待连接 / 更新';
- $('feed-status').textContent=fresh?`Hyperliquid · 合约标记价 · ${quote.transport==='stream'?'实时推送':'每 5 秒检查'} · 收到 ${timeLabel(quote.receivedAt)}`:quote?`连接暂不可用 · 保留 ${timeLabel(quote.receivedAt)} 的报价，可切换模拟演示`:(feedState==='connecting'?'正在连接 Hyperliquid…':'行情暂未连接 · 可体验模拟演示');
+ $('list-source').textContent=allFresh?'Hyperliquid · 合约标记价格':'等待行情';
+ $('feed-status').textContent=fresh?`Hyperliquid · 标记价 · ${timeLabel(quote.receivedAt)}`:quote?`连接中断 · 报价时间 ${timeLabel(quote.receivedAt)}`:(feedState==='connecting'?'正在连接 Hyperliquid…':'行情未连接');
 }
 const publicFeed=new NoscePublicMarket.PublicMarketFeed(quote=>{liveQuotes[quote.symbol]=quote;if(feedMode==='live'){recordHistory(quote);scheduleMarketRender();}},state=>{feedState=state;if(feedMode==='live')scheduleMarketRender();});
 function simulateTick(){const now=Date.now(),bases={BTC:78382,ETH:2684.3,SOL:93.18};for(const [index,symbol]of Object.keys(bases).entries()){const base=bases[symbol],price=base*(1+.0012*Math.sin(now/9000+index*1.8));const quote={symbol,price,change:(price/(base/(1+(index===1?-.0086:.0103)))-1)*100,receivedAt:now};simulatedQuotes[symbol]=quote;recordHistory(quote);}renderMarket();}
