@@ -1,0 +1,27 @@
+import Foundation
+
+@main enum MacChecks {
+    static func main() {
+        var list = MacWatchlist(["hl:BTC", "stock:NASDAQ:XMAX", "hl:ETH", "hl:SOL", "hl:BTC", "", "bad"])
+        precondition(list.ids == ["hl:BTC", "stock:NASDAQ:XMAX", "hl:ETH", "hl:SOL"])
+        list.move("stock:NASDAQ:XMAX", before: "hl:BTC")
+        precondition(list.display(isPro: false) == ["stock:NASDAQ:XMAX"])
+        precondition(list.active(isPro: false) == ["stock:NASDAQ:XMAX", "hl:BTC", "hl:ETH"])
+        precondition(list.display(isPro: true) == list.ids)
+        let before = list
+        list.move("invalid", before: "hl:BTC"); precondition(list == before)
+        list.move("hl:BTC", before: "invalid"); precondition(list == before)
+        precondition(!list.toggle("hl:DOGE", isPro: false))
+        precondition(list.toggle("hl:DOGE", isPro: true))
+        // Expiry reduces visible items without deleting saved selections or changing priority.
+        precondition(list.active(isPro: false).count == 3 && list.ids.count == 5)
+        precondition(list.display(isPro: false).first == "stock:NASDAQ:XMAX")
+        var single = MacWatchlist([])
+        precondition(!single.toggle("hl:BTC", isPro: false))
+        precondition(!single.toggle("not-an-instrument", isPro: true))
+        precondition(single.ids == ["hl:BTC"])
+        let roundTrip = try! JSONDecoder().decode(MacWatchlist.self, from: JSONEncoder().encode(list))
+        precondition(roundTrip == list)
+        print("Mac watchlist policy checks passed")
+    }
+}

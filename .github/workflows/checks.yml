@@ -64,3 +64,11 @@ jobs:
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
       - run: node Tests/Web/responsive-layout.cjs
+
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash Tests/run-mac-checks.sh
+      - run: xcodebuild -project NosceIsland.xcodeproj -scheme NosceIslandMac -configuration Release -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build

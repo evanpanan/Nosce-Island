@@ -5,6 +5,35 @@
 	};
 	"objectVersion" = 56;
 	"objects" = {
+		"41E69F92EEA2EFB78F9CF930" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "Mac/MacMarketStore.swift"; "sourceTree" = "<group>"; };
+		"3FB478C7F9A2C5C7254F3280" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "Mac/MacViews.swift"; "sourceTree" = "<group>"; };
+		"B406C796E032D7E1E3746F4D" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "Mac/MacWatchlist.swift"; "sourceTree" = "<group>"; };
+		"2C5939B2B3BFA3F87FFE393F" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "Mac/NosceIslandMacApp.swift"; "sourceTree" = "<group>"; };
+		"8C005F6728E66461D4885D89" = { "isa" = "PBXBuildFile"; "fileRef" = "F8730C6286F88B00490217F9"; };
+		"EEDC99B8817712358F10E343" = { "isa" = "PBXBuildFile"; "fileRef" = "11D4ADA189E8580000D93C03"; };
+		"08B7799CED40C65F033874B1" = { "isa" = "PBXBuildFile"; "fileRef" = "E495B20ACB8AF2FADB1FCABA"; };
+		"E578A35B40C52A07EBE04809" = { "isa" = "PBXBuildFile"; "fileRef" = "C79E5AB386D064A42FFDFBBF"; };
+		"2375E5CA56F30B32ABA74A3B" = { "isa" = "PBXBuildFile"; "fileRef" = "FF191C964BA9AF22E6C4AD15"; };
+		"5F7DD14846F356A9750E6F80" = { "isa" = "PBXBuildFile"; "fileRef" = "E48BFFA275AAB5E8188614B4"; };
+		"EE5C781E18A85D7EC999D5EC" = { "isa" = "PBXBuildFile"; "fileRef" = "41E69F92EEA2EFB78F9CF930"; };
+		"DF5A98CD8736E5BF5869549D" = { "isa" = "PBXBuildFile"; "fileRef" = "3FB478C7F9A2C5C7254F3280"; };
+		"A271E0C0413433B0462E89AB" = { "isa" = "PBXBuildFile"; "fileRef" = "B406C796E032D7E1E3746F4D"; };
+		"E42005525AE340AB0FC0EBA5" = { "isa" = "PBXBuildFile"; "fileRef" = "2C5939B2B3BFA3F87FFE393F"; };
+		"B8A7CB48037F1B938FDCDC00" = { "isa" = "PBXFileReference"; "explicitFileType" = "wrapper.application"; "path" = "NosceIslandMac.app"; "sourceTree" = "BUILT_PRODUCTS_DIR"; };
+		"C9F1DBE99C7DBFC7E1EF4631" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "folder.assetcatalog"; "path" = "Mac/Assets.xcassets"; "sourceTree" = "<group>"; };
+		"01FEF5DC24F3EFD8B218B022" = { "isa" = "PBXBuildFile"; "fileRef" = "E0C46FC9C6960273B8657C66"; };
+		"310826593A6962FAD742F6BB" = { "isa" = "PBXBuildFile"; "fileRef" = "D339B677386F29DB45353BD9"; };
+		"A44DB89D2D6E322F67267EDF" = { "isa" = "PBXBuildFile"; "fileRef" = "C9F1DBE99C7DBFC7E1EF4631"; };
+		"F194C1542AB82FE3D8729BBF" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "text.plist.xml"; "path" = "Mac/Info.plist"; "sourceTree" = "<group>"; };
+		"51AA72DFCB09FE9534ADD505" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "text.plist.entitlements"; "path" = "Mac/NosceIslandMac.entitlements"; "sourceTree" = "<group>"; };
+		"4E9A6B89F5803D3B39B861E8" = { "isa" = "PBXSourcesBuildPhase"; "buildActionMask" = 2147483647; "files" = ("8C005F6728E66461D4885D89", "EEDC99B8817712358F10E343", "08B7799CED40C65F033874B1", "E578A35B40C52A07EBE04809", "2375E5CA56F30B32ABA74A3B", "5F7DD14846F356A9750E6F80", "EE5C781E18A85D7EC999D5EC", "DF5A98CD8736E5BF5869549D", "A271E0C0413433B0462E89AB", "E42005525AE340AB0FC0EBA5"); "runOnlyForDeploymentPostprocessing" = 0; };
+		"25DE6F1D1393811E92ACB7D9" = { "isa" = "PBXResourcesBuildPhase"; "buildActionMask" = 2147483647; "files" = ("01FEF5DC24F3EFD8B218B022", "310826593A6962FAD742F6BB", "A44DB89D2D6E322F67267EDF"); "runOnlyForDeploymentPostprocessing" = 0; };
+		"3C2444241A6D280A6B12BE3C" = { "isa" = "PBXFrameworksBuildPhase"; "buildActionMask" = 2147483647; "files" = (); "runOnlyForDeploymentPostprocessing" = 0; };
+		"812CF96295D3A6C0DEA6477F" = { "isa" = "XCBuildConfiguration"; "baseConfigurationReference" = "F205F5035E74A35AEBF20C13"; "name" = "Debug"; "buildSettings" = { "SDKROOT" = "macosx"; "SUPPORTED_PLATFORMS" = "macosx"; "MACOSX_DEPLOYMENT_TARGET" = "14.0"; "SWIFT_VERSION" = "5.0"; "CLANG_ENABLE_MODULES" = "YES"; "CODE_SIGN_STYLE" = "Automatic"; "CODE_SIGN_ENTITLEMENTS" = "Mac/NosceIslandMac.entitlements"; "ENABLE_APP_SANDBOX" = "YES"; "ENABLE_HARDENED_RUNTIME" = "YES"; "PRODUCT_BUNDLE_IDENTIFIER" = "com.cooper.nosceisland"; "PRODUCT_NAME" = "$(TARGET_NAME)"; "INFOPLIST_FILE" = "Mac/Info.plist"; "GENERATE_INFOPLIST_FILE" = "NO"; "CURRENT_PROJECT_VERSION" = "29"; "MARKETING_VERSION" = "0.9.0"; "ASSETCATALOG_COMPILER_APPICON_NAME" = "MacAppIcon"; "LD_RUNPATH_SEARCH_PATHS" = "$(inherited) @executable_path/../Frameworks"; "SWIFT_OPTIMIZATION_LEVEL" = "-Onone"; "SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG"; "COMBINE_HIDPI_IMAGES" = "YES"; }; };
+		"195B9A4EAE51998EC6783398" = { "isa" = "XCBuildConfiguration"; "baseConfigurationReference" = "F205F5035E74A35AEBF20C13"; "name" = "Release"; "buildSettings" = { "SDKROOT" = "macosx"; "SUPPORTED_PLATFORMS" = "macosx"; "MACOSX_DEPLOYMENT_TARGET" = "14.0"; "SWIFT_VERSION" = "5.0"; "CLANG_ENABLE_MODULES" = "YES"; "CODE_SIGN_STYLE" = "Automatic"; "CODE_SIGN_ENTITLEMENTS" = "Mac/NosceIslandMac.entitlements"; "ENABLE_APP_SANDBOX" = "YES"; "ENABLE_HARDENED_RUNTIME" = "YES"; "PRODUCT_BUNDLE_IDENTIFIER" = "com.cooper.nosceisland"; "PRODUCT_NAME" = "$(TARGET_NAME)"; "INFOPLIST_FILE" = "Mac/Info.plist"; "GENERATE_INFOPLIST_FILE" = "NO"; "CURRENT_PROJECT_VERSION" = "29"; "MARKETING_VERSION" = "0.9.0"; "ASSETCATALOG_COMPILER_APPICON_NAME" = "MacAppIcon"; "LD_RUNPATH_SEARCH_PATHS" = "$(inherited) @executable_path/../Frameworks"; "SWIFT_OPTIMIZATION_LEVEL" = "-O"; "SWIFT_ACTIVE_COMPILATION_CONDITIONS" = ""; "COMBINE_HIDPI_IMAGES" = "YES"; }; };
+		"E8D1B03B8F09F97E4E31FE7C" = { "isa" = "XCConfigurationList"; "buildConfigurations" = ("812CF96295D3A6C0DEA6477F", "195B9A4EAE51998EC6783398"); "defaultConfigurationIsVisible" = 0; "defaultConfigurationName" = "Release"; };
+		"D43B4D268BFB6F9B835F5DF8" = { "isa" = "PBXNativeTarget"; "buildConfigurationList" = "E8D1B03B8F09F97E4E31FE7C"; "buildPhases" = ("4E9A6B89F5803D3B39B861E8", "3C2444241A6D280A6B12BE3C", "25DE6F1D1393811E92ACB7D9"); "buildRules" = (); "dependencies" = (); "name" = "NosceIslandMac"; "productName" = "NosceIslandMac"; "productReference" = "B8A7CB48037F1B938FDCDC00"; "productType" = "com.apple.product-type.application"; };
+
 		"E48BFFA275AAB5E8188614B4" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "Shared/MarketPalette.swift"; "sourceTree" = "<group>"; };
 		"4621AFCD6F16D54530D4FC5D" = { "isa" = "PBXBuildFile"; "fileRef" = "E48BFFA275AAB5E8188614B4"; };
 		"876415AE6A9338B557C7A963" = { "isa" = "PBXBuildFile"; "fileRef" = "E48BFFA275AAB5E8188614B4"; };
@@ -77,7 +106,7 @@
 		};
 		"FBDC4F23F93125BBEEAE800C" = {
 			"isa" = "PBXGroup";
-			"children" = ("D57F848ACC6ED3E8A05ACAEE", "1DBB87BEF94233624C77D904");
+			"children" = ("B8A7CB48037F1B938FDCDC00", "D57F848ACC6ED3E8A05ACAEE", "1DBB87BEF94233624C77D904");
 			"name" = "Products";
 			"sourceTree" = "<group>";
 		};
@@ -95,7 +124,7 @@
 		};
 		"B28B7AF69320201D1CF206EB" = {
 			"isa" = "PBXGroup";
-			"children" = ("E48BFFA275AAB5E8188614B4", "FF191C964BA9AF22E6C4AD15", "B8C0F7E0B67F52A7AEEB362F", "03E9738482D640DC22022BC7", "11D4ADA189E8580000D93C03", "F8730C6286F88B00490217F9", "E495B20ACB8AF2FADB1FCABA", "F205F5035E74A35AEBF20C13", "B62C7B61B343CF264229B774", "ED6702B591558043D94EFE79", "DEDE2F137885EBD3D25F936D", "5F614BB47A161D09E942C431", "C79E5AB386D064A42FFDFBBF", "DF026ADE8D22BC70FA5333AC", "E0C46FC9C6960273B8657C66", "D339B677386F29DB45353BD9", "FBDC4F23F93125BBEEAE800C");
+			"children" = ("41E69F92EEA2EFB78F9CF930", "3FB478C7F9A2C5C7254F3280", "B406C796E032D7E1E3746F4D", "2C5939B2B3BFA3F87FFE393F", "C9F1DBE99C7DBFC7E1EF4631", "F194C1542AB82FE3D8729BBF", "51AA72DFCB09FE9534ADD505", "E48BFFA275AAB5E8188614B4", "FF191C964BA9AF22E6C4AD15", "B8C0F7E0B67F52A7AEEB362F", "03E9738482D640DC22022BC7", "11D4ADA189E8580000D93C03", "F8730C6286F88B00490217F9", "E495B20ACB8AF2FADB1FCABA", "F205F5035E74A35AEBF20C13", "B62C7B61B343CF264229B774", "ED6702B591558043D94EFE79", "DEDE2F137885EBD3D25F936D", "5F614BB47A161D09E942C431", "C79E5AB386D064A42FFDFBBF", "DF026ADE8D22BC70FA5333AC", "E0C46FC9C6960273B8657C66", "D339B677386F29DB45353BD9", "FBDC4F23F93125BBEEAE800C");
 			"sourceTree" = "<group>";
 		};
 		"4C0545AF15BFEF80B627E6AD" = {
@@ -383,9 +412,8 @@
 			"productRefGroup" = "FBDC4F23F93125BBEEAE800C";
 			"projectDirPath" = "";
 			"projectRoot" = "";
-			"targets" = ("C13732C8E715C9BEE4FA51C9", "704A160D8849979DE00DDB64");
+			"targets" = ("C13732C8E715C9BEE4FA51C9", "704A160D8849979DE00DDB64", "D43B4D268BFB6F9B835F5DF8");
 		};
 	};
 	"rootObject" = "98F54143AB4E86B28C3AFEE0";
 }
-

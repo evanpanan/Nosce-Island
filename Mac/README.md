@@ -1,0 +1,33 @@
+# Nosce Island for Mac — 0.9.0
+
+Requires macOS 14 or later. Native SwiftUI/AppKit app; no iPhone simulator required.
+
+## Run from the existing checkout
+
+1. Pull the latest repository and open `NosceIsland.xcodeproj`.
+2. Choose the **NosceIslandMac** scheme and **My Mac** destination.
+3. For a local run, select your development team under Signing & Capabilities, then Run (⌘R).
+
+Closing the main window leaves the menu bar app running. Quit from its menu to stop all connections.
+
+- Menu bar: the first watchlist asset; Pro can rotate active assets every 6 seconds.
+- Floating card: toggle from the main window or menu bar. Drag its background to move; pin to keep above ordinary windows; lock to disable movement. Opacity and appearance are in Settings.
+- Watchlist: drag a card onto another, or use “Move to first” from its context menu. Order applies immediately to menu bar and floating card.
+- Free retains 3 active watchlist assets and displays the first in the floating card. Pro supports 8 active assets and a multi-asset card. Saved selections remain when Pro expires.
+- Crypto streams connect directly to the existing Hyperliquid/Binance feeds. Stock quotes use the existing operator backend and respect its refresh interval (currently at least 15 seconds). No simulated prices or claim of universal second-by-second stock updates.
+- Sleep stops streams, wake reconnects. Disconnects retry with backoff. Stale values carry an old-snapshot indicator. Data only updates while the Mac is awake, online and the app is running.
+- Launch at login is off by default and only registers after the user enables it. A signed installation in Applications may be required; macOS approval/errors are shown. Registration is not silently enabled during first launch.
+
+## Personal US stock testing and purchases
+
+This Mac has a separate anonymous installation ID. Open Settings → Personal US stock testing → Copy ID, then authorize that ID in the existing admin Alpaca test configuration. The existing single-test-user policy is preserved; selecting the Mac can replace the iPhone's private test authorization. No Alpaca credentials are stored in this app.
+
+The Mac target intentionally uses the existing `com.cooper.nosceisland` bundle ID and the shared `CommerceStore` verification path. Shared iPhone/Mac Pro purchases require configuring the macOS platform and universal purchase in App Store Connect, plus the operator's Apple verification/products. They are not made live by this code change. No local Pro toggle, fake entitlement or new payment flow is introduced. Watchlists are local to each device; cross-device synchronization is not included.
+
+## Verification
+
+`bash Tests/run-mac-checks.sh`
+
+`xcodebuild -project NosceIsland.xcodeproj -scheme NosceIslandMac -configuration Release -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build`
+
+CI compiles the full native target alongside existing iOS/server checks. It does not replace a visual check on a real Mac for window dragging, Spaces, login-item approval, and actual App Store restores. Distribution builds still require Developer ID/App Store signing and the corresponding notarization/review; this repository does not publish an unsigned download as a release.
