@@ -14,6 +14,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r Server/requirements.lock -r Server/requirements-dev.txt
+      - run: python Scripts/build-public-site.py
       - run: python -m pytest -q
         working-directory: Server
       - uses: actions/setup-node@v4

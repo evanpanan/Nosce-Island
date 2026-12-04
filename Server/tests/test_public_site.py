@@ -62,3 +62,20 @@ def test_mac_download_manifest_fails_closed_and_preserves_intel(tmp_path):
                 dict(valid, notarized=True), dict(valid, sha256='not-a-checksum'), dict(valid, url=valid['url']+'?token=private')]:
         target.write_text(json.dumps(bad))
         assert mac_release(target) is None
+
+
+def test_cdn_website_build_never_opens_database(tmp_path):
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    # Invalid database/auth settings must not affect the public CDN build.
+    import os
+    environment = dict(os.environ, DATABASE_URL='postgresql://unreachable.invalid:5432/missing', TOKEN_ENCRYPTION_KEY='invalid')
+    subprocess.run([sys.executable, str(root / 'Scripts/build-public-site.py')], cwd=root, env=environment, check=True, timeout=10)
+    assert (root / 'public/index.html').is_file()
+    data = json.loads((root / 'public/site-assets/mac-release.json').read_text())
+    assert data is None or data['architectures'] == ['arm64','x86_64']
+    assert not (root / 'public/site-assets/admin.html').exists()
+    assert not (root / 'public/site-assets/config.py').exists()

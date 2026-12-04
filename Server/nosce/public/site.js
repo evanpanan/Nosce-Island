@@ -33,7 +33,13 @@ function applyMacDownload(release){
  for(const [id,value]of [['mac-zip',zip],['mac-checksums',checksums]]){const item=$(id);item.href=value;item.rel='noopener noreferrer';item.hidden=false;}
  return true;
 }
-(async()=>{try{const response=await fetch('/api/public/downloads',{signal:AbortSignal.timeout(8000),credentials:'omit'});if(!response.ok)throw new Error('Unavailable');const data=await response.json();const hasMac=applyMacDownload(data.mac);applyDownload('ios',data.ios);applyDownload('android',data.android);for(const key of ['privacy','terms']){const url=safeHTTPS(data[key]);if(url){const link=$(key+'-link');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.hidden=false;}}if(hasMac||data.ios||data.android)$('download-note').textContent='选择适合你的设备。Mac 测试版同时支持 Apple 芯片与 Intel。';}catch{$('download-note').textContent='下载状态暂不可用，请稍后刷新。';}})();
+let macDownloadReady=false,otherDownloadReady=false,downloadStatusError=false;
+function renderDownloadNote(){
+ $('download-note').textContent=macDownloadReady?'Mac 测试版同时支持 Apple 芯片与 Intel。':otherDownloadReady?'选择适合你的设备。':downloadStatusError?'部分下载状态暂不可用，请稍后刷新。':'公开下载尚未开放。';
+}
+// Mac releases are static public metadata: database outages must not hide downloads.
+(async()=>{try{const response=await fetch('/site-assets/mac-release.json',{signal:AbortSignal.timeout(8000),credentials:'omit',cache:'no-store'});if(!response.ok)throw new Error('Unavailable');macDownloadReady=applyMacDownload(await response.json());}catch{downloadStatusError=true;}renderDownloadNote();})();
+(async()=>{try{const response=await fetch('/api/public/downloads',{signal:AbortSignal.timeout(8000),credentials:'omit'});if(!response.ok)throw new Error('Unavailable');const data=await response.json();applyDownload('ios',data.ios);applyDownload('android',data.android);otherDownloadReady=!!(data.ios||data.android);for(const key of ['privacy','terms']){const url=safeHTTPS(data[key]);if(url){const link=$(key+'-link');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.hidden=false;}}}catch{downloadStatusError=true;}renderDownloadNote();})();
 $('year').textContent=String(new Date().getFullYear());
 
 // A single public connection feeds every surface on the website, not the iOS widgets.
