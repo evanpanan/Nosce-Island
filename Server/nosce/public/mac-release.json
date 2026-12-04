@@ -1,1 +1,14 @@
-null
+{
+  "version": "0.9.0-beta.2",
+  "minimum_macos": "14.0",
+  "architectures": [
+    "arm64",
+    "x86_64"
+  ],
+  "channel": "beta",
+  "notarized": false,
+  "url": "https://github.com/evanpanan/Nosce-Island/releases/download/mac-v0.9.0-beta.2/Nosce-Island-0.9.0-beta.2-mac-universal.dmg",
+  "zip_url": "https://github.com/evanpanan/Nosce-Island/releases/download/mac-v0.9.0-beta.2/Nosce-Island-0.9.0-beta.2-mac-universal.zip",
+  "checksums_url": "https://github.com/evanpanan/Nosce-Island/releases/download/mac-v0.9.0-beta.2/SHA256SUMS.txt",
+  "sha256": "0e0ed908730a8360231ea17debd281508ced049817fa76091ce52d82d5072041"
+}
