@@ -245,6 +245,7 @@ struct MacSettingsView: View {
             }
             Section { Text("Nosce Island · Mac 0.9.0").font(.caption).foregroundStyle(.secondary) }
         }.formStyle(.grouped).frame(width: 480, height: 650).onAppear { store.refreshLoginStatus() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.refreshLoginStatus() }
     }
 }
 

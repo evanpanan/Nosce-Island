@@ -147,7 +147,12 @@ func tr(_ chinese: String, _ english: String) -> String {
             do {
                 let (items, _) = try await self.api.catalog()
                 for item in items { merged[item.id] = item }
-                self.stockNotice = self.api.stockStatus
+                switch self.api.stockStatus {
+                case "restricted": self.stockNotice = tr("这台 Mac 尚未获得美股个人测试权限。请在设置中复制用户编号并在后台授权。", "This Mac is not authorized for personal US testing. Copy its user ID in Settings and authorize it in admin.")
+                case "not_configured": self.stockNotice = tr("美股个人测试尚未配置。", "Personal US stock testing is not configured.")
+                case "unavailable": self.stockNotice = tr("美股目录暂不可用，请在后台检查 Alpaca 连接。", "The US stock catalog is unavailable. Check the Alpaca connection in admin.")
+                default: self.stockNotice = nil
+                }
                 received = true
             } catch { self.stockNotice = tr("美股个人测试暂不可用，请在设置中查看设备编号。", "Personal US stock testing is unavailable. Check the device ID in Settings.") }
             guard !Task.isCancelled else { return }
