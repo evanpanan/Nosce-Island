@@ -256,16 +256,13 @@ struct MacMembershipView: View {
         VStack(alignment: .leading, spacing: 20) {
             HStack { Text("Nosce Island Pro").font(.title2.weight(.semibold)); Spacer(); Button(tr("完成", "Done")) { dismiss() } }
             Text(tr("8 个自选。菜单栏轮播。多资产悬浮卡片。", "8 assets. Menu bar rotation. Multi-asset floating card.")).foregroundStyle(.secondary)
-            if commerce.profile?.pro == true { Label(tr("Pro 已启用", "Pro is active"), systemImage: "checkmark.seal") }
-            else if commerce.products.isEmpty { Text(tr("购买尚未开放，你可以继续免费使用。", "Purchases are not open yet. You can continue using Free.")).font(.callout).foregroundStyle(.secondary) }
-            ForEach(commerce.products, id: \.id) { product in
-                Button { Task { await commerce.purchase(product) } } label: {
-                    HStack { Text(product.displayName); Spacer(); Text(product.displayPrice) }.padding(10)
-                }.disabled(commerce.busy || commerce.profile?.pro == true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tr("NOSCE 会员包含 Island Pro", "Island Pro is included with NOSCE membership")).font(.headline)
+                Text(tr("会员互通准备中，尚未开放绑定与领取。上线后，NOSCE 付费会员无需另购 Island Pro。", "Membership linking is coming. Once available, paid NOSCE members can use Island Pro without a separate subscription.")).font(.callout).foregroundStyle(.secondary)
             }
+            if commerce.profile?.pro == true { Label(tr("Pro 已启用", "Pro is active"), systemImage: "checkmark.seal") }
             Button(tr("恢复购买", "Restore purchases")) { Task { await commerce.restore() } }.disabled(commerce.busy)
             if let notice = commerce.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
-            if !commerce.products.isEmpty { Text(tr("App Store 自动续订，价格以确认页为准。", "Auto-renews through the App Store. Confirmation prices apply.")).font(.caption).foregroundStyle(.secondary) }
             HStack {
                 if let raw = commerce.profile?.privacyURL, let url = URL(string: raw) { Link(tr("隐私政策", "Privacy"), destination: url) }
                 if let raw = commerce.profile?.termsURL, let url = URL(string: raw) { Link(tr("订阅条款", "Terms"), destination: url) }

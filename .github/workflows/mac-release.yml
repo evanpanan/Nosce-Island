@@ -45,7 +45,7 @@ jobs:
 
           Download the DMG, then drag Nosce Island into Applications. A ZIP alternative and SHA-256 checksums are also provided.
 
-          Crypto data connects to the existing live sources. US stocks require the operator's personal-test authorization for this Mac's installation ID. Pro purchasing and shared iPhone/Mac purchases require the operator's App Store configuration.
+          Crypto data connects to the existing live sources. US stocks require the operator's personal-test authorization for this Mac's installation ID. Island Pro is planned as a NOSCE membership benefit. Standalone subscriptions are closed; NOSCE account linking and membership claims are not available yet. Existing verified Apple purchases can still be restored.
           NOTES
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'This immutable beta release already exists; leaving its assets unchanged.'

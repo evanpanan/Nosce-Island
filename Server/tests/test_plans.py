@@ -88,3 +88,20 @@ def test_widget_entitlement_capability_is_read_only_and_tracks_refunds(tmp_path)
         assert client.get('/v1/widget/entitlement',headers=capability).json()=={'proExpiresAt':None}
         client.delete('/v1/installation',headers=headers)
         assert client.get('/v1/widget/entitlement',headers=capability).status_code==401
+
+
+def test_planned_nosce_membership_does_not_grant_access(tmp_path):
+    policy=plan_catalog()['nosceMembership']
+    assert policy=={'includesIslandPro':True,'status':'planned','claimEnabled':False}
+    config=cfg(tmp_path);store=Store(':memory:',config.token_key)
+    owner,_=store.register()
+    assert installation_access(store,owner)['plan']=='free'
+    assert Billing(config,store).profile(owner)['pro'] is False
+
+def test_island_has_no_standalone_sales_or_reference_prices(tmp_path):
+    plans=plan_catalog()
+    assert plans['standaloneSalesEnabled'] is False
+    assert plans['monthly'] is None and plans['yearly'] is None
+    config=replace(cfg(tmp_path),sales_enabled=True)
+    store=Store(':memory:',config.token_key);owner,_=store.register()
+    assert Billing(config,store).profile(owner)['purchaseEnabled'] is False

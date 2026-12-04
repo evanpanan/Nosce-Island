@@ -215,8 +215,7 @@ class Billing:
                 "pro":pro,"access":access_for_expiry(latest if pro else None),"expiresAt":latest,"autoRenew":renewal["auto_renew"] if renewal else None,
                 "billingRetry":bool(renewal["billing_retry"]) if renewal else False,"signInEnabled":False,"storeLinked":bool(user["app_store_hash"]),
                 "verificationEnabled":bool(self.verifier.enabled),
-                "purchaseEnabled":bool(self.settings.sales_enabled and self.verifier.enabled and self.products
-                    and self.settings.privacy_url.startswith("https://") and self.settings.terms_url.startswith("https://")),
+                "purchaseEnabled":False,  # Island Pro will be included with NOSCE membership; no standalone sales.
                 "privacyURL":self.settings.privacy_url or None,"termsURL":self.settings.terms_url or None,
                 "productIds":sorted(self.products)}
 

@@ -438,12 +438,6 @@ struct ProMembershipView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var store: MarketStore
     @EnvironmentObject private var commerce: CommerceStore
-    @State private var annual = true
-    @State private var loading = true
-    private var monthly: Product? { commerce.products.first { $0.subscription?.subscriptionPeriod.unit == .month } }
-    private var yearly: Product? { commerce.products.first { $0.subscription?.subscriptionPeriod.unit == .year } }
-    private var selectedProduct: Product? { annual ? yearly : monthly }
-    private var purchaseReady: Bool { commerce.profile?.purchaseEnabled == true && selectedProduct != nil }
     private var surface: Color { Color(uiColor: .secondarySystemGroupedBackground) }
 
     var body: some View {
@@ -452,8 +446,7 @@ struct ProMembershipView: View {
                 VStack(alignment: .leading, spacing: 28) {
                     introduction
                     comparison
-                    subscriptionOptions
-                    purchaseControls
+                    nosceMembership
                     details
                 }.padding(24)
             }
@@ -463,14 +456,7 @@ struct ProMembershipView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done")) { dismiss() } } }
         }
         .tint(MarketPalette.accent)
-        .task { await refreshPlans() }
-    }
-    private func refreshPlans() async {
-        loading = true
-        await commerce.refresh()
-        if yearly == nil, monthly != nil { annual = false }
-        else if monthly == nil, yearly != nil { annual = true }
-        loading = false
+        .task { await commerce.refresh() }
     }
     private var introduction: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -483,6 +469,14 @@ struct ProMembershipView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+    private var nosceMembership: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(tr("NOSCE 会员包含 Island Pro", "Island Pro is included with NOSCE membership")).font(.headline)
+            Text(tr("会员互通准备中，尚未开放绑定与领取。上线后，NOSCE 付费会员无需另购 Island Pro。", "Membership linking is coming. Once available, paid NOSCE members can use Island Pro without a separate subscription."))
+                .font(.subheadline).foregroundStyle(.secondary)
+        }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
+            .background(surface, in: RoundedRectangle(cornerRadius: 20))
     }
     private var comparison: some View {
         VStack(spacing: 0) {
@@ -518,84 +512,22 @@ struct ProMembershipView: View {
             }
         }.fixedSize(horizontal: false, vertical: true)
     }
-    private var subscriptionOptions: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if loading {
-                HStack(spacing: 8) { ProgressView().controlSize(.small); Text(tr("载入订阅…", "Loading subscriptions…")).font(.subheadline).foregroundStyle(.secondary) }
-            } else if commerce.products.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Label(tr("订阅暂未开放", "Subscriptions unavailable"), systemImage: "info.circle").font(.subheadline)
-                    Text(tr("可继续使用免费版。", "You can keep using Free.")).font(.caption).foregroundStyle(.secondary)
-                    Button(tr("重新检查", "Check again")) { Task { await refreshPlans() } }.font(.subheadline).disabled(commerce.busy)
-                }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(surface, in: RoundedRectangle(cornerRadius: 20))
-            } else {
-                Text(tr("订阅方案", "Subscription plans")).font(.headline)
-                if dynamicTypeSize.isAccessibilitySize {
-                    VStack(spacing: 12) { planOption(annual: false, product: monthly); planOption(annual: true, product: yearly) }
-                } else {
-                    HStack(alignment: .top, spacing: 12) { planOption(annual: false, product: monthly); planOption(annual: true, product: yearly) }
-                }
-            }
-        }
-    }
-    private func planOption(annual option: Bool, product: Product?) -> some View {
-        let selected = annual == option
-        return Button { annual = option } label: {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(option ? tr("年付", "Yearly") : tr("月付", "Monthly")).font(.subheadline.bold())
-                    Spacer(minLength: 4)
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle").foregroundStyle(selected ? MarketPalette.accent : .secondary)
-                }
-                Text(product?.displayPrice ?? tr("待开放", "Not available"))
-                    .font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                Text(product == nil ? tr("暂不可用", "Currently unavailable") : (option ? tr("每年自动续订", "Auto-renews yearly") : tr("每月自动续订", "Auto-renews monthly")))
-                    .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                .background(selected ? MarketPalette.accent.opacity(0.08) : surface, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(selected ? MarketPalette.accent : Color.secondary.opacity(0.18), lineWidth: selected ? 1.5 : 1))
-        }.buttonStyle(.plain).foregroundStyle(.primary)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .disabled(product == nil || commerce.busy || loading).opacity(product == nil ? 0.55 : 1)
-    }
-    private var purchaseControls: some View {
-        VStack(spacing: 16) {
-            if store.isPro {
-                Link(destination: URL(string: "https://apps.apple.com/account/subscriptions")!) {
-                    primaryLabel(tr("管理我的订阅", "Manage subscription"))
-                }
-            } else if !commerce.products.isEmpty {
-                Button { if let product = selectedProduct { Task { await commerce.purchase(product) } } } label: {
-                    primaryLabel(commerce.busy ? tr("正在处理…", "Processing…") : (purchaseReady ? tr("订阅 Pro · ", "Subscribe · ") + (selectedProduct?.displayPrice ?? "") + (annual ? tr(" / 年", " / year") : tr(" / 月", " / month")) : tr("购买暂不可用", "Purchases unavailable")))
-                }.disabled(!purchaseReady || commerce.busy || loading).opacity(purchaseReady ? 1 : 0.5)
-            }
-            if !commerce.products.isEmpty {
-                Text(tr("App Store 自动续订，可随时取消。实际价格以购买确认页为准。", "Auto-renews through the App Store. Cancel anytime. The purchase confirmation price applies."))
-                    .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }
-            Button(tr("恢复购买", "Restore purchases")) { Task { await commerce.restore() } }
-                .font(.subheadline).disabled(commerce.busy)
-            if let notice = commerce.notice {
-                Text(notice).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).accessibilityAddTraits(.updatesFrequently)
-            }
-        }
-    }
-    private func primaryLabel(_ title: String) -> some View {
-        Text(title).font(.headline).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 18)
-            .foregroundStyle(colorScheme == .light ? .white : .black)
-            .background(MarketPalette.accent, in: RoundedRectangle(cornerRadius: 18))
-    }
     private var details: some View {
         VStack(alignment: .leading, spacing: 18) {
             Label(tr("两版采用相同的行情刷新策略。", "Both plans share the same refresh policy."), systemImage: "checkmark.shield")
                 .font(.caption).foregroundStyle(.secondary)
             DisclosureGroup(tr("关于权益与更新", "About access and updates")) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(tr("Pro 到期后仍保留全部自选，前三个可用；灵动岛恢复单资产，中、大号小组件需 Pro。取消订阅不影响已验证的有效期。", "After Pro expires, your full watchlist is saved with the first three active. The Island returns to one asset; medium and large widgets need Pro. Cancellation preserves your verified paid term."))
+                    Text(tr("Pro 权益失效后仍保留全部自选，前三个可用；灵动岛恢复单资产，中、大号小组件需 Pro。", "When Pro access ends, your full watchlist is saved with the first three active. The Island returns to one asset; medium and large widgets need Pro."))
                     Text(tr("后台推送和小组件刷新受 iOS 调度影响，不承诺逐秒送达。两版均可调整自选顺序、涨跌配色与外观。", "iOS controls background delivery and widget refreshes; second-by-second delivery is not guaranteed. Both plans support reordering, gain/loss colors and themes."))
                     Text(tr("本期不含价格提醒、持仓盈亏、跨设备同步和公开美股数据服务。个人 Alpaca IEX 测试资格与 Pro 分开。", "Price alerts, portfolio P&L, cross-device sync and public US stock data are not included. Personal Alpaca IEX testing is separate from Pro."))
                 }.font(.caption).foregroundStyle(.secondary).padding(.top, 12)
             }.font(.subheadline)
+            if commerce.profile?.verificationEnabled == true {
+                Button(tr("恢复历史 Apple 购买", "Restore past Apple purchases")) { Task { await commerce.restore() } }
+                    .font(.subheadline).disabled(commerce.busy)
+                if let notice = commerce.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
+            }
             HStack(spacing: 20) {
                 if let raw = commerce.profile?.privacyURL, let url = URL(string: raw) { Link(tr("隐私政策", "Privacy"), destination: url) }
                 if let raw = commerce.profile?.termsURL, let url = URL(string: raw) { Link(tr("订阅条款", "Terms"), destination: url) }

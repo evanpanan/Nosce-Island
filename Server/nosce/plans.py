@@ -1,14 +1,17 @@
-"""Fixed, public plan contract. Access always comes from verified Apple transactions."""
+"""Public Island plans and the planned NOSCE membership benefit.
+NOSCE membership is not connected yet; only verified Apple purchases grant access.
+"""
 from fastapi import HTTPException
 from .models import now
 
-PLAN_VERSION = '2026-11-v1'
+PLAN_VERSION = '2026-12-v2'
 
 def plan_catalog():
     return {'version':PLAN_VERSION,'referenceCurrency':'USD','referenceOnly':True,
-        'monthly':4.99,'yearly':39.99,'lifetime':False,
+        'monthly':None,'yearly':None,'lifetime':False,'standaloneSalesEnabled':False,
         'free':{'name':'Free','watchlistLimit':3,'islandLimit':1,'widgetFamilies':['small']},
         'pro':{'name':'Pro','watchlistLimit':8,'islandLimit':8,'widgetFamilies':['small','medium','large']},
+        'nosceMembership':{'includesIslandPro':True,'status':'planned','claimEnabled':False},
         'sameRefreshPolicy':True,'ads':False,'paidCountdown':False,
         'excluded':['priceAlerts','portfolioPnL','watchlistSync','publicUSStocks'],
         'productIDSuggestions':['com.cooper.nosceisland.pro.monthly','com.cooper.nosceisland.pro.yearly']}

@@ -146,7 +146,7 @@ def mount_admin(app, settings, store, hub, billing, runtime=None):
         verified=bool(settings.alpaca_enabled and test.get('fingerprint')==store.digest(settings.alpaca_key+'|'+settings.alpaca_secret+'|'+settings.alpaca_personal_user))
         return {**dict(counts),"membershipPlans":plan_catalog(),"onlineWindowSeconds":90,
             "grossByCurrency":[dict(row) for row in db.execute("SELECT currency,sum(price_milli)/1000.0 AS amount FROM orders WHERE revoked IS NULL AND price_milli IS NOT NULL GROUP BY currency")],
-            "environment":settings.app_store_environment,"salesEnabled":settings.sales_enabled,
+            "environment":settings.app_store_environment,"salesEnabled":False,
             "binance":settings.binance_enabled,
             "binanceEvents":health.get('binanceEvents',0) if settings.serverless else hub.binance_stream_events,
             "hyperliquidEvents":health.get('hlEvents',0) if settings.serverless else hub.hl_stream_events,
