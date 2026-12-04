@@ -75,5 +75,7 @@ def test_identity_route_is_automatic_authenticated_and_no_signin_requirement(tmp
         assert client.post('/v1/app-store/identity',json={'signed_app_transaction':'verified-app-transaction'}).status_code==401
         result=client.post('/v1/app-store/identity',headers=headers,json={'signed_app_transaction':'verified-app-transaction'})
         assert result.status_code==200
-        assert result.json()['storeLinked'] and result.json()['purchaseEnabled']
+        assert result.json()['storeLinked']
+        assert result.json()['purchaseEnabled'] is False  # Identity linking does not reopen standalone sales
         assert not result.json()['signedIn']
+
