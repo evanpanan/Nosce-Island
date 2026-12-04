@@ -9,5 +9,4 @@ Server/secrets/
 __pycache__/
 .pytest_cache/
 .venv/
-/public/
 /dist-mac/
