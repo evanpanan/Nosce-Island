@@ -1,0 +1,61 @@
+name: Mac universal beta
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'Mac/**'
+      - 'Shared/**'
+      - 'App/NosceAPI.swift'
+      - 'App/CommerceStore.swift'
+      - 'App/Assets.xcassets/**'
+      - 'Config/Service.xcconfig'
+      - 'NosceIsland.xcodeproj/**'
+      - 'Scripts/package-mac.sh'
+      - '.github/workflows/mac-release.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mac-universal-beta
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      VERSION: '0.9.0'
+      BETA_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify Apple silicon and Intel package
+        run: bash Scripts/package-mac.sh
+      - name: Publish public beta and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="mac-v${VERSION}-beta.${BETA_NUMBER}"
+          cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
+          Native Mac menu bar quotes and floating watchlist card.
+
+          **Apple silicon and Intel — one Universal package. macOS 14 or later.**
+
+          This is an **unnotarized public beta**, ad-hoc signed for integrity. It is not Developer ID signed or Apple-notarized. macOS may block first launch. Do not disable system security protections; wait for the signed release if you do not want to approve a beta.
+
+          Download the DMG, then drag Nosce Island into Applications. A ZIP alternative and SHA-256 checksums are also provided.
+
+          Crypto data connects to the existing live sources. US stocks require the operator's personal-test authorization for this Mac's installation ID. Pro purchasing and shared iPhone/Mac purchases require the operator's App Store configuration.
+          NOTES
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'This immutable beta release already exists; leaving its assets unchanged.'
+          else
+            gh release create "$tag" dist-mac/*.dmg dist-mac/*.zip dist-mac/SHA256SUMS.txt \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Nosce Island Mac ${VERSION} Beta ${BETA_NUMBER}" --notes-file "$RUNNER_TEMP/mac-release-notes.md"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-universal-beta-${{ github.run_number }}
+          path: dist-mac/
+          retention-days: 14

@@ -31,3 +31,9 @@ The Mac target intentionally uses the existing `com.cooper.nosceisland` bundle I
 `xcodebuild -project NosceIsland.xcodeproj -scheme NosceIslandMac -configuration Release -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build`
 
 CI compiles the full native target alongside existing iOS/server checks. It does not replace a visual check on a real Mac for window dragging, Spaces, login-item approval, and actual App Store restores. Distribution builds still require Developer ID/App Store signing and the corresponding notarization/review; this repository does not publish an unsigned download as a release.
+
+## Downloadable Universal beta
+
+The `Mac universal beta` workflow builds `arm64 x86_64` explicitly, verifies every embedded Mach-O with `lipo`, performs an ad-hoc integrity signature, and publishes a DMG, ZIP and SHA256SUMS as a GitHub prerelease. Both architectures require macOS 14 or later. Intel has not been excluded.
+
+This beta is **not Developer ID signed or Apple-notarized**; macOS can block first launch. Do not disable Gatekeeper. A future signed/notarized release requires the operator's Apple Developer credentials in CI; credentials must never be committed or pasted into chat. The public website only enables downloads after its checked release manifest contains the actual published URLs and checksum.

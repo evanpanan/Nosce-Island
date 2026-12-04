@@ -18,7 +18,7 @@ import AppKit
                 Text(store.primary.symbol)
                 Text(store.quotes[store.primary.id]?.compactPrice ?? "—").monospacedDigit().foregroundStyle(store.color(store.quotes[store.primary.id]?.change))
                 if store.quotes[store.primary.id]?.isStale(at: store.now) == true { Image(systemName: "clock").font(.caption2) }
-            }.accessibilityLabel(menuText)
+            }.accessibilityLabel(menuText).task { delegate.store = store; store.start() }
         }.menuBarExtraStyle(.window)
         Settings { MacSettingsView(store: store).preferredColorScheme(store.colorScheme) }
     }
