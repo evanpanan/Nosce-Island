@@ -117,6 +117,7 @@ function attachPointerTilt(surface,prefix){
 }
 attachPointerTilt(document.querySelector('.phone-motion'),'--phone-');
 attachPointerTilt(document.querySelector('.widget-motion'),'--tilt-');
+attachPointerTilt(document.querySelector('.mac-scene'),'--mac-');
 function resetAllPointerTilts(){resetPointerTilts.forEach(reset=>reset());}
 pointerTiltAllowed.addEventListener('change',resetAllPointerTilts);
 window.addEventListener('blur',resetAllPointerTilts);
