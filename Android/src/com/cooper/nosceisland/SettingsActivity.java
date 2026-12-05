@@ -69,7 +69,7 @@ public final class SettingsActivity extends Activity {
         Button styleButton = new Button(this);
         styleButton.setAllCaps(false);
         body.addView(styleButton, new LinearLayout.LayoutParams(-1, -2));
-        body.addView(label("显示首位自选。点悬浮窗可返回这里关闭或调整。", 13, muted));
+        body.addView(label("离开设置后显示首位自选。点悬浮窗可返回这里。", 13, muted));
 
         Switch lock = addSwitch(body, "固定位置", options.getBoolean(DisplayOptions.LOCKED, false));
         lock.setOnCheckedChangeListener((button, locked) ->
@@ -111,6 +111,7 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        FloatingCardService.settingsVisible(true);
         if (waitingForOverlayPermission) {
             waitingForOverlayPermission = false;
             if (Settings.canDrawOverlays(this)) {
@@ -120,6 +121,11 @@ public final class SettingsActivity extends Activity {
             toast("未允许悬浮显示");
         }
         reflectOverlay();
+    }
+
+    @Override protected void onPause() {
+        FloatingCardService.settingsVisible(false);
+        super.onPause();
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {

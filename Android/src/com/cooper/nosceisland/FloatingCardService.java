@@ -42,6 +42,8 @@ public final class FloatingCardService extends Service {
     private static final int INK = 0xfff0fff6;
     private static final int SURFACE = 0xff17382e;
     private static volatile boolean running;
+    private static FloatingCardService activeService;
+    private static boolean settingsVisible;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -67,8 +69,16 @@ public final class FloatingCardService extends Service {
 
     static boolean isRunning() { return running; }
 
+    static void settingsVisible(boolean visible) {
+        settingsVisible = visible;
+        if (activeService != null && activeService.card != null) {
+            activeService.card.setVisibility(visible ? View.INVISIBLE : View.VISIBLE);
+        }
+    }
+
     @Override public void onCreate() {
         super.onCreate();
+        activeService = this;
         manager = getSystemService(WindowManager.class);
         data = new MarketData(this);
         options = DisplayOptions.settings(this);
@@ -129,6 +139,7 @@ public final class FloatingCardService extends Service {
         LinearLayout surface = new LinearLayout(this);
         surface.setOrientation(pill ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         surface.setGravity(Gravity.CENTER);
+        surface.setVisibility(settingsVisible ? View.INVISIBLE : View.VISIBLE);
         surface.setPadding(dp(pill ? 10 : 7), dp(pill ? 0 : 7), dp(pill ? 10 : 7), dp(pill ? 0 : 7));
         surface.setBackground(rounded(SURFACE, pill ? 24 : 12));
         surface.setOnClickListener(view -> openSettings());
@@ -365,6 +376,7 @@ public final class FloatingCardService extends Service {
     @Override public void onDestroy() {
         closed = true;
         running = false;
+        activeService = null;
         handler.removeCallbacksAndMessages(null);
         worker.shutdownNow();
         options.unregisterOnSharedPreferenceChangeListener(displayChanged);
