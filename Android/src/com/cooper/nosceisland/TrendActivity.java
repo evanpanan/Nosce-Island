@@ -41,7 +41,7 @@ public final class TrendActivity extends Activity {
     private MarketData.TrendRange range = MarketData.TrendRange.DAY;
     private boolean dark;
     private int ink, muted, line, green;
-    private TextView title, summary, axisDates, extrema;
+    private TextView title, source, summary, axisDates, extrema;
     private LinearLayout column;
     private int systemTop;
     private Button day, week, retry;
@@ -72,6 +72,7 @@ public final class TrendActivity extends Activity {
         setIntent(intent);
         id = next;
         title.setText(id + " 走势");
+        source.setText(MarketData.source(id) + " · 成交 K 线收盘价");
         load(range);
     }
 
@@ -121,7 +122,8 @@ public final class TrendActivity extends Activity {
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         column.addView(title);
-        column.addView(label("Hyperliquid · 成交 K 线收盘价", 13, muted));
+        source = label(MarketData.source(id) + " · 成交 K 线收盘价", 13, muted);
+        column.addView(source);
 
         LinearLayout controls = new LinearLayout(this);
         controls.setPadding(0, dp(10), 0, dp(6));
@@ -200,7 +202,7 @@ public final class TrendActivity extends Activity {
         axisDates.setVisibility(state);
     }
 
-    private String format(double price) { return new MarketData.Quote(price, null, 0).priceLabel(); }
+    private String format(double price) { return new MarketData.Quote(price, null, 0).priceLabel(id); }
 
     private void highlight(Button control, boolean selected) {
         control.setSelected(selected);

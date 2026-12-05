@@ -265,7 +265,7 @@ public final class FloatingCardService extends Service {
         String id = shownAsset;
         MarketData.Quote quote = data.cachedQuotes(Collections.singleton(id)).get(id);
         title.setText(id);
-        String price = quote == null ? "—" : quote.priceLabel();
+        String price = quote == null ? "—" : quote.priceLabel(id);
         String delta = quote == null || quote.change == null ? "—" : quote.changeLabel();
         amount.setText(price);
 

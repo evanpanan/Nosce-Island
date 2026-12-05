@@ -30,6 +30,14 @@ final class WidgetFixtureProtocol: URLProtocol {
 
 @main struct WidgetChecks {
     static func main() async throws {
+        for id in ["hl:BTC", "hl:xyz:CRCL", "hl:@107", "bn:ETHUSDT"] {
+            precondition(IslandRoute.trendAsset(from: IslandRoute.trend(id)) == id,
+                         "Asset routes must keep the full provider and market identifier")
+        }
+        for bad in ["nosceisland://trend?asset=", "nosceisland://trend?asset=hl:BTC&asset=hl:ETH",
+                    "nosceisland://trend?asset=bad%2Fid", "https://trend?asset=hl:BTC"] {
+            precondition(IslandRoute.trendAsset(from: URL(string: bad)!) == nil)
+        }
         let order = ["BTC", "ETH", "SOL", "SAVED"]
         precondition(WatchlistOrder.moving(order, from: IndexSet(integer: 0), to: 3) == ["ETH", "SOL", "BTC", "SAVED"])
         precondition(WatchlistOrder.moving(order, from: IndexSet(integer: 2), to: 0) == ["SOL", "BTC", "ETH", "SAVED"])

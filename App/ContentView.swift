@@ -18,19 +18,26 @@ struct ContentView: View {
     @State private var confirmDeletion = false
     @State private var deleting = false
     @State private var detailInstrument: Instrument?
+    @State private var trendRange: MarketTrendRange = .day
+    @StateObject private var softwareUpdate = IOSSoftwareUpdate()
 
     var body: some View {
         TabView(selection: $tab) {
             NavigationStack { dashboard }
-                .tabItem { Label(tr("盯盘", "Watch"), systemImage: "waveform.path") }.tag(0)
+                .tabItem { Label(tr("自选", "Watchlist"), systemImage: "star") }.tag(0)
             NavigationStack { instruments }
-                .tabItem { Label(tr("自选", "Watchlist"), systemImage: "star") }.tag(1)
+                .tabItem { Label(tr("市场", "Markets"), systemImage: "chart.bar.xaxis") }.tag(1)
             NavigationStack { settings }
                 .tabItem { Label(tr("设置", "Settings"), systemImage: "slider.horizontal.3") }.tag(2)
         }
         .onOpenURL { url in
             if url.scheme == "nosceisland", url.host == "watch" { tab = 0 }
             if url.scheme == "nosceisland", url.host == "membership" { store.showPro = true }
+            if let id = IslandRoute.trendAsset(from: url) {
+                tab = 0
+                store.showPro = false
+                detailInstrument = store.catalog.first { $0.id == id } ?? Instrument(id: id)
+            }
         }
         .sheet(isPresented: $store.showPro) { ProMembershipView() }
         .sheet(item: $detailInstrument) { item in
@@ -41,6 +48,7 @@ struct ContentView: View {
         }
         .tint(MarketPalette.accent)
         .task { store.startRefreshing(); await commerce.start() }
+        .task { await softwareUpdate.check() }
         .alert(tr("提示", "Notice"), isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
             Button(tr("好", "OK")) { store.message = nil }
         } message: { Text(store.message ?? "") }
@@ -57,6 +65,11 @@ struct ContentView: View {
     private var dashboard: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if let version = softwareUpdate.newVersion, let url = softwareUpdate.releaseURL {
+                    Link(destination: url) {
+                        Label(tr("新版本 \(version)", "Update \(version) available"), systemImage: "arrow.down.circle")
+                    }.font(.subheadline)
+                }
                 HStack {
                     Text(tr("我的自选", "Watchlist")).font(.subheadline).foregroundStyle(.secondary)
                     Spacer()
@@ -67,7 +80,7 @@ struct ContentView: View {
             }.padding(.horizontal, 20).padding(.vertical, 12)
         }
         .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle(tr("盯盘", "Watch"))
+        .navigationTitle(tr("自选", "Watchlist"))
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -127,7 +140,7 @@ struct ContentView: View {
             .onTapGesture { detailInstrument = item }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
-            .accessibilityHint(tr("查看资产详情", "View instrument details"))
+            .accessibilityHint(tr("查看走势", "View trend"))
             .accessibilityAction { detailInstrument = item }
             .accessibilityAction(named: Text(tr("向上移动", "Move up"))) { moveAsset(item.id, by: -1) }
             .accessibilityAction(named: Text(tr("向下移动", "Move down"))) { moveAsset(item.id, by: 1) }
@@ -208,7 +221,7 @@ struct ContentView: View {
             selectedAssetsSection
             availableAssetsSection
         }
-        .navigationTitle(tr("自选", "Watchlist"))
+        .navigationTitle(tr("市场", "Markets"))
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: tr("搜索代码或名称", "Symbol or name"))
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await store.refreshCatalog() }
@@ -248,15 +261,9 @@ struct ContentView: View {
         Section {
             ForEach(store.savedInstruments) { item in
                 HStack(spacing: 12) {
-                    AssetLogo(item: item)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.symbol).font(.headline).foregroundStyle(.primary)
-                        Text(assetDescription(item)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                        if !store.activeSelected.contains(item.id) { Text(tr("已保留 · Pro 启用", "Saved · needs Pro")).font(.caption2).foregroundStyle(.secondary) }
-                    }
-                    Spacer(minLength: 4)
+                    assetTrendButton(item, saved: true)
                     Button { store.toggle(item) } label: { Image(systemName: "minus.circle").frame(minWidth: 44, minHeight: 44) }
-                        .buttonStyle(.borderless).disabled(store.activityRunning || store.activityStarting || store.selected.count == 1)
+                        .buttonStyle(.borderless).disabled(store.activityStarting || store.selected.count == 1)
                         .accessibilityLabel(item.symbol + tr("，移除", ", remove"))
                 }.padding(.vertical, 2)
             }.onMove { store.moveSelected(from: $0, to: $1) }.moveDisabled(store.activityStarting)
@@ -288,22 +295,36 @@ struct ContentView: View {
     private func assetDescription(_ item: Instrument) -> String {
         [item.name == item.symbol ? "" : item.name, item.typeLabel, item.exchange].filter { !$0.isEmpty }.joined(separator: " · ")
     }
-    private func assetSelectionButton(_ item: Instrument) -> some View {
-        let selected = store.selected.contains(item.id)
-        return Button { store.toggle(item) } label: {
+    private func assetTrendButton(_ item: Instrument, saved: Bool = false) -> some View {
+        Button { detailInstrument = item } label: {
             HStack(spacing: 12) {
                 AssetLogo(item: item)
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(item.symbol).font(.headline).foregroundStyle(.primary)
                     Text(assetDescription(item)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    if saved && !store.activeSelected.contains(item.id) {
+                        Text(tr("已保留 · Pro 启用", "Saved · needs Pro")).font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
-                Spacer(minLength: 8)
-                Image(systemName: selected ? "checkmark.circle.fill" : "plus.circle").frame(minWidth: 32, minHeight: 44)
-            }.padding(.vertical, 2)
-        }.accessibilityLabel(Text(item.symbol + (selected ? tr("，已选择", ", selected") : tr("，添加", ", add"))))
+                Spacer(minLength: 4)
+            }.frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
+    }
+    private func assetSelectionButton(_ item: Instrument) -> some View {
+        let selected = store.selected.contains(item.id)
+        return HStack(spacing: 8) {
+            assetTrendButton(item)
+            Button { store.toggle(item) } label: {
+                Image(systemName: selected ? "checkmark.circle.fill" : "plus.circle")
+                    .frame(minWidth: 44, minHeight: 44)
+            }.buttonStyle(.borderless)
+                .disabled(store.activityStarting || (selected && store.selected.count == 1))
+                .accessibilityLabel(Text(item.symbol + (selected ? tr("，移除", ", remove") : tr("，添加", ", add"))))
+        }
     }
     private func instrumentDetails(_ item: Instrument) -> some View {
         Form {
+            Section { MarketTrendView(item: item, range: $trendRange).id(item.id).padding(.vertical, 8) }
             Section {
                 LabeledContent(tr("名称", "Name"), value: item.name)
                 LabeledContent(tr("类型", "Type"), value: item.typeLabel)
@@ -325,11 +346,13 @@ struct ContentView: View {
                     if !quoteNotes(quote).isEmpty { Text(quoteNotes(quote)).font(.footnote).foregroundStyle(.secondary) }
                 }
             }
-            Section {
-                Button { moveAsset(item.id, by: -1) } label: { Label(tr("上移", "Move up"), systemImage: "arrow.up") }
-                    .disabled(store.activeSelected.first == item.id)
-                Button { moveAsset(item.id, by: 1) } label: { Label(tr("下移", "Move down"), systemImage: "arrow.down") }
-                    .disabled(store.activeSelected.last == item.id)
+            if store.selected.contains(item.id) {
+                Section {
+                    Button { moveAsset(item.id, by: -1) } label: { Label(tr("上移", "Move up"), systemImage: "arrow.up") }
+                        .disabled(store.selected.first == item.id)
+                    Button { moveAsset(item.id, by: 1) } label: { Label(tr("下移", "Move down"), systemImage: "arrow.down") }
+                        .disabled(store.selected.last == item.id)
+                }
             }
         }.navigationTitle(item.symbol).navigationBarTitleDisplayMode(.inline)
     }
@@ -345,6 +368,16 @@ struct ContentView: View {
                 Toggle(tr("红涨绿跌", "Red for gains"), isOn: $store.redUp).onChange(of: store.redUp) { value in
                     UserDefaults.standard.set(value, forKey: "redUp")
                     Task { await store.updateActivity() }
+                }
+            }
+            Section(tr("软件更新", "Software Update")) {
+                LabeledContent(tr("当前版本", "Installed version"), value: softwareUpdate.installedVersion)
+                Button(softwareUpdate.checking ? tr("正在检查…", "Checking…") : tr("检查更新", "Check for Updates")) {
+                    Task { await softwareUpdate.check() }
+                }.disabled(softwareUpdate.checking)
+                if let status = softwareUpdate.notice { Text(status).font(.footnote).foregroundStyle(.secondary) }
+                if let url = softwareUpdate.releaseURL {
+                    Link(url.host == "testflight.apple.com" ? "TestFlight" : "App Store", destination: url)
                 }
             }
             Section {
@@ -396,7 +429,7 @@ struct ContentView: View {
                 Text(tr("加密合约：Binance / Hyperliquid 标记价。美股：Alpaca IEX 仅供指定用户个人测试。", "Perpetuals use Binance / Hyperliquid mark prices. Alpaca IEX US stocks are restricted to personal testing."))
                 Text(tr("IEX 为单一交易所报价，涨跌以前一交易日 IEX 收盘价为基准，可能与全市场价格不同。", "IEX is a single-exchange feed. Changes use the previous IEX daily close and can differ from consolidated quotes.")).foregroundStyle(.secondary)
                 Text(tr("卡片保留报价来源、时间、休市及延迟状态。图表仅记录本次浏览期间的采样。", "Cards show source, quote time, closed-market and delay status. Charts contain samples from the current app visit.")).foregroundStyle(.secondary)
-                Text(tr("轻点行情卡片，可查看资产名称、交易所及计价、结算币种。", "Tap a quote card for its name, exchange, price and settlement currencies.")).font(.footnote).foregroundStyle(.secondary)
+                Text(tr("轻点行情卡片可查看历史收盘走势和资产详情。", "Tap a quote card for historical closes and instrument details.")).font(.footnote).foregroundStyle(.secondary)
             }
             Section(tr("后台更新", "Background updates")) {
                 Text(tr("离开 App 后，灵动岛持续更新需要服务器推送；未启用时返回 App 更新。小组件由 iOS 调度刷新。", "After leaving the app, continuous Island updates need server push. Without it, open the app for updates. iOS schedules widget refreshes."))

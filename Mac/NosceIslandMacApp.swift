@@ -6,7 +6,7 @@ import AppKit
     @StateObject private var store = MacMarketStore()
     @StateObject private var updates = MacUpdateStore()
     var body: some Scene {
-        WindowGroup("Nosce Island", id: "watchlist") {
+        Window("Nosce Island", id: "watchlist") {
             MacMainView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme)
                 .frame(minWidth: 680, minHeight: 480).task { delegate.store = store; store.start(); updates.start() }
         }.defaultSize(width: 840, height: 590)

@@ -60,7 +60,8 @@ struct MarketWidgetView: View {
         Group { if premiumLocked { upgradePrompt } else { content } }
             .environment(\.colorScheme, .dark)
             .modifier(MarketWidgetBackground())
-            .widgetURL(URL(string: premiumLocked ? "nosceisland://membership" : "nosceisland://watch"))
+            .widgetURL(premiumLocked ? URL(string: "nosceisland://membership")
+                : items.first.map { IslandRoute.trend($0.id) } ?? IslandRoute.watch)
     }
     private var upgradePrompt: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -81,7 +82,9 @@ struct MarketWidgetView: View {
                 if family != .systemSmall { Text(widgetText("行情快照", "SNAPSHOT")).font(.system(size: 9)).foregroundStyle(.secondary) }
             }
             if family == .systemSmall { small } else {
-                ForEach(items) { item in widgetRow(item) }
+                ForEach(items) { item in
+                    Link(destination: IslandRoute.trend(item.id)) { widgetRow(item) }
+                }
                 if family == .systemLarge { Spacer(minLength: 0) }
             }
             footer
