@@ -75,7 +75,7 @@ function addLegalLink(key,label,value){
  $('footer-links').prepend(link);
 }
 function applyMacDownload(release){
- if(!release||release.architectures?.join(',')!=='arm64,x86_64'||release.minimum_macos!=='14.0'||release.channel!=='beta'||release.notarized!==false)return false;
+ if(!release||release.architectures?.join(',')!=='arm64,x86_64'||!['13.0','14.0'].includes(release.minimum_macos)||release.channel!=='beta'||release.notarized!==false)return false;
  const version=release.version;
  if(typeof version!=='string'||!/^\d+\.\d+\.\d+-beta\.\d+$/.test(version))return false;
  const url=safeHTTPS(release.url);
@@ -83,6 +83,9 @@ function applyMacDownload(release){
  if(url!==expected||!/^[a-f0-9]{64}$/.test(release.sha256||''))return false;
  const link=$('mac-download');link.href=url;link.rel='noopener noreferrer';link.removeAttribute('aria-disabled');link.textContent='下载 Mac 测试版（DMG）';
  $('mac-status').textContent='测试版';$('mac-version').textContent=version;
+ const minimum=release.minimum_macos.split('.')[0];
+ for(const info of document.querySelectorAll('.mac-requirements,.mac-compatibility')) info.textContent='macOS '+minimum+'+ · Apple 芯片与 Intel';
+ $('mac-minimum-version').textContent=minimum;
  return true;
 }
 let macDownloadReady=false,otherDownloadReady=$('android-download').hasAttribute('href'),downloadStatusError=false;

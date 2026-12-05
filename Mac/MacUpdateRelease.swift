@@ -40,8 +40,8 @@ struct MacUpdateRelease: Decodable {
         return ![system.majorVersion, system.minorVersion, system.patchVersion].lexicographicallyPrecedes(minimum)
     }
 
-    // Releases from the verified Universal packaging workflow use macOS 14.0
-    // and put both architectures in a single image. The workflow checks both.
+    // Older releases had a fixed minimum of macOS 14. The release workflow now
+    // declares the minimum alongside the Universal DMG.
     static func publishedBetas(in data: Data) throws -> [Self] {
         let releases = try JSONDecoder().decode([GitHubRelease].self, from: data)
         return releases.compactMap { release -> Self? in
@@ -51,7 +51,8 @@ struct MacUpdateRelease: Decodable {
             guard let image = release.assets.first(where: { $0.name == imageName && $0.state == "uploaded" && $0.size > 0 }),
                   let digest = image.digest, digest.hasPrefix("sha256:")
             else { return nil }
-            let candidate = Self(version: version, minimum_macos: "14.0", architectures: ["arm64", "x86_64"],
+            guard let minimum = release.minimumSystemVersion else { return nil }
+            let candidate = Self(version: version, minimum_macos: minimum, architectures: ["arm64", "x86_64"],
                                  url: image.browser_download_url, sha256: String(digest.dropFirst("sha256:".count)))
             return candidate.downloadURL == nil ? nil : candidate
         }.sorted { first, second in
@@ -73,5 +74,15 @@ struct MacUpdateRelease: Decodable {
         let draft: Bool
         let prerelease: Bool
         let assets: [Asset]
+        let body: String?
+
+        var minimumSystemVersion: String? {
+            let prefix = "<!-- nosce-macos-minimum: "
+            let markers = (body ?? "").split(whereSeparator: \.isNewline).filter { $0.hasPrefix(prefix) }
+            if markers.isEmpty { return "14.0" }
+            guard markers.count == 1, let marker = markers.first, marker.hasSuffix(" -->") else { return nil }
+            let version = String(marker.dropFirst(prefix.count).dropLast(" -->".count))
+            return version.range(of: #"^[0-9]+\.[0-9]+(\.[0-9]+)?$"#, options: .regularExpression) == nil ? nil : version
+        }
     }
 }

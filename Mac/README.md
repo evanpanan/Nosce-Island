@@ -1,6 +1,6 @@
 # Nosce Island for Mac — 0.9.0
 
-Requires macOS 14 or later. Native SwiftUI/AppKit app; no iPhone simulator required.
+Requires macOS 13 or later. Native SwiftUI/AppKit app; no iPhone simulator required.
 
 ## Run from the existing checkout
 
@@ -34,6 +34,6 @@ CI compiles the full native target alongside existing iOS/server checks. It does
 
 ## Downloadable Universal beta
 
-The `Mac universal beta` workflow builds `arm64 x86_64` explicitly, verifies every embedded Mach-O with `lipo`, performs an ad-hoc integrity signature, and publishes a DMG, ZIP and SHA256SUMS as a GitHub prerelease. Both architectures require macOS 14 or later. Intel has not been excluded.
+The `Mac universal beta` workflow builds `arm64 x86_64` explicitly, verifies every embedded Mach-O with `lipo`, performs an ad-hoc integrity signature, and publishes a DMG, ZIP and SHA256SUMS as a GitHub prerelease. Both architectures require macOS 13 or later.
 
 This beta is **not Developer ID signed or Apple-notarized**; macOS can block first launch. Do not disable Gatekeeper. A future signed/notarized release requires the operator's Apple Developer credentials in CI; credentials must never be committed or pasted into chat. The public website only enables downloads after its checked release manifest contains the actual published URLs and checksum.

@@ -3,7 +3,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert');
 (async()=>{
 const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
 const version='0.9.0-beta.1',releaseRoot='https://github.com/evanpanan/Nosce-Island/releases/download/mac-v'+version+'/';
-const macRelease={version,minimum_macos:'14.0',architectures:['arm64','x86_64'],channel:'beta',notarized:false,url:releaseRoot+'Nosce-Island-'+version+'-mac-universal.dmg',zip_url:releaseRoot+'Nosce-Island-'+version+'-mac-universal.zip',checksums_url:releaseRoot+'SHA256SUMS.txt',sha256:'a'.repeat(64)};
+const macRelease={version,minimum_macos:'13.0',architectures:['arm64','x86_64'],channel:'beta',notarized:false,url:releaseRoot+'Nosce-Island-'+version+'-mac-universal.dmg',zip_url:releaseRoot+'Nosce-Island-'+version+'-mac-universal.zip',checksums_url:releaseRoot+'SHA256SUMS.txt',sha256:'a'.repeat(64)};
 
 for(const width of [320,360,375,390,402,430,768,1024,1440]){
  const mobile=width<761, userAgent=mobile
@@ -41,6 +41,9 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
  assert((await page.locator('#mac-download').getAttribute('href'))===macRelease.url);
  assert((await page.locator('#mac-download').getAttribute('aria-disabled'))===null);
  assert((await page.locator('.mac-compatibility').innerText()).includes('Intel'));
+ assert((await page.locator('.mac-compatibility').innerText()).includes('macOS 13+'));
+ assert((await page.locator('.mac-requirements').innerText()).includes('macOS 13+'));
+ assert((await page.locator('#mac-minimum-version').textContent())==='13');
  assert.equal(await page.locator('#download .download-card').count(),3);
  assert.equal(await page.locator('#download #mac-zip,#download #mac-checksums,#download #mac-warning').count(),0);
  const downloadBoxes=await page.locator('#download .download-card').evaluateAll(cards=>cards.map(card=>{

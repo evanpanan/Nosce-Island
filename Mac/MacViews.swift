@@ -68,7 +68,6 @@ struct MacQuoteRow: View {
 
 struct MacMainView: View {
     @ObservedObject var store: MacMarketStore
-    @Environment(\.openSettings) private var openSettings
     @State private var search = ""
     @State private var market = "All"
     @State private var dragging: String?
@@ -141,7 +140,7 @@ struct MacMainView: View {
                 HStack {
                     Toggle(tr("悬浮卡片", "Floating card"), isOn: $store.floatingVisible).toggleStyle(.switch)
                     Spacer()
-                    Button { openSettings() } label: { Image(systemName: "slider.horizontal.3") }.help(tr("设置", "Settings"))
+                    Button { openWindow(id: "preferences") } label: { Image(systemName: "slider.horizontal.3") }.help(tr("设置", "Settings"))
                 }.padding(16)
                 if let notice = store.actionNotice { Text(notice).font(.caption).foregroundStyle(.secondary).padding([.horizontal, .bottom], 16) }
             }.frame(minWidth: 330, idealWidth: 390).background(Color(nsColor: .windowBackgroundColor))
@@ -211,12 +210,12 @@ struct MacMainView: View {
                 if store.externalTrend != nil { rightTab = .trend }
                 store.openWatchlist = { openWindow(id: "watchlist"); NSApp.activate(ignoringOtherApps: true) }
             }
-            .onChange(of: store.externalTrend) { _, _ in
-                if store.externalTrend != nil { rightTab = .trend }
+            .onChange(of: store.externalTrend) { request in
+                if request != nil { rightTab = .trend }
             }
-            .onChange(of: search) { _, _ in filterMarkets() }
-            .onChange(of: market) { _, _ in filterMarkets() }
-            .onChange(of: store.catalogRevision) { _, _ in filterMarkets() }
+            .onChange(of: search) { _ in filterMarkets() }
+            .onChange(of: market) { _ in filterMarkets() }
+            .onChange(of: store.catalogRevision) { _ in filterMarkets() }
             .sheet(isPresented: $showMembership) { MacMembershipView(commerce: store.commerce) }
     }
 }
@@ -224,7 +223,6 @@ struct MacMainView: View {
 struct MacMenuView: View {
     @ObservedObject var store: MacMarketStore
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack { Text("Nosce Island").font(.headline); Spacer(); if store.isPro { Text("Pro").font(.caption).foregroundStyle(.secondary) } }
@@ -243,7 +241,7 @@ struct MacMenuView: View {
             Toggle(tr("悬浮卡片", "Floating card"), isOn: $store.floatingVisible)
             HStack {
                 Button(tr("自选", "Watchlist")) { openWindow(id: "watchlist"); NSApp.activate(ignoringOtherApps: true) }
-                Button(tr("设置", "Settings")) { openSettings(); NSApp.activate(ignoringOtherApps: true) }
+                Button(tr("设置", "Settings")) { openWindow(id: "preferences"); NSApp.activate(ignoringOtherApps: true) }
                 Spacer()
                 Button(tr("退出", "Quit")) { NSApp.terminate(nil) }
             }.font(.caption).padding(.top, 6)

@@ -5,6 +5,7 @@ import AppKit
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var delegate
     @StateObject private var store = MacMarketStore()
     @StateObject private var updates = MacUpdateStore()
+    @Environment(\.openWindow) private var openWindow
     var body: some Scene {
         Window("Nosce Island", id: "watchlist") {
             MacMainView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme)
@@ -12,6 +13,9 @@ import AppKit
         }.defaultSize(width: 840, height: 590)
             .commands { CommandGroup(after: .appInfo) {
                 Button(tr("检查更新…", "Check for Updates…")) { Task { await updates.check(manual: true) } }.disabled(updates.checking)
+            }; CommandGroup(replacing: .appSettings) {
+                Button(tr("设置…", "Settings…")) { openWindow(id: "preferences") }
+                    .keyboardShortcut(",", modifiers: [.command])
             }; CommandGroup(after: .windowArrangement) {
                 Button(tr("显示／隐藏悬浮卡片", "Toggle floating card")) { store.floatingVisible.toggle() }.keyboardShortcut("f", modifiers: [.command, .shift])
             } }
@@ -25,7 +29,9 @@ import AppKit
             }.labelStyle(.titleAndIcon)
                 .accessibilityLabel(menuText + ", " + menuHealth.label + (updates.shouldShowBanner ? tr("，有软件更新", ", update available") : "")).task { delegate.store = store; store.start(); updates.start() }
         }.menuBarExtraStyle(.window)
-        Settings { MacSettingsView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme) }
+        Window(tr("Nosce Island 设置", "Nosce Island Settings"), id: "preferences") {
+            MacSettingsView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme)
+        }.windowResizability(.contentSize)
     }
     private var menuIcon: NSImage {
         if let name = MacAssetLogo(item: store.primary).assetName,

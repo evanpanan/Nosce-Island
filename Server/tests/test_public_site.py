@@ -80,7 +80,10 @@ def test_mac_download_manifest_fails_closed_and_preserves_intel(tmp_path):
                  checksums_url=root+'SHA256SUMS.txt', sha256='a'*64)
     target.write_text(json.dumps(valid))
     assert mac_release(target) == valid
-    for bad in [dict(valid, architectures=['arm64']), dict(valid, url='https://example.com/app.dmg'),
+    valid_ventura = dict(valid, minimum_macos='13.0')
+    target.write_text(json.dumps(valid_ventura))
+    assert mac_release(target) == valid_ventura
+    for bad in [dict(valid, minimum_macos='12.0'), dict(valid, architectures=['arm64']), dict(valid, url='https://example.com/app.dmg'),
                 dict(valid, notarized=True), dict(valid, sha256='not-a-checksum'), dict(valid, url=valid['url']+'?token=private')]:
         target.write_text(json.dumps(bad))
         assert mac_release(target) is None

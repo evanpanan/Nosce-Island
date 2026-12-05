@@ -13,7 +13,7 @@ def mac_release(path=None):
         prefix = 'https://github.com/evanpanan/Nosce-Island/releases/download/'
         if not isinstance(value, dict) or value.get('architectures') != ['arm64', 'x86_64']:
             return None
-        if value.get('minimum_macos') != '14.0' or value.get('channel') != 'beta' or value.get('notarized') is not False:
+        if value.get('minimum_macos') not in ('13.0', '14.0') or value.get('channel') != 'beta' or value.get('notarized') is not False:
             return None
         if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+', value.get('version', '')):
             return None

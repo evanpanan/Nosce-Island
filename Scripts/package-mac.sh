@@ -30,7 +30,11 @@ while IFS= read -r -d '' binary; do
   fi
 done < <(find "$app" -type f -print0)
 verify_universal "$app/Contents/MacOS/NosceIslandMac"
-[[ "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" == '14.0' ]]
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" == '13.0' ]]
+for arch in arm64 x86_64; do
+  minimum="$(xcrun vtool -arch "$arch" -show-build "$app/Contents/MacOS/NosceIslandMac" | awk '$1 == "minos" { print $2 }')"
+  [[ "$minimum" == '13.0' ]]
+done
 # Ad-hoc signing checks integrity only. This is deliberately not labelled notarized.
 if [[ -d "$app/Contents/Frameworks" ]]; then
   while IFS= read -r -d '' binary; do
@@ -50,13 +54,13 @@ cat > "$stage/安装说明.txt" <<'TXT'
 1. 将这个窗口里的 Nosce Island 拖入「应用程序」。
 2. 推出此磁盘，然后从 Finder 的「应用程序」打开 Nosce Island。
 
-支持 macOS 14 及以上、Apple 芯片与 Intel。
+支持 macOS 13 及以上、Apple 芯片与 Intel。
 
 Install Nosce Island
 1. Drag Nosce Island from this window into Applications.
 2. Eject this disk, then open Nosce Island from Applications in Finder.
 
-Requires macOS 14 or later. Supports Apple silicon and Intel.
+Requires macOS 13 or later. Supports Apple silicon and Intel.
 TXT
 ditto -c -k --sequesterRsrc --keepParent "$stage/$app_name" "$output/$package.zip"
 create_branded_dmg() (
@@ -76,7 +80,7 @@ create_branded_dmg() (
 
   # Set Finder's custom-icon flag on the writable volume before compression.
   cp Brand/Nosce-Mac-Installer.icns "$stage/.VolumeIcon.icns"
-  hdiutil create -volname 'Nosce Island Installer' -srcfolder "$stage" -format UDRW "$writable"
+  hdiutil create -volname 'Nosce Island Installer' -srcfolder "$stage" -fs HFS+ -format UDRW "$writable"
   hdiutil attach -noautoopen -nobrowse -mountpoint "$mount" "$writable" -quiet
   mounted=true
   test -d "$mount/$app_name"
@@ -89,4 +93,4 @@ create_branded_dmg() (
 )
 create_branded_dmg "$output/$package.dmg"
 (cd "$output" && shasum -a 256 "$package.dmg" "$package.zip" > SHA256SUMS.txt)
-printf 'Universal beta verified: arm64 + x86_64, macOS 14.0+\n'
+printf 'Universal beta verified: arm64 + x86_64, macOS 13.0+\n'

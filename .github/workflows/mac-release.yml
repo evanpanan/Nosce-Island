@@ -38,9 +38,11 @@ jobs:
         run: |
           tag="mac-v${VERSION}-beta.${BETA_NUMBER}"
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
+          <!-- nosce-macos-minimum: 13.0 -->
+
           Native Mac menu bar quotes and floating watchlist card.
 
-          **Apple silicon and Intel — one Universal package. macOS 14 or later.**
+          **Apple silicon and Intel — one Universal package. macOS 13 or later.**
 
           This is an **unnotarized public beta**, ad-hoc signed for integrity. It is not Developer ID signed or Apple-notarized. macOS may block first launch. Do not disable system security protections; wait for the signed release if you do not want to approve a beta.
 
