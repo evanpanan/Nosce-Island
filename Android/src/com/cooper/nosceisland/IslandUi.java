@@ -22,6 +22,7 @@ final class IslandUi {
     private final Context context;
     final boolean dark;
     final int paper, surface, ink, secondary, border, tint, accent;
+    final int tabInk, tabMuted;
 
     IslandUi(Context context) {
         this.context = context;
@@ -33,6 +34,8 @@ final class IslandUi {
         border = dark ? 0xff2b332e : 0xffdce5dc;
         tint = dark ? 0xff323e37 : 0xffdfede0;
         accent = dark ? 0xff9ce6c7 : 0xff246047;
+        tabInk = dark ? ink : 0xff191919;
+        tabMuted = dark ? ink : 0xff535353;
     }
 
     int dp(int value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
@@ -149,7 +152,7 @@ final class IslandUi {
                 super.onDraw(canvas);
                 canvas.save();
                 canvas.scale(getWidth() / 24f, getHeight() / 24f);
-                paint.setColor(isSelected() ? ink : accent);
+                paint.setColor(isSelected() ? tabInk : dark ? accent : tabMuted);
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(1.65f);
                 paint.setStrokeCap(Paint.Cap.ROUND);

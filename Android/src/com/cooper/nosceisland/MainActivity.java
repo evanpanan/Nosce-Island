@@ -3,6 +3,7 @@ package com.cooper.nosceisland;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -310,16 +311,18 @@ public final class MainActivity extends Activity {
         root.addView(bottomTabs, navPosition);
     }
 
-    private LinearLayout navItem(LinearLayout parent, IslandUi.TabIcon icon, String label, Runnable action) {
+    private LinearLayout navItem(FrostedTabBar parent, IslandUi.TabIcon icon, String label, Runnable action) {
         LinearLayout tab = ui.column();
         tab.setGravity(Gravity.CENTER);
         tab.setMinimumHeight(ui.dp(54));
         tab.setContentDescription(label);
-        tab.setBackground(ui.interactive(Color.TRANSPARENT, 24, Color.TRANSPARENT));
+        tab.setBackground(parent.itemBackground());
         tab.setFocusable(true);
         tab.setOnClickListener(view -> action.run());
         tab.addView(ui.tabIcon(icon), new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)));
-        TextView caption = ui.text(label, 12, ui.ink, true);
+        TextView caption = ui.text(label, 12, ui.tabMuted, true);
+        caption.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_selected}, {}},
+                new int[]{ui.tabInk, ui.tabMuted}));
         caption.setGravity(Gravity.CENTER);
         tab.addView(caption, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(0, -2, 1);
