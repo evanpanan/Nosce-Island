@@ -25,7 +25,7 @@ struct NosceLiveActivity: Widget {
                 .environment(\.colorScheme, .dark)
                 .activityBackgroundTint(Color(red: 0.045, green: 0.06, blue: 0.065))
                 .activitySystemActionForegroundColor(.white)
-                .widgetURL(URL(string: "nosceisland://watch"))
+                .widgetURL(context.state.visibleQuotes.first.map { IslandRoute.trend($0.id) } ?? IslandRoute.watch)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -69,7 +69,7 @@ struct NosceLiveActivity: Widget {
                     IslandAssetLogo(quote: quote, size: 18)
                 }
             }
-            .widgetURL(URL(string: "nosceisland://watch"))
+            .widgetURL(context.state.visibleQuotes.first.map { IslandRoute.trend($0.id) } ?? IslandRoute.watch)
             .keylineTint(MarketPalette.accent)
         }
     }

@@ -186,10 +186,9 @@ func tr(_ chinese: String, _ english: String) -> String {
         MarketPalette.price(IslandQuote.priceTone(change: change, redUp: redUp))
     }
     func toggle(_ item: Instrument) {
-        if activityRunning || activityStarting {
-            message = tr("请先结束当前盯盘，再更换资产。", "Stop the current watch before changing instruments.")
-            return
-        }
+        guard !activityStarting else { return }
+        let previous = selected
+        let before = activityIDs
         if selected.contains(item.id) {
             guard selected.count > 1 else { return }
             selected.removeAll { $0 == item.id }
@@ -200,9 +199,14 @@ func tr(_ chinese: String, _ english: String) -> String {
             }
             selected.append(item.id)
         }
+        guard activitySelectionAllowed(activityIDs) else {
+            selected = previous
+            return
+        }
         UserDefaults.standard.set(selected, forKey: "selectedServerV1")
         syncWidgets(force: true)
         if foreground { startRefreshing() }
+        if before != activityIDs { Task { await updateActivity() } }
     }
     func moveSelected(from offsets: IndexSet, to destination: Int) {
         guard !activityStarting else { return }
@@ -210,17 +214,19 @@ func tr(_ chinese: String, _ english: String) -> String {
         guard next != selected else { return }
         let before = Set(activeSelected)
         let after = Set(next.prefix(watchlistLimit))
-        // Reordering active assets is safe; replacing an active asset needs a new watch session.
-        guard !activityRunning || before == after else {
-            message = tr("请先结束盯盘，再将保留的资产移入前三位。", "Stop watching before moving a saved asset into the first three positions.")
-            return
-        }
+        guard activitySelectionAllowed(access.displayIDs(in: next)) else { return }
         selected = next
         UserDefaults.standard.set(next, forKey: "selectedServerV1")
         pageOrigin = Date(); initialPage = 0
         syncWidgets(force: true)
         if before != after, foreground { startRefreshing() }
         Task { await updateActivity() }
+    }
+    private func activitySelectionAllowed(_ ids: [String]) -> Bool {
+        guard let activity = observed, running(activity), !activity.content.state.foregroundOnly,
+              ids.contains(where: { $0.hasPrefix("stock:") }) else { return true }
+        message = tr("请先结束后台盯盘，再将个人测试美股加入灵动岛。", "Stop background watching before adding a personal-test stock to the Island.")
+        return false
     }
     func moveSelected(_ id: String, before target: String) {
         guard let source = selected.firstIndex(of: id), let targetIndex = selected.firstIndex(of: target), source != targetIndex else { return }
@@ -497,7 +503,7 @@ func tr(_ chinese: String, _ english: String) -> String {
             // Creating a real Live Activity does not require APNs. Prefer remote updates
             // only when the operator's server is ready for this build's push environment.
             var remoteUpdates = false
-            if api.isConfigured {
+            if api.isConfigured && !activityIDs.contains(where: { $0.hasPrefix("stock:") }) {
                 #if DEBUG
                 let expected = "development"
                 #else

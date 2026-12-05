@@ -2,6 +2,7 @@ package com.cooper.nosceisland;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.Uri;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -34,6 +35,7 @@ final class MarketData {
     static final int WATCH_LIMIT = 3;
     static final String WATCHLIST_KEY = "watchlist";
     static final String QUOTES_KEY = "quotes";
+    private static final String BINANCE = "https://fapi.binance.com";
     private static final long STALE_AFTER_MS = 90_000;
     private static final Object CACHE_LOCK = new Object();
     private final SharedPreferences preferences;
@@ -58,11 +60,15 @@ final class MarketData {
         Asset(String id) {
             this.id = id;
             int colon = id.indexOf(':');
-            symbol = colon < 0 ? id : id.substring(colon + 1);
+            String ticker = colon < 0 ? id : id.substring(colon + 1);
+            symbol = isBinance(id) && ticker.endsWith("USDT") ? ticker.substring(0, ticker.length() - 4) : ticker;
             venue = colon < 0 ? "" : id.substring(0, colon);
         }
 
-        String label() { return venue.isEmpty() ? "Hyperliquid · 永续合约" : id + " · HIP-3 合约"; }
+        String label() {
+            if (isBinance(id)) return "Binance Futures · " + id.substring(3);
+            return venue.isEmpty() ? "Hyperliquid · 永续合约" : id + " · HIP-3 合约";
+        }
     }
 
     static final class Quote {
@@ -78,9 +84,11 @@ final class MarketData {
 
         boolean stale() { return System.currentTimeMillis() - receivedAt >= STALE_AFTER_MS; }
 
-        String priceLabel() {
+        String priceLabel(String id) {
             String pattern = price >= 1 ? "#,##0.00" : price >= 0.00000001 ? "0.0000####" : "0.00E0";
-            return "$" + new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(Locale.US)).format(price);
+            String amount = new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(Locale.US)).format(price);
+            if (!isBinance(id)) return "$" + amount;
+            return amount + (id.matches("bn:HK[0-9]+USDT") ? " HKD" : " USDT");
         }
 
         String changeLabel() {
@@ -120,11 +128,14 @@ final class MarketData {
 
     List<Asset> refreshDirectory() throws IOException, JSONException {
         Map<String, Asset> assets = new LinkedHashMap<>();
+        List<Asset> cached = cachedDirectory();
+        IOException primaryFailure = null;
         try {
             JSONArray metas = new JSONArray(request(new JSONObject().put("type", "allPerpMetas")));
             for (int i = 0; i < metas.length(); i++) addAssets(assets, metas.getJSONObject(i), "");
         } catch (IOException | JSONException error) {
-            for (Asset entry : cachedDirectory()) assets.put(entry.id, entry);
+            primaryFailure = new IOException("Hyperliquid directory unavailable", error);
+            for (Asset entry : cached) if (!isBinance(entry.id)) assets.put(entry.id, entry);
             for (String venue : new String[]{"", "xyz"}) {
                 try {
                     JSONObject meta = new JSONObject(request(new JSONObject().put("type", "meta").put("dex", venue)));
@@ -133,15 +144,34 @@ final class MarketData {
                     // Leave each venue's cached assets available if its individual request fails.
                 }
             }
-            if (assets.isEmpty()) throw error;
         }
-        if (assets.isEmpty()) throw new IOException("Empty public market directory");
+        try {
+            JSONArray list = new JSONObject(binance("/fapi/v1/exchangeInfo")).getJSONArray("symbols");
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject raw = list.optJSONObject(i);
+                if (raw == null || !"TRADING".equals(raw.optString("status"))
+                        || !"PERPETUAL".equals(raw.optString("contractType"))
+                        || !"USDT".equals(raw.optString("quoteAsset"))) continue;
+                String kind = raw.optString("underlyingType");
+                if (!"COIN".equals(kind) && !"EQUITY".equals(kind) && !"HK_EQUITY".equals(kind)) continue;
+                String symbol = raw.optString("symbol");
+                if (symbol.isEmpty()) continue;
+                String id = "bn:" + symbol;
+                assets.put(id, new Asset(id));
+            }
+        } catch (IOException | JSONException ignored) {
+            for (Asset entry : cached) if (isBinance(entry.id)) assets.put(entry.id, entry);
+        }
+        if (assets.isEmpty()) {
+            if (primaryFailure != null) throw primaryFailure;
+            throw new IOException("Empty public market directory");
+        }
 
         List<Asset> sorted = new ArrayList<>(assets.values());
         sorted.sort(Comparator.comparing((Asset asset) -> asset.symbol).thenComparing(asset -> asset.id));
-        JSONArray cached = new JSONArray();
-        for (Asset asset : sorted) cached.put(asset.id);
-        preferences.edit().putString("directory", cached.toString()).apply();
+        JSONArray encoded = new JSONArray();
+        for (Asset asset : sorted) encoded.put(asset.id);
+        preferences.edit().putString("directory", encoded.toString()).apply();
         return sorted;
     }
 
@@ -173,7 +203,7 @@ final class MarketData {
     Set<String> refreshQuotes(List<String> ids) {
         Set<String> venues = new LinkedHashSet<>();
         Set<String> updated = new LinkedHashSet<>();
-        for (String id : ids) venues.add(new Asset(id).venue);
+        for (String id : ids) if (!isBinance(id)) venues.add(new Asset(id).venue);
         for (String venue : venues) {
             try {
                 JSONArray snapshot = new JSONArray(request(new JSONObject().put("type", "metaAndAssetCtxs").put("dex", venue)));
@@ -197,6 +227,22 @@ final class MarketData {
                 updated.addAll(quotes.keySet());
             } catch (IOException | JSONException ignored) {
                 // Preserve each watchlist asset's latest successful snapshot.
+            }
+        }
+        for (String id : ids) {
+            if (!isBinance(id)) continue;
+            try {
+                String symbol = id.substring(3);
+                JSONObject mark = new JSONObject(binance("/fapi/v1/premiumIndex?symbol=" + Uri.encode(symbol)));
+                double price = mark.optDouble("markPrice", Double.NaN);
+                long time = mark.optLong("time");
+                long received = System.currentTimeMillis();
+                if (!symbol.equals(mark.optString("symbol")) || !positive(price)
+                        || time <= received - STALE_AFTER_MS || time > received + 5_000) continue;
+                saveQuotes(Collections.singletonMap(id, new Quote(price, null, received)));
+                updated.add(id);
+            } catch (IOException | JSONException ignored) {
+                // Keep the latest successful Binance mark when the source is unreachable.
             }
         }
         return updated;
@@ -229,19 +275,35 @@ final class MarketData {
     static List<TrendPoint> trend(String id, TrendRange range) throws IOException, JSONException {
         long end = System.currentTimeMillis();
         long begin = end - range.window;
-        JSONObject query = new JSONObject().put("coin", id).put("interval", range.interval)
-                .put("startTime", begin).put("endTime", end);
-        JSONArray candles = new JSONArray(request(new JSONObject().put("type", "candleSnapshot").put("req", query)));
         Map<Long, TrendPoint> points = new TreeMap<>();
-        for (int row = 0; row < candles.length(); row++) {
-            JSONObject candle = candles.optJSONObject(row);
-            if (candle == null || !id.equals(candle.optString("s"))) continue;
-            long time = candle.optLong("T");
-            double close = candle.optDouble("c", Double.NaN);
-            if (time >= begin && time <= end && positive(close)) points.put(time, new TrendPoint(time, close));
+        if (isBinance(id)) {
+            JSONArray candles = new JSONArray(binance("/fapi/v1/klines?symbol=" + Uri.encode(id.substring(3))
+                    + "&interval=" + range.interval + "&startTime=" + begin + "&endTime=" + end));
+            for (int row = 0; row < candles.length(); row++) {
+                JSONArray candle = candles.optJSONArray(row);
+                if (candle == null) continue;
+                addClose(points, begin, end, candle.optLong(6), candle.optDouble(4, Double.NaN));
+            }
+        } else {
+            JSONObject query = new JSONObject().put("coin", id).put("interval", range.interval)
+                    .put("startTime", begin).put("endTime", end);
+            JSONArray candles = new JSONArray(request(new JSONObject().put("type", "candleSnapshot").put("req", query)));
+            for (int row = 0; row < candles.length(); row++) {
+                JSONObject candle = candles.optJSONObject(row);
+                if (candle == null || !id.equals(candle.optString("s"))) continue;
+                addClose(points, begin, end, candle.optLong("T"), candle.optDouble("c", Double.NaN));
+            }
         }
         return new ArrayList<>(points.values());
     }
+
+    private static void addClose(Map<Long, TrendPoint> points, long begin, long end, long time, double close) {
+        if (time >= begin && time <= end && positive(close)) points.put(time, new TrendPoint(time, close));
+    }
+
+    static boolean isBinance(String id) { return id.startsWith("bn:"); }
+
+    static String source(String id) { return isBinance(id) ? "Binance Futures" : "Hyperliquid"; }
 
     void refreshWidgetQuote() { refreshQuotes(Collections.singletonList(watchlist().get(0))); }
 
@@ -280,18 +342,28 @@ final class MarketData {
     }
 
     private static String request(JSONObject message) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) new URL("https://api.hyperliquid.xyz/info").openConnection();
+        return response("https://api.hyperliquid.xyz/info", message.toString());
+    }
+
+    private static String binance(String path) throws IOException {
+        return response(BINANCE + path, null);
+    }
+
+    private static String response(String url, String payload) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         try {
             connection.setConnectTimeout(3_000);
             connection.setReadTimeout(4_000);
-            connection.setRequestMethod("POST");
-            connection.setRequestProperty("Content-Type", "application/json");
             connection.setInstanceFollowRedirects(false);
-            connection.setDoOutput(true);
-            byte[] request = message.toString().getBytes(StandardCharsets.UTF_8);
-            connection.setFixedLengthStreamingMode(request.length);
-            try (OutputStream body = connection.getOutputStream()) { body.write(request); }
-            if (connection.getResponseCode() != 200) throw new IOException("Hyperliquid " + connection.getResponseCode());
+            if (payload != null) {
+                connection.setRequestMethod("POST");
+                connection.setRequestProperty("Content-Type", "application/json");
+                connection.setDoOutput(true);
+                byte[] request = payload.getBytes(StandardCharsets.UTF_8);
+                connection.setFixedLengthStreamingMode(request.length);
+                try (OutputStream body = connection.getOutputStream()) { body.write(request); }
+            }
+            if (connection.getResponseCode() != 200) throw new IOException("Market HTTP " + connection.getResponseCode());
             try (InputStream stream = connection.getInputStream(); ByteArrayOutputStream data = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[8192];
                 for (int read; (read = stream.read(buffer)) != -1;) {

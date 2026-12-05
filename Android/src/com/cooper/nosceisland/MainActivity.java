@@ -179,7 +179,7 @@ public final class MainActivity extends Activity {
         settingsParams.leftMargin = dp(6);
         header.addView(settings, settingsParams);
         root.addView(header);
-        label(root, "Hyperliquid · 合约标记价", 13, muted, 4);
+        label(root, "合约标记价", 13, muted, 4);
 
         LinearLayout tabs = row();
         watchTab = button("自选", true, () -> switchScreen(false));
@@ -262,7 +262,8 @@ public final class MainActivity extends Activity {
             String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
             int found = 0;
             for (MarketData.Asset asset : catalog) {
-                if (!asset.id.toLowerCase(Locale.ROOT).contains(query)) continue;
+                if (!asset.id.toLowerCase(Locale.ROOT).contains(query)
+                        && !asset.symbol.toLowerCase(Locale.ROOT).contains(query)) continue;
                 if (found < 60) addAsset(asset.id, null);
                 found++;
             }
@@ -296,7 +297,7 @@ public final class MainActivity extends Activity {
             LinearLayout price = stack();
             price.setGravity(Gravity.END);
             int color = DisplayOptions.quoteColor(this, quote, dark, ink);
-            label(price, quote == null ? "—" : quote.priceLabel(), 19, color, 0).setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            label(price, quote == null ? "—" : quote.priceLabel(id), 19, color, 0).setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             if (quote != null && quote.change != null) label(price, quote.changeLabel(), 12, color, 2);
             content.addView(price);
         }
