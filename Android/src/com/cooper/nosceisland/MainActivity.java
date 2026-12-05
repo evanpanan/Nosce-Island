@@ -92,7 +92,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (focused) AndroidUpdates.check(this, false);
+        if (focused) AndroidUpdates.focus(this, true);
     }
 
     @Override protected void onStart() {
@@ -107,7 +107,13 @@ public final class MainActivity extends Activity {
         super.onStop();
     }
 
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        AndroidUpdates.activityResult(this, requestCode);
+    }
+
     @Override protected void onDestroy() {
+        AndroidUpdates.destroyed(this);
         quoteWorker.shutdownNow();
         directoryWorker.shutdownNow();
         super.onDestroy();

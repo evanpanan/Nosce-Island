@@ -115,6 +115,21 @@ public final class SettingsActivity extends Activity {
         reflectOverlay();
     }
 
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) AndroidUpdates.focus(this, false);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        AndroidUpdates.activityResult(this, requestCode);
+    }
+
+    @Override protected void onDestroy() {
+        AndroidUpdates.destroyed(this);
+        super.onDestroy();
+    }
+
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putBoolean("waiting_overlay", waitingForOverlayPermission);
         super.onSaveInstanceState(state);
