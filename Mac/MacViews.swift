@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 import AppKit
 import UniformTypeIdentifiers
 import ServiceManagement
@@ -73,6 +74,7 @@ struct MacMainView: View {
     @State private var market = "All"
     @State private var dragging: String?
     @State private var showMembership = false
+    @State private var trendItem: Instrument?
     @State private var matches: [Instrument] = []
     @Environment(\.openWindow) private var openWindow
     private func filterMarkets() {
@@ -104,6 +106,8 @@ struct MacMainView: View {
                                                 .monospacedDigit().lineLimit(1)
                                         }
                                     } else { Text(item.exchange.isEmpty ? item.typeLabel : item.exchange) }
+                                    Button(tr("走势", "Trend")) { trendItem = item }
+                                        .buttonStyle(.borderless)
                                     Image(systemName: "line.3.horizontal").accessibilityLabel(tr("拖动排序", "Drag to reorder"))
                                 }.font(.caption2).foregroundStyle(.secondary)
                                 if !store.activeIDs.contains(item.id) { Text(tr("已保留 · Pro 启用", "Saved · needs Pro")).font(.caption).foregroundStyle(.secondary) }
@@ -159,6 +163,7 @@ struct MacMainView: View {
                                 Text([item.name == item.symbol ? "" : item.name, item.typeLabel, item.exchange].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                             }
                             Spacer(minLength: 4)
+                            Button(tr("走势", "Trend")) { trendItem = item }.buttonStyle(.borderless)
                             Button { store.toggle(item) } label: { Image(systemName: store.watchlist.ids.contains(item.id) ? "checkmark.circle.fill" : "plus.circle") }
                                 .buttonStyle(.borderless).help(tr("添加或移除自选", "Add or remove asset"))
                                 .disabled(store.watchlist.ids == [item.id])
@@ -180,6 +185,7 @@ struct MacMainView: View {
             .onChange(of: market) { _, _ in filterMarkets() }
             .onChange(of: store.catalogRevision) { _, _ in filterMarkets() }
             .sheet(isPresented: $showMembership) { MacMembershipView(commerce: store.commerce) }
+            .sheet(item: $trendItem) { MacTrendView(item: $0) }
     }
 }
 
@@ -313,6 +319,104 @@ struct MacUpdateBanner: View {
                 }
                 Button(tr("下载更新", "Download")) { updates.download() }.buttonStyle(.borderedProminent).controlSize(.small)
             }.padding(12).background(MarketPalette.accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+}
+
+struct MacTrendView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var range: MacTrendRange = .day
+    @State private var retry = 0
+    @State private var phase = Phase.loading
+    let item: Instrument
+
+    private enum Phase {
+        case loading, complete([MacTrendPoint]), failed
+    }
+
+    private var marketName: String {
+        item.id.hasPrefix("hl:") ? String(item.id.dropFirst(3)) : item.symbol
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tr("\(marketName) 走势", "\(marketName) trend")).font(.title2.weight(.semibold))
+                    if let source = MacTrendHistory.source(for: item.id) {
+                        Text(source + " · " + tr("成交 K 线收盘价", "Historical traded closes"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Button(tr("关闭", "Close")) { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            if MacTrendHistory.source(for: item.id) != nil {
+                Picker(tr("时间范围", "Time range"), selection: $range) {
+                    ForEach(MacTrendRange.allCases) { option in Text(option.label).tag(option) }
+                }.pickerStyle(.segmented).labelsHidden().frame(width: 190)
+                switch phase {
+                case .loading:
+                    ProgressView(tr("正在加载走势…", "Loading trend…"))
+                        .frame(maxWidth: .infinity, minHeight: 200)
+                case .complete(let points):
+                    if let first = points.first, let last = points.last, points.count >= 2 {
+                        plot(points, first: first, last: last)
+                    } else {
+                        message(tr("所选时间段内的历史收盘数据不足", "Not enough closed data for this period"))
+                    }
+                case .failed:
+                    message(tr("暂时无法加载走势", "Trend is temporarily unavailable"))
+                }
+            } else {
+                Text(tr("该数据源暂未提供历史走势。", "Historical prices are not available for this data source."))
+                    .foregroundStyle(.secondary).frame(minHeight: 100)
+            }
+        }
+        .padding(22)
+        .frame(width: 515)
+        .task(id: "\(range.rawValue)-\(retry)") {
+            guard MacTrendHistory.source(for: item.id) != nil else { return }
+            phase = .loading
+            do {
+                let points = try await MacTrendHistory.load(item.id, range: range)
+                guard !Task.isCancelled else { return }
+                phase = .complete(points)
+            } catch {
+                guard !Task.isCancelled else { return }
+                phase = .failed
+            }
+        }
+    }
+
+    private func message(_ text: String) -> some View {
+        VStack(spacing: 10) {
+            Text(text).foregroundStyle(.secondary)
+            Button(tr("重试", "Retry")) { retry += 1 }
+        }.frame(maxWidth: .infinity, minHeight: 200)
+    }
+
+    private func plot(_ points: [MacTrendPoint], first: MacTrendPoint, last: MacTrendPoint) -> some View {
+        let low = points.map(\.close).min() ?? last.close
+        let high = points.map(\.close).max() ?? last.close
+        let inset = high == low ? high * 0.005 : (high - low) * 0.08
+        return VStack(alignment: .leading, spacing: 9) {
+            Text(last.close.formatted(.number.precision(.significantDigits(1...9))) + (item.currency.isEmpty ? "" : " " + item.currency))
+                .font(.title2.monospacedDigit().weight(.semibold))
+            Text(tr("最近收盘", "Latest close") + " · " + last.time.formatted(date: .abbreviated, time: .shortened))
+                .font(.caption).foregroundStyle(.secondary)
+            Chart(points) { point in
+                LineMark(x: .value(tr("时间", "Time"), point.time),
+                         y: .value(tr("收盘价", "Close"), point.close))
+                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    .foregroundStyle(MarketPalette.accent)
+            }
+            .chartXScale(domain: first.time...last.time)
+            .chartYScale(domain: max(0, low - inset)...(high + inset))
+            .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) }
+            .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) }
+            .frame(height: 210)
+            .accessibilityLabel(tr("\(marketName) \(range.label) 历史收盘价", "\(marketName) historical closes for \(range.label)"))
         }
     }
 }

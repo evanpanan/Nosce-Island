@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 final class MarketData {
     static final int WATCH_LIMIT = 3;
@@ -189,6 +190,47 @@ final class MarketData {
             }
         }
         return updated;
+    }
+
+    enum TrendRange {
+        DAY("24 小时", "15m", 1), WEEK("7 天", "4h", 7);
+
+        final String title;
+        final String interval;
+        final long window;
+
+        TrendRange(String title, String interval, int days) {
+            this.title = title;
+            this.interval = interval;
+            this.window = days * 86_400_000L;
+        }
+    }
+
+    static final class TrendPoint {
+        final long time;
+        final double close;
+
+        TrendPoint(long time, double close) {
+            this.time = time;
+            this.close = close;
+        }
+    }
+
+    static List<TrendPoint> trend(String id, TrendRange range) throws IOException, JSONException {
+        long end = System.currentTimeMillis();
+        long begin = end - range.window;
+        JSONObject query = new JSONObject().put("coin", id).put("interval", range.interval)
+                .put("startTime", begin).put("endTime", end);
+        JSONArray candles = new JSONArray(request(new JSONObject().put("type", "candleSnapshot").put("req", query)));
+        Map<Long, TrendPoint> points = new TreeMap<>();
+        for (int row = 0; row < candles.length(); row++) {
+            JSONObject candle = candles.optJSONObject(row);
+            if (candle == null || !id.equals(candle.optString("s"))) continue;
+            long time = candle.optLong("T");
+            double close = candle.optDouble("c", Double.NaN);
+            if (time >= begin && time <= end && positive(close)) points.put(time, new TrendPoint(time, close));
+        }
+        return new ArrayList<>(points.values());
     }
 
     void refreshWidgetQuote() { refreshQuotes(Collections.singletonList(watchlist().get(0))); }

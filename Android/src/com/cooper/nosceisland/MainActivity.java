@@ -276,6 +276,7 @@ public final class MainActivity extends Activity {
             if (quote != null && quote.change != null) label(price, quote.changeLabel(), 12, color, 2);
             content.addView(price);
         }
+        if (market) content.addView(trendButton(id));
         boolean selected = watchlist.contains(id);
         TextView action = button(market ? (selected ? "已选" : "添加") : "⋯", false,
                 () -> { if (market) toggle(id); else manage(id); });
@@ -288,9 +289,23 @@ public final class MainActivity extends Activity {
             String status = quote != null && quote.stale() ? "数据暂未更新"
                     : updated.contains(id) ? "已更新"
                     : attempted.contains(id) ? "正在重试" : "正在连接";
-            label(card, quote == null ? status : status + " · 收到 " + quote.timeLabel(), 11, muted, 5);
+            LinearLayout footer = row();
+            TextView update = label(footer, quote == null ? status : status + " · 收到 " + quote.timeLabel(), 11, muted, 5);
+            update.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+            footer.addView(trendButton(id));
+            card.addView(footer);
         }
         add(list, card, 7);
+    }
+
+    private TextView trendButton(String id) {
+        TextView control = button("走势", false, () -> openTrend(id));
+        control.setContentDescription("查看 " + id + " 走势");
+        return control;
+    }
+
+    private void openTrend(String id) {
+        startActivity(new Intent(this, TrendActivity.class).putExtra(TrendActivity.ASSET, id));
     }
 
     private void toggle(String id) {

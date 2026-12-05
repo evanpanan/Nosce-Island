@@ -249,7 +249,7 @@ struct Instrument: Codable, Identifiable, Hashable {
 // Public foreground quotes are independent of Nosce's APNs and purchase services.
 // No credentials, fake quotes, local timers pretending to be live, or user setup.
 @MainActor enum PublicMarketFeed {
-    static func info<T: Decodable>(_ body: [String:String], as type: T.Type) async throws -> T {
+    static func info<T: Decodable>(_ body: [String:Any], as type: T.Type) async throws -> T {
         var request = URLRequest(url:URL(string:"https://api.hyperliquid.xyz/info")!)
         request.httpMethod = "POST"
         request.httpBody = try JSONSerialization.data(withJSONObject:body)
