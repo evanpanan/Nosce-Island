@@ -15,13 +15,21 @@ xcodebuild -project NosceIsland.xcodeproj -scheme NosceIslandMac -configuration 
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BETA_NUMBER" build
 app="$build_dir/Build/Products/Release/NosceIslandMac.app"
 test -d "$app"
-# Verify every embedded Mach-O, not just the top-level executable.
+# Verify every embedded Mach-O using an architecture list supported by Apple and LLVM lipo.
+verify_universal() {
+  local architectures
+  architectures="$(lipo -archs "$1")"
+  if [[ " $architectures " != *" arm64 "* || " $architectures " != *" x86_64 "* ]]; then
+    printf 'Missing arm64 or x86_64 architecture: %s (%s)\n' "$1" "$architectures" >&2
+    return 1
+  fi
+}
 while IFS= read -r -d '' binary; do
   if file "$binary" | grep -q 'Mach-O'; then
-    lipo "$binary" -verify_arch arm64 x86_64
+    verify_universal "$binary"
   fi
 done < <(find "$app" -type f -print0)
-lipo "$app/Contents/MacOS/NosceIslandMac" -verify_arch arm64 x86_64
+verify_universal "$app/Contents/MacOS/NosceIslandMac"
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" == '14.0' ]]
 # Ad-hoc signing checks integrity only. This is deliberately not labelled notarized.
 if [[ -d "$app/Contents/Frameworks" ]]; then
