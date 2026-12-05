@@ -283,7 +283,10 @@ func tr(_ chinese: String, _ english: String) -> String {
                                         guard let self, self.generation == generation else { return }
                                         self.acceptQuote(quote)
                                     }
-                                } catch { if Task.isCancelled { return } }
+                                } catch {
+                                    guard !Task.isCancelled, self.generation == generation else { return }
+                                    for item in publicItems { self.errors[item.id] = tr("正在重新连接", "Reconnecting") }
+                                }
                                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
                             }
                         }

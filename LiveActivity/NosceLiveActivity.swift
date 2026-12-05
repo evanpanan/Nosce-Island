@@ -100,8 +100,9 @@ struct NosceLiveActivity: Widget {
         return note + group
     }
     private func status(_ context: ActivityViewContext<MarketActivityAttributes>) -> some View {
-        return Text(context.isStale ? local("报价待刷新", "QUOTE OUTDATED") : context.state.foregroundOnly ? local("App 行情", "APP FEED") : local("服务器行情", "SERVER FEED"))
-            .font(.caption2.bold()).foregroundStyle(context.isStale ? .orange : .secondary)
+        let stale = context.isStale || context.state.visibleQuotes.contains { $0.isStale(at: Date()) }
+        return Text(stale ? QuoteHealth.outdated.label : QuoteHealth.current.label)
+            .font(.caption2.bold()).foregroundStyle(stale ? .orange : .secondary)
     }
     private func row(_ quote: IslandQuote, redUp: Bool) -> some View {
         HStack(spacing: 8) {
@@ -110,14 +111,16 @@ struct NosceLiveActivity: Widget {
                     IslandAssetLogo(quote: quote, size: 20)
                     Text(quote.symbol).font(.headline)
                 }
-                Text((quote.basis == "mark" ? local("合约 · ", "PERP · ") : quote.currency + " · ") + (quote.isStale(at:Date()) ? local("已过期", "STALE") : quote.statusLabel) + " · " + quote.updatedAt.formatted(date: .omitted, time: .standard))
-                    .font(.caption2).foregroundStyle(.secondary)
+                Text(quote.source + " · " + quote.basisLabel)
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                Text(quote.lastReceivedLabel)
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             Text(quote.formattedPrice).font(.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
                 .foregroundStyle(priceColor(quote, redUp: redUp))
             if quote.change != nil {
-                Text(quote.formattedChange).font(.caption.monospacedDigit())
+                Text(quote.changeWithPeriod).font(.caption.monospacedDigit()).lineLimit(1)
                     .foregroundStyle(priceColor(quote, redUp: redUp))
             }
         }

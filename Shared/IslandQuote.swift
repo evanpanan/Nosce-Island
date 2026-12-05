@@ -40,6 +40,47 @@ struct IslandQuote: Codable, Hashable, Identifiable {
     }
 }
 
+enum QuoteHealth: Equatable {
+    case current, connecting, reconnecting, outdated
+
+    init(quote: IslandQuote?, at date: Date, reconnecting: Bool = false) {
+        if let quote, quote.isStale(at: date) { self = .outdated }
+        else if reconnecting { self = .reconnecting }
+        else { self = quote == nil ? .connecting : .current }
+    }
+
+    var label: String {
+        switch self {
+        case .current: return IslandQuote.local("正常更新", "Updating")
+        case .connecting: return IslandQuote.local("正在连接", "Connecting")
+        case .reconnecting: return IslandQuote.local("正在重连", "Reconnecting")
+        case .outdated: return IslandQuote.local("数据暂未更新", "Quote not updated")
+        }
+    }
+}
+
+extension IslandQuote {
+    fileprivate static func local(_ chinese: String, _ english: String) -> String {
+        Locale.preferredLanguages.first?.hasPrefix("zh") == true ? chinese : english
+    }
+
+    var changeWithPeriod: String {
+        guard change != nil else { return "—" }
+        let period = basis == "last" ? Self.local("日涨跌", "Day") : "24h"
+        return period + " " + formattedChange
+    }
+
+    var basisLabel: String {
+        basis == "mark" ? Self.local("合约标记价", "Perp mark price") : Self.local("最新成交价", "Last trade price")
+    }
+
+    var lastReceivedLabel: String {
+        let today = Calendar.current.isDateInToday(receivedAt)
+        let date = receivedAt.formatted(date: today ? .omitted : .abbreviated, time: .standard)
+        return Self.local("收到 ", "Received ") + date
+    }
+}
+
 extension IslandQuote {
     private enum CodingKeys: String, CodingKey {
         case id, symbol, price, change, currency, updatedAt, receivedAt, source, basis, delaySeconds, marketState

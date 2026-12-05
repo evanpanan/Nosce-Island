@@ -145,7 +145,7 @@ struct ContentView: View {
             Text(quote?.formattedPrice ?? "—").font(.title2.monospacedDigit().weight(.semibold))
                 .lineLimit(1).minimumScaleFactor(0.7)
             if let quote, quote.change != nil {
-                Text(quote.formattedChange + " · " + (quote.basis == "last" ? tr("日涨跌", "DAY") : "24h"))
+                Text(quote.changeWithPeriod)
                     .font(.caption.monospacedDigit())
             }
         }.foregroundStyle(store.color(quote?.change))
@@ -171,34 +171,34 @@ struct ContentView: View {
                     Text(tr("本次浏览", "This visit")).font(.caption2).foregroundStyle(.tertiary)
                 }
             }
-            if let error = store.errors[item.id] {
-                Label(error, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.orange)
-            }
-            if let quote = store.quotes[item.id] { quoteMetadata(quote) }
-            else if store.loading { ProgressView().controlSize(.small) }
-            else { Text(tr("等待报价", "Awaiting quote")).font(.caption).foregroundStyle(.secondary) }
+            if store.activeSelected.contains(item.id) { quoteMetadata(item) }
         }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
     }
-    private func quoteMetadata(_ quote: IslandQuote) -> some View {
+    private func quoteMetadata(_ item: Instrument) -> some View {
         TimelineView(.periodic(from: .now, by: 5)) { context in
+            let quote = store.quotes[item.id]
+            let health = QuoteHealth(quote: quote, at: context.date, reconnecting: store.errors[item.id] != nil)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    Circle().fill(quote.isStale(at: context.date) ? .orange : MarketPalette.accent).frame(width: 5, height: 5)
-                    Text(quote.source).lineLimit(1)
-                    Spacer(minLength: 8)
-                    Text(quote.updatedAt.formatted(date: Calendar.current.isDate(quote.updatedAt, inSameDayAs: context.date) ? .omitted : .abbreviated, time: .standard)).monospacedDigit()
-                }.font(.caption2).foregroundStyle(.secondary)
-                let notes = quoteNotes(quote, at: context.date)
-                if !notes.isEmpty { Text(notes).font(.caption2).foregroundStyle(quote.isStale(at: context.date) ? Color.orange : Color.secondary) }
-            }
+                    Label(health.label, systemImage: health == .outdated ? "clock" : "circle.fill")
+                        .foregroundStyle(health == .current ? MarketPalette.accent : Color.secondary)
+                    if let quote {
+                        Spacer(minLength: 4)
+                        Text(quote.lastReceivedLabel).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                    }
+                }
+                if let quote {
+                    let market = quoteNotes(quote)
+                    Text([quote.source, quote.basisLabel, market].filter { !$0.isEmpty }.joined(separator: " · "))
+                }
+            }.font(.caption2).foregroundStyle(.secondary)
         }
     }
-    private func quoteNotes(_ quote: IslandQuote, at date: Date) -> String {
+    private func quoteNotes(_ quote: IslandQuote) -> String {
         var notes: [String] = []
         if quote.marketState == "closed" { notes.append(tr("休市", "Market closed")) }
         if quote.delaySeconds > 0 { notes.append(tr("延迟 ", "Delayed ") + "\(quote.delaySeconds)s") }
-        if quote.isStale(at: date) { notes.append(tr("报价待刷新", "Quote outdated")) }
         return notes.joined(separator: " · ")
     }
     private var instruments: some View {
@@ -313,11 +313,16 @@ struct ContentView: View {
             }
             if let quote = store.quotes[item.id] {
                 Section(tr("报价", "Quote")) {
-                    LabeledContent(tr("价格", "Price"), value: quote.formattedPrice)
+                    LabeledContent(quote.basisLabel, value: quote.formattedPrice)
                     LabeledContent(tr("来源", "Source"), value: quote.source)
-                    LabeledContent(tr("状态", "Status"), value: quote.statusLabel)
+                    if quote.change != nil { LabeledContent(tr("涨跌", "Change"), value: quote.changeWithPeriod) }
+                    TimelineView(.periodic(from: .now, by: 5)) { context in
+                        let health = QuoteHealth(quote: quote, at: context.date, reconnecting: store.errors[item.id] != nil)
+                        LabeledContent(tr("状态", "Status"), value: health.label)
+                    }
                     LabeledContent(tr("报价时间", "Quote time"), value: quote.updatedAt.formatted(date: .abbreviated, time: .standard))
-                    if !quoteNotes(quote, at: Date()).isEmpty { Text(quoteNotes(quote, at: Date())).font(.footnote).foregroundStyle(.secondary) }
+                    Text(quote.lastReceivedLabel).font(.footnote).foregroundStyle(.secondary)
+                    if !quoteNotes(quote).isEmpty { Text(quoteNotes(quote)).font(.footnote).foregroundStyle(.secondary) }
                 }
             }
             Section {

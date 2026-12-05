@@ -19,11 +19,11 @@ import AppKit
             // MenuBarExtra bridges a native title and icon, not an arbitrary HStack.
             // Keep symbol and price in one Text so the price cannot be dropped.
             Label {
-                Text(menuText + (updates.available == nil ? "" : " ↑")).monospacedDigit().fixedSize()
+                Text(menuText + (updates.shouldShowBanner ? " ↑" : "")).monospacedDigit().fixedSize()
             } icon: {
                 Image(nsImage: menuIcon)
             }.labelStyle(.titleAndIcon)
-                .accessibilityLabel(menuText).task { delegate.store = store; store.start(); updates.start() }
+                .accessibilityLabel(menuText + ", " + menuHealth.label + (updates.shouldShowBanner ? tr("，有软件更新", ", update available") : "")).task { delegate.store = store; store.start(); updates.start() }
         }.menuBarExtraStyle(.window)
         Settings { MacSettingsView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme) }
     }
@@ -41,9 +41,17 @@ import AppKit
         icon.isTemplate = true
         return icon
     }
+    private var menuHealth: QuoteHealth { store.health(for: store.primary.id) }
     private var menuText: String {
+        let marker: String
+        switch menuHealth {
+        case .current: marker = ""
+        case .connecting: marker = " …"
+        case .reconnecting: marker = " ↻"
+        case .outdated: marker = " ◷"
+        }
         let item = store.primary
-        guard let quote = store.quotes[item.id] else { return item.symbol + " —" }
+        guard let quote = store.quotes[item.id] else { return item.symbol + " —" + marker }
         let price: String
         if quote.price < 0.0001 {
             price = quote.compactPrice + (quote.currency == "USDT" ? " USDT" : "")
@@ -51,7 +59,7 @@ import AppKit
             let amount = quote.price.formatted(.number.locale(Locale(identifier: "en_US")).precision(.fractionLength(quote.price < 1 ? 4 : 2)))
             price = (quote.currency == "USD" ? "$" : quote.currency == "HKD" ? "HK$" : "") + amount + (quote.currency == "USDT" ? " USDT" : "")
         }
-        return item.symbol + " " + price + (quote.isStale(at: store.now) ? " ◷" : "")
+        return item.symbol + " " + price + marker
     }
 }
 
@@ -92,56 +100,111 @@ import AppKit
 }
 
 
-// Checks public CDN metadata only; no user identity or database is required.
+// Checks published GitHub betas, with the website manifest as a fallback.
 @MainActor final class MacUpdateStore: ObservableObject {
     @Published private(set) var available: MacUpdateRelease?
     @Published private(set) var checking = false
     @Published private(set) var notice: String?
+    @Published private var deferredUntil = UserDefaults.standard.object(forKey: "mac.deferredUpdateUntil") as? Date
+    private var deferredVersion = UserDefaults.standard.string(forKey: "mac.deferredUpdate")
+
+    var shouldShowBanner: Bool {
+        guard let available else { return false }
+        return available.version != deferredVersion || Date() >= (deferredUntil ?? .distantPast)
+    }
+
     private var timer: Timer?
     private var activation: NSObjectProtocol?
     private var lastCheck: Date?
+    private var lastCheckFailed = false
     private let interval: TimeInterval = 6 * 60 * 60
+    private let retryInterval: TimeInterval = 15 * 60
+    private static let releasesURL = URL(string: "https://api.github.com/repos/evanpanan/Nosce-Island/releases?per_page=50")!
+    private static let manifestURL = URL(string: "https://island.nosce.xyz/site-assets/mac-release.json")!
 
     func start() {
         guard timer == nil else { return }
         Task { await check() }
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            Task { @MainActor in await self?.check() }
+        timer = Timer.scheduledTimer(withTimeInterval: retryInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.checkIfDue() }
         }
         activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, Date().timeIntervalSince(self.lastCheck ?? .distantPast) >= self.interval else { return }
-                await self.check()
-            }
+            Task { @MainActor in await self?.checkIfDue() }
         }
+    }
+
+    private func checkIfDue() async {
+        let delay = lastCheckFailed ? retryInterval : interval
+        guard Date().timeIntervalSince(lastCheck ?? .distantPast) >= delay else { return }
+        await check()
     }
 
     func check(manual: Bool = false) async {
         guard !checking else { return }
         checking = true
-        defer { checking = false }
+        defer {
+            checking = false
+            lastCheck = Date()
+        }
         do {
-            var request = URLRequest(url: URL(string: "https://island.nosce.xyz/site-assets/mac-release.json")!)
-            request.cachePolicy = .reloadIgnoringLocalCacheData
-            request.timeoutInterval = 15
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let response = response as? HTTPURLResponse, response.statusCode == 200, data.count < 65536 else { throw URLError(.badServerResponse) }
-            let release = try JSONDecoder().decode(MacUpdateRelease.self, from: data)
-            guard release.downloadURL != nil else { throw URLError(.badServerResponse) }
+            let releases = try await fetchReleases()
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
             let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
-            let newer = release.isNewer(than: version, build: build)
-            let supported = release.supports(ProcessInfo.processInfo.operatingSystemVersion)
-            available = newer && supported ? release : nil
-            notice = newer && !supported
-                ? tr("新版需要 macOS ", "The update requires macOS ") + release.minimum_macos
-                : newer ? nil : tr("已是最新版本", "You're up to date")
-            lastCheck = Date()
+            let system = ProcessInfo.processInfo.operatingSystemVersion
+            let newer = releases.filter { $0.isNewer(than: version, build: build) }
+            available = newer.first { $0.supports(system) }
+            if available != nil {
+                notice = nil
+            } else if let incompatible = newer.first {
+                notice = tr("新版需要 macOS ", "The update requires macOS ") + incompatible.minimum_macos
+            } else {
+                notice = lastCheckFailed ? unavailableNotice : tr("已是最新版本", "You're up to date")
+            }
         } catch {
             // Keep an already discovered update visible during a transient outage.
-            notice = tr("暂时无法检查更新，请稍后重试。", "Couldn't check for updates. Try again later.")
+            lastCheckFailed = true
+            notice = unavailableNotice
         }
         if manual { showResult() }
+    }
+
+    private var unavailableNotice: String {
+        tr("暂时无法检查更新，请稍后重试。", "Couldn't check for updates. Try again later.")
+    }
+
+    private func fetchReleases() async throws -> [MacUpdateRelease] {
+        do {
+            let data = try await fetch(Self.releasesURL, limit: 2 * 1024 * 1024)
+            let releases = try MacUpdateRelease.publishedBetas(in: data)
+            lastCheckFailed = false
+            return releases
+        } catch {
+            lastCheckFailed = true
+            if let available { return [available] }
+            let data = try await fetch(Self.manifestURL, limit: 65536)
+            let release = try JSONDecoder().decode(MacUpdateRelease.self, from: data)
+            guard release.downloadURL != nil else { throw URLError(.badServerResponse) }
+            return [release]
+        }
+    }
+
+    private func fetch(_ url: URL, limit: Int) async throws -> Data {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        request.setValue(url == Self.releasesURL ? "application/vnd.github+json" : "application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let response = response as? HTTPURLResponse, response.statusCode == 200, data.count <= limit else {
+            throw URLError(.badServerResponse)
+        }
+        return data
+    }
+
+    func deferUpdate() {
+        guard let version = available?.version else { return }
+        deferredVersion = version
+        let until = Date().addingTimeInterval(24 * 60 * 60)
+        deferredUntil = until
+        UserDefaults.standard.set(version, forKey: "mac.deferredUpdate")
+        UserDefaults.standard.set(until, forKey: "mac.deferredUpdateUntil")
     }
 
     func download() {
@@ -161,6 +224,9 @@ import AppKit
             alert.addButton(withTitle: tr("好", "OK"))
         }
         NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn, available != nil { download() }
+        let result = alert.runModal()
+        guard available != nil else { return }
+        if result == .alertFirstButtonReturn { download() }
+        if result == .alertSecondButtonReturn { deferUpdate() }
     }
 }

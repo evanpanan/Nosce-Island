@@ -35,6 +35,13 @@ import Foundation
         precondition(!compact.isStale(at: receipt.addingTimeInterval(1)))
         precondition(compact.isStale(at: receipt.addingTimeInterval(90)))
 
+        precondition(QuoteHealth(quote: nil, at: receipt) == .connecting)
+        precondition(QuoteHealth(quote: compact, at: receipt) == .current)
+        precondition(QuoteHealth(quote: compact, at: receipt, reconnecting: true) == .reconnecting)
+        precondition(QuoteHealth(quote: compact, at: receipt.addingTimeInterval(90), reconnecting: true) == .outdated)
+        compact.change = 1.25
+        precondition(compact.changeWithPeriod == "24h +1.25%")
+
         let roundtrip = try JSONDecoder().decode(IslandQuote.self, from: JSONEncoder().encode(quote))
         precondition(roundtrip == quote)
         var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(quote)) as! [String: Any]
