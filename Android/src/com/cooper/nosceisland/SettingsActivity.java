@@ -69,7 +69,7 @@ public final class SettingsActivity extends Activity {
             if (updatingSwitch) return;
             if (visible) enableOverlay();
             else {
-                stopService(new Intent(this, FloatingCardService.class));
+                FloatingCardService.disable(this);
                 applyOverlaySpace();
             }
         });
@@ -119,7 +119,7 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        FloatingCardService.appVisible(true);
+        FloatingCardService.appVisible(true, this::reflectOverlay);
         if (waitingForOverlayPermission) {
             waitingForOverlayPermission = false;
             if (Settings.canDrawOverlays(this)) {
@@ -128,11 +128,12 @@ public final class SettingsActivity extends Activity {
             }
             toast("未允许悬浮显示");
         }
+        FloatingCardService.restoreFromActivity(this);
         reflectOverlay();
     }
 
     @Override protected void onPause() {
-        FloatingCardService.appVisible(false);
+        FloatingCardService.appVisible(false, null);
         super.onPause();
     }
 
@@ -178,17 +179,19 @@ public final class SettingsActivity extends Activity {
     }
 
     private void startCard() {
-        try {
-            startForegroundService(new Intent(this, FloatingCardService.class));
+        DisplayOptions.setOverlayEnabled(this, true);
+        if (FloatingCardService.startFromActivity(this)) {
             setOverlayChecked(true);
-            floatingSwitch.postDelayed(this::reflectOverlay, 800);
-        } catch (IllegalStateException | SecurityException error) {
+        } else {
+            DisplayOptions.setOverlayEnabled(this, false);
             setOverlayChecked(false);
             toast("无法开启悬浮卡片，请检查悬浮窗权限");
         }
     }
 
-    private void reflectOverlay() { setOverlayChecked(FloatingCardService.isRunning()); }
+    private void reflectOverlay() {
+        setOverlayChecked(DisplayOptions.overlayEnabled(this) && Settings.canDrawOverlays(this));
+    }
     private void setOverlayChecked(boolean value) {
         updatingSwitch = true;
         floatingSwitch.setChecked(value);

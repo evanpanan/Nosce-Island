@@ -1,6 +1,5 @@
 import SwiftUI
 import StoreKit
-import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
@@ -11,14 +10,12 @@ struct ContentView: View {
     @AppStorage("appearanceV1") private var appearance = "dark"
     @State private var search = ""
     @State private var market = "All"
-    @State private var draggedAsset: String?
-    @State private var dropTarget: String?
     @State private var activityActionPending = false
     @State private var endingWatch = false
     @State private var confirmDeletion = false
     @State private var deleting = false
     @State private var detailInstrument: Instrument?
-    @State private var trendRange: MarketTrendRange = .day
+    @State private var trendRange: MarketTrendRange = .quarterHour
     @StateObject private var softwareUpdate = IOSSoftwareUpdate()
 
     var body: some View {
@@ -63,22 +60,31 @@ struct ContentView: View {
         }
     }
     private var dashboard: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if let version = softwareUpdate.newVersion, let url = softwareUpdate.releaseURL {
-                    Link(destination: url) {
-                        Label(tr("新版本 \(version)", "Update \(version) available"), systemImage: "arrow.down.circle")
-                    }.font(.subheadline)
-                }
+        List {
+            if let version = softwareUpdate.newVersion, let url = softwareUpdate.releaseURL {
+                Link(destination: url) {
+                    Label(tr("新版本 \(version)", "Update \(version) available"), systemImage: "arrow.down.circle")
+                }.font(.subheadline).listRowBackground(Color.clear).listRowSeparator(.hidden)
+            }
+            Section {
+                ForEach(store.chosen) { item in
+                    watchlistActions(item) {
+                        Button { detailInstrument = item } label: { quoteCard(item) }
+                            .buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
+                    }
+                    .listRowInsets(EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 20))
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                }.onMove { store.moveSelected(from: $0, to: $1) }
+            } header: {
                 HStack {
-                    Text(tr("我的自选", "Watchlist")).font(.subheadline).foregroundStyle(.secondary)
+                    Text(tr("我的自选", "Watchlist"))
                     Spacer()
                     Text(store.isPro ? tr("按序轮播", "In order") : tr("显示首位", "First asset"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }.padding(.horizontal, 4)
-                ForEach(store.chosen) { item in draggableQuoteCard(item) }
-            }.padding(.horizontal, 20).padding(.vertical, 12)
+                }.font(.caption).foregroundStyle(.secondary)
+                    .padding(.horizontal, 4).textCase(nil)
+            }
         }
+        .listStyle(.plain).scrollContentBackground(.hidden)
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle(tr("自选", "Watchlist"))
         .navigationBarTitleDisplayMode(.large)
@@ -122,28 +128,30 @@ struct ContentView: View {
             .disabled(store.activityStarting || activityActionPending)
         }.padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity).background(.regularMaterial)
     }
-    private func draggableQuoteCard(_ item: Instrument) -> some View {
-        quoteCard(item)
-            .overlay(RoundedRectangle(cornerRadius: 24).stroke(dropTarget == item.id ? MarketPalette.accent : .clear, lineWidth: 2))
-            .onDrag { draggedAsset = item.id; return NSItemProvider(object: item.id as NSString) }
-            .onDrop(of: [UTType.text], isTargeted: Binding(get: { dropTarget == item.id }, set: { dropTarget = $0 ? item.id : nil })) { providers in
-                guard let source = draggedAsset, let provider = providers.first,
-                      provider.canLoadObject(ofClass: NSString.self) else { return false }
-                provider.loadObject(ofClass: NSString.self) { value, _ in
-                    guard let payload = value as? String, payload == source else { return }
-                    Task { @MainActor in store.moveSelected(source, before: item.id) }
+    private func watchlistActions<Row: View>(_ item: Instrument, includeSaved: Bool = false, @ViewBuilder row: () -> Row) -> some View {
+        let ids = includeSaved ? store.selected : store.activeSelected
+        return row()
+            .moveDisabled(store.activityStarting)
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                if !store.activityStarting && store.selected.count > 1 {
+                    Button(role: .destructive) { store.toggle(item) } label: {
+                        Label(tr("删除", "Remove"), systemImage: "trash")
+                    }
                 }
-                draggedAsset = nil; dropTarget = nil
-                return true
             }
-            .contentShape(RoundedRectangle(cornerRadius: 24))
-            .onTapGesture { detailInstrument = item }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint(tr("查看走势", "View trend"))
-            .accessibilityAction { detailInstrument = item }
-            .accessibilityAction(named: Text(tr("向上移动", "Move up"))) { moveAsset(item.id, by: -1) }
-            .accessibilityAction(named: Text(tr("向下移动", "Move down"))) { moveAsset(item.id, by: 1) }
+            .accessibilityActions {
+                if !store.activityStarting, let index = ids.firstIndex(of: item.id) {
+                    if index > 0 {
+                        Button(tr("向上移动", "Move up")) { moveAsset(item.id, by: -1) }
+                    }
+                    if index < ids.count - 1 {
+                        Button(tr("向下移动", "Move down")) { moveAsset(item.id, by: 1) }
+                    }
+                    if store.selected.count > 1 {
+                        Button(tr("删除", "Remove")) { store.toggle(item) }
+                    }
+                }
+            }
     }
     private func quoteIdentity(_ item: Instrument) -> some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -225,7 +233,6 @@ struct ContentView: View {
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: tr("搜索代码或名称", "Symbol or name"))
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await store.refreshCatalog() }
-        .toolbar { ToolbarItem(placement: .navigationBarTrailing) { EditButton().disabled(store.activityStarting) } }
     }
     private var marketPickerSection: some View {
         Section {
@@ -252,21 +259,18 @@ struct ContentView: View {
         }
     }
     private func moveAsset(_ id: String, by delta: Int) {
-        guard let index = store.activeSelected.firstIndex(of: id) else { return }
+        guard let index = store.selected.firstIndex(of: id) else { return }
         let target = index + delta
-        guard store.activeSelected.indices.contains(target) else { return }
+        guard store.selected.indices.contains(target) else { return }
         store.moveSelected(from: IndexSet(integer: index), to: delta > 0 ? target + 1 : target)
     }
     private var selectedAssetsSection: some View {
         Section {
             ForEach(store.savedInstruments) { item in
-                HStack(spacing: 12) {
+                watchlistActions(item, includeSaved: true) {
                     assetTrendButton(item, saved: true)
-                    Button { store.toggle(item) } label: { Image(systemName: "minus.circle").frame(minWidth: 44, minHeight: 44) }
-                        .buttonStyle(.borderless).disabled(store.activityStarting || store.selected.count == 1)
-                        .accessibilityLabel(item.symbol + tr("，移除", ", remove"))
                 }.padding(.vertical, 2)
-            }.onMove { store.moveSelected(from: $0, to: $1) }.moveDisabled(store.activityStarting)
+            }.onMove { store.moveSelected(from: $0, to: $1) }
         } header: { Text(tr("我的自选", "My watchlist") + " · \(store.activeSelected.count)/\(store.watchlistLimit)") }
           footer: { Text(store.isPro ? tr("灵动岛与小组件按此顺序显示。", "The Island and widgets follow this order.") : tr("第一位显示在灵动岛和小号小组件。", "The first asset appears in the Island and small widget.")) }
     }

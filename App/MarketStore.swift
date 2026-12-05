@@ -228,11 +228,6 @@ func tr(_ chinese: String, _ english: String) -> String {
         message = tr("请先结束后台盯盘，再将个人测试美股加入灵动岛。", "Stop background watching before adding a personal-test stock to the Island.")
         return false
     }
-    func moveSelected(_ id: String, before target: String) {
-        guard let source = selected.firstIndex(of: id), let targetIndex = selected.firstIndex(of: target), source != targetIndex else { return }
-        // Dropping on a card swaps past it in the direction of travel.
-        moveSelected(from: IndexSet(integer: source), to: source < targetIndex ? targetIndex + 1 : targetIndex)
-    }
     func startRefreshing() {
         stopRefreshing()
         foreground = true

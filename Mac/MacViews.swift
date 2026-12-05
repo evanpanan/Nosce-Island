@@ -72,151 +72,182 @@ struct MacMainView: View {
     @State private var market = "All"
     @State private var dragging: String?
     @State private var showMembership = false
-    @State private var trendRange: MarketTrendRange = .day
-    @State private var rightTab: RightTab = .market
-    private enum RightTab: Hashable { case market, trend }
+    @State private var trendRange: MarketTrendRange = .quarterHour
+    @State private var rightTab: RightTab = .watchlist
     @State private var matches: [Instrument] = []
     @Environment(\.openWindow) private var openWindow
-    private func showTrend(_ item: Instrument) {
-        store.trendInstrument = item
-        rightTab = .trend
-    }
 
-    private func filterMarkets() {
-        matches = store.catalog.filter { item in
-            (market == "All" || item.market == market) && (search.isEmpty || [item.symbol, item.name, item.id].joined(separator: " ").localizedCaseInsensitiveContains(search))
-        }
-    }
+    private enum RightTab: Hashable { case watchlist, market }
+    private var displayedTrend: Instrument { store.trendInstrument ?? store.activeItems.first ?? store.primary }
+
     var body: some View {
         VStack(spacing: 0) {
             MacUpdateBanner()
             HSplitView {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text(tr("我的自选", "Watchlist")).font(.title2.weight(.semibold))
-                    Spacer()
-                    Text("\(store.activeIDs.count)/\(store.isPro ? 8 : 3)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }.padding(20)
-                ScrollView {
-                    LazyVStack(spacing: 8) {
-                        ForEach(store.savedItems) { item in
-                            VStack(alignment: .leading, spacing: 6) {
-                                MacQuoteRow(store: store, item: item)
-                                HStack {
-                                    if let quote = store.quotes[item.id] {
-                                        Text([quote.source, quote.basisLabel, quote.statusLabel].joined(separator: " · ")).lineLimit(2)
-                                        Spacer()
-                                        if quote.basis == "last" {
-                                            Text(tr("成交 ", "Trade ") + quote.updatedAt.formatted(date: .omitted, time: .shortened))
-                                                .monospacedDigit().lineLimit(1)
-                                        }
-                                    } else { Text(item.exchange.isEmpty ? item.typeLabel : item.exchange) }
-                                    Image(systemName: "line.3.horizontal").accessibilityLabel(tr("拖动排序", "Drag to reorder"))
-                                }.font(.caption2).foregroundStyle(.secondary)
-                                if !store.activeIDs.contains(item.id) { Text(tr("已保留 · Pro 启用", "Saved · needs Pro")).font(.caption).foregroundStyle(.secondary) }
-                            }.padding(.horizontal, 14).padding(.bottom, 12)
-                                .background(.background, in: RoundedRectangle(cornerRadius: 18))
-                                .opacity(store.activeIDs.contains(item.id) ? 1 : 0.6)
-                                .contentShape(Rectangle())
-                                .onTapGesture { showTrend(item) }
-                                .accessibilityAction(named: Text(tr("查看走势", "View trend"))) { showTrend(item) }
-                                .onDrag { dragging = item.id; return NSItemProvider(object: item.id as NSString) }
-                                .onDrop(of: [UTType.text], isTargeted: nil) { providers in
-                                    guard let source = dragging, let provider = providers.first else { return false }
-                                    provider.loadObject(ofClass: NSString.self) { value, _ in
-                                        guard let payload = value as? String, payload == source else { return }
-                                        Task { @MainActor in store.move(source, before: item.id) }
-                                    }
-                                    dragging = nil; return true
-                                }
-                                .contextMenu {
-                                    Button(tr("移到第一位", "Move to first")) { if let first = store.watchlist.ids.first { store.move(item.id, before: first) } }
-                                    Button(tr("移除", "Remove")) { store.toggle(item) }.disabled(store.watchlist.ids.count == 1)
-                                }
-                        }
-                    }.padding(.horizontal, 16).padding(.bottom, 16)
-                }
-                Divider()
-                HStack {
-                    Toggle(tr("悬浮卡片", "Floating card"), isOn: $store.floatingVisible).toggleStyle(.switch)
-                    Spacer()
-                    Button { openWindow(id: "preferences") } label: { Image(systemName: "slider.horizontal.3") }.help(tr("设置", "Settings"))
-                }.padding(16)
-                if let notice = store.actionNotice { Text(notice).font(.caption).foregroundStyle(.secondary).padding([.horizontal, .bottom], 16) }
-            }.frame(minWidth: 330, idealWidth: 390).background(Color(nsColor: .windowBackgroundColor))
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Picker(tr("右侧视图", "Right pane"), selection: $rightTab) {
-                        Text(tr("市场", "Markets")).tag(RightTab.market)
-                        Text(tr("走势", "Trend")).tag(RightTab.trend)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 220)
-                    Spacer()
-                    if rightTab == .market {
-                        if store.loadingCatalog { ProgressView().controlSize(.small) }
-                        else { Button { store.reloadCatalog() } label: { Image(systemName: "arrow.clockwise") }.help(tr("刷新市场列表", "Reload markets")) }
-                    }
-                }.padding(20)
-                if rightTab == .trend {
-                    let item = store.trendInstrument ?? store.activeItems.first ?? store.primary
-                    ScrollView {
-                        MarketTrendView(item: item, range: $trendRange)
-                            .id(item.id)
-                            .padding([.horizontal, .bottom], 20)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                } else {
-                    TextField(tr("搜索代码或名称", "Search ticker or name"), text: $search).textFieldStyle(.roundedBorder).padding(.horizontal, 16)
-                    Picker(tr("市场", "Market"), selection: $market) {
-                        Text(tr("全部", "All")).tag("All"); Text(tr("加密", "Crypto")).tag("Crypto")
-                        Text(tr("合约", "Contracts")).tag("Contracts"); Text(tr("美股", "US")).tag("US")
-                    }.pickerStyle(.segmented).labelsHidden().padding(16)
-                    if market == "US", let notice = store.stockNotice {
-                        Text(notice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 8)
-                    }
-                    if let notice = store.catalogNotice { Text(notice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16) }
-                    List {
-                        ForEach(matches) { item in
-                            HStack(spacing: 10) {
-                                Button { showTrend(item) } label: {
-                                    HStack(spacing: 10) {
-                                        MacAssetLogo(item: item, size: 26)
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(item.symbol).font(.headline)
-                                            Text([item.name == item.symbol ? "" : item.name, item.typeLabel, item.exchange].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                        }
-                                        Spacer(minLength: 4)
-                                    }.contentShape(Rectangle())
-                                }.buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
-                                Button { store.toggle(item) } label: { Image(systemName: store.watchlist.ids.contains(item.id) ? "checkmark.circle.fill" : "plus.circle") }
-                                    .buttonStyle(.borderless).help(tr("添加或移除自选", "Add or remove asset"))
-                                    .disabled(store.watchlist.ids == [item.id])
-                            }.padding(.vertical, 5)
-                        }
-                    }.listStyle(.plain)
-                    if matches.isEmpty && !store.loadingCatalog { Text(tr("没有匹配结果", "No matches")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding() }
-                }
-                Divider()
-                HStack {
-                    Button(store.isPro ? "Pro" : tr("查看 Pro", "View Pro")) { showMembership = true }
-                    Spacer()
-                    Text(tr("价格来自实时数据源", "Prices from live sources")).font(.caption2).foregroundStyle(.secondary)
-                }.padding(16)
-            }.frame(minWidth: 310, idealWidth: 380)
+                trendPane.frame(minWidth: 415, idealWidth: 660, maxWidth: .infinity)
+                instrumentsPane.frame(minWidth: 310, idealWidth: 355, maxWidth: 520)
             }
         }.tint(MarketPalette.accent)
             .onAppear {
                 filterMarkets()
-                if store.externalTrend != nil { rightTab = .trend }
                 store.openWatchlist = { openWindow(id: "watchlist"); NSApp.activate(ignoringOtherApps: true) }
-            }
-            .onChange(of: store.externalTrend) { request in
-                if request != nil { rightTab = .trend }
             }
             .onChange(of: search) { _ in filterMarkets() }
             .onChange(of: market) { _ in filterMarkets() }
             .onChange(of: store.catalogRevision) { _ in filterMarkets() }
             .sheet(isPresented: $showMembership) { MacMembershipView(commerce: store.commerce) }
+    }
+
+    private var trendPane: some View {
+        let item = displayedTrend
+        return GeometryReader { geometry in
+            ScrollView {
+                MarketTrendView(item: item, range: $trendRange, plotHeight: max(250, geometry.size.height - 173))
+                    .id(item.id)
+                    .padding(24)
+            }
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private var instrumentsPane: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Picker(tr("右侧视图", "Right pane"), selection: $rightTab) {
+                    Text(tr("自选", "Watchlist")).tag(RightTab.watchlist)
+                    Text(tr("市场", "Markets")).tag(RightTab.market)
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 220)
+                Spacer()
+                if rightTab == .watchlist {
+                    Text("\(store.activeIDs.count)/\(store.isPro ? 8 : 3)")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                } else if store.loadingCatalog {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button { store.reloadCatalog() } label: { Image(systemName: "arrow.clockwise") }
+                        .help(tr("刷新市场列表", "Reload markets"))
+                }
+            }.padding(16)
+
+            if rightTab == .watchlist { watchlistPane } else { marketPane }
+
+            Divider()
+            HStack(spacing: 8) {
+                Toggle(tr("悬浮卡片", "Floating card"), isOn: $store.floatingVisible).toggleStyle(.switch)
+                Spacer(minLength: 0)
+                Button(store.isPro ? "Pro" : tr("查看 Pro", "View Pro")) { showMembership = true }
+                Button { openWindow(id: "preferences") } label: { Image(systemName: "slider.horizontal.3") }
+                    .help(tr("设置", "Settings"))
+            }.padding(12)
+            if let notice = store.actionNotice {
+                Text(notice).font(.caption).foregroundStyle(.secondary).padding([.horizontal, .bottom], 12)
+            }
+        }
+    }
+
+    private var watchlistPane: some View {
+        ScrollView {
+            LazyVStack(spacing: 8) {
+                ForEach(store.savedItems) { item in
+                    VStack(alignment: .leading, spacing: 6) {
+                        MacQuoteRow(store: store, item: item)
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let quote = store.quotes[item.id] {
+                                Text([quote.source, quote.basisLabel, quote.statusLabel].joined(separator: " · ")).lineLimit(2)
+                                if quote.basis == "last" {
+                                    Text(tr("成交 ", "Trade ") + quote.updatedAt.formatted(date: .omitted, time: .shortened))
+                                        .monospacedDigit()
+                                }
+                            } else {
+                                Text(item.exchange.isEmpty ? item.typeLabel : item.exchange)
+                            }
+                            if !store.activeIDs.contains(item.id) {
+                                Text(tr("已保留 · Pro 启用", "Saved · needs Pro"))
+                            }
+                        }
+                        .font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 12).padding(.bottom, 10)
+                    .background(.background, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay {
+                        if displayedTrend.id == item.id {
+                            RoundedRectangle(cornerRadius: 14).strokeBorder(MarketPalette.accent.opacity(0.45))
+                        }
+                    }
+                    .opacity(store.activeIDs.contains(item.id) ? 1 : 0.6)
+                    .contentShape(Rectangle())
+                    .onTapGesture { store.requestTrend(item) }
+                    .accessibilityAction(named: Text(tr("查看走势", "View trend"))) { store.requestTrend(item) }
+                    .onDrag { dragging = item.id; return NSItemProvider(object: item.id as NSString) }
+                    .onDrop(of: [UTType.text], isTargeted: nil) { providers in
+                        guard let source = dragging, source != item.id, let provider = providers.first else { return false }
+                        dragging = nil
+                        provider.loadObject(ofClass: NSString.self) { value, _ in
+                            guard let payload = value as? String, payload == source else { return }
+                            Task { @MainActor in store.move(source, onto: item.id) }
+                        }
+                        return true
+                    }
+                    .contextMenu {
+                        Button(tr("移到第一位", "Move to first")) {
+                            if let first = store.watchlist.ids.first { store.move(item.id, before: first) }
+                        }
+                        Button(tr("移除", "Remove")) { store.toggle(item) }.disabled(store.watchlist.ids.count == 1)
+                    }
+                }
+            }.padding([.horizontal, .bottom], 12)
+        }
+    }
+
+    private var marketPane: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TextField(tr("搜索代码或名称", "Search ticker or name"), text: $search)
+                .textFieldStyle(.roundedBorder).padding(.horizontal, 16)
+            Picker(tr("市场", "Market"), selection: $market) {
+                Text(tr("全部", "All")).tag("All")
+                Text(tr("加密", "Crypto")).tag("Crypto")
+                Text(tr("合约", "Contracts")).tag("Contracts")
+                Text(tr("美股", "US")).tag("US")
+            }.pickerStyle(.segmented).labelsHidden().padding(16)
+            if market == "US", let notice = store.stockNotice {
+                Text(notice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 8)
+            }
+            if let notice = store.catalogNotice {
+                Text(notice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16)
+            }
+            List(matches) { item in
+                HStack(spacing: 10) {
+                    Button { store.requestTrend(item) } label: {
+                        HStack(spacing: 10) {
+                            MacAssetLogo(item: item, size: 26)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.symbol).font(.headline)
+                                Text([item.name == item.symbol ? "" : item.name, item.typeLabel, item.exchange]
+                                    .filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            }
+                            Spacer(minLength: 4)
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
+                    Button { store.toggle(item) } label: {
+                        Image(systemName: store.watchlist.ids.contains(item.id) ? "checkmark.circle.fill" : "plus.circle")
+                    }.buttonStyle(.borderless).help(tr("添加或移除自选", "Add or remove asset"))
+                        .disabled(store.watchlist.ids == [item.id])
+                }.padding(.vertical, 5)
+            }.listStyle(.plain)
+            if matches.isEmpty && !store.loadingCatalog {
+                Text(tr("没有匹配结果", "No matches")).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity).padding()
+            }
+        }
+    }
+
+    private func filterMarkets() {
+        matches = store.catalog.filter { item in
+            (market == "All" || item.market == market) && (search.isEmpty ||
+                [item.symbol, item.name, item.id].joined(separator: " ").localizedCaseInsensitiveContains(search))
+        }
     }
 }
 

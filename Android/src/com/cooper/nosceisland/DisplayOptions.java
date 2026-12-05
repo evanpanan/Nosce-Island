@@ -10,6 +10,7 @@ final class DisplayOptions {
     static final String LOCKED = "locked";
     static final String OPACITY = "opacity";
     static final String OVERLAY_STYLE = "overlay_style";
+    private static final String OVERLAY_ENABLED = "overlay_enabled";
     static final String RAIL_X = "rail_x";
     static final String RAIL_Y = "rail_y";
 
@@ -30,6 +31,14 @@ final class DisplayOptions {
     static OverlayStyle overlayStyle(Context context) {
         String value = settings(context).getString(OVERLAY_STYLE, OverlayStyle.RAIL.name());
         return OverlayStyle.CAPSULE.name().equals(value) ? OverlayStyle.CAPSULE : OverlayStyle.RAIL;
+    }
+
+    static boolean overlayEnabled(Context context) {
+        return settings(context).getBoolean(OVERLAY_ENABLED, false);
+    }
+
+    static void setOverlayEnabled(Context context, boolean enabled) {
+        settings(context).edit().putBoolean(OVERLAY_ENABLED, enabled).apply();
     }
 
     static boolean dark(Context context) {

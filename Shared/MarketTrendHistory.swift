@@ -1,14 +1,30 @@
 import Foundation
 
 enum MarketTrendRange: String, CaseIterable, Identifiable {
-    case day, week
+    case quarterHour = "15m", hour = "1h", fourHours = "4h", day = "1d", week = "1w"
 
     var id: Self { self }
     var label: String {
-        self == .day ? tr("24 小时", "24 hours") : tr("7 天", "7 days")
+        switch self {
+        case .quarterHour: return tr("15 分钟", "15 min")
+        case .hour: return tr("1 小时", "1 hour")
+        case .fourHours: return tr("4 小时", "4 hours")
+        case .day: return tr("日", "Day")
+        case .week: return tr("周", "Week")
+        }
     }
-    var interval: String { self == .day ? "15m" : "4h" }
-    var duration: TimeInterval { (self == .day ? 1 : 7) * 86_400 }
+    var interval: String { rawValue }
+    var duration: TimeInterval {
+        let days: Double
+        switch self {
+        case .quarterHour: days = 1
+        case .hour: days = 4
+        case .fourHours: days = 14
+        case .day: days = 90
+        case .week: days = 546
+        }
+        return days * 86_400
+    }
 }
 
 struct MarketTrendPoint: Identifiable {

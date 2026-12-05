@@ -1,7 +1,6 @@
 package com.cooper.nosceisland;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -20,6 +19,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -37,6 +37,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
+    private static final int REMOVE_WIDTH = 72;
     private boolean dark;
     private int paper, ink, muted, cardColor, line, subtle;
 
@@ -63,6 +64,7 @@ public final class MainActivity extends Activity {
     private LinearLayout list;
     private int systemTop;
     private ScrollView scroll;
+    private WatchlistGestures gestures;
 
     @Override public void onCreate(Bundle state) {
         dark = DisplayOptions.dark(this);
@@ -88,14 +90,15 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        FloatingCardService.appVisible(true);
+        FloatingCardService.appVisible(true, this::applyOverlaySpace);
+        FloatingCardService.restoreFromActivity(this);
         applyOverlaySpace();
         if (dark != DisplayOptions.dark(this)) recreate();
         else if (!market) redraw();
     }
 
     @Override protected void onPause() {
-        FloatingCardService.appVisible(false);
+        FloatingCardService.appVisible(false, null);
         super.onPause();
     }
 
@@ -215,6 +218,7 @@ public final class MainActivity extends Activity {
         scroll.setFillViewport(false);
         scroll.setClipToPadding(false);
         list = stack();
+        gestures = new WatchlistGestures(list, dp(REMOVE_WIDTH), this::moveAsset, this::toggle);
         list.setPadding(0, dp(9), 0, dp(12));
         scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -234,6 +238,7 @@ public final class MainActivity extends Activity {
 
     private void switchScreen(boolean showMarket) {
         if (market == showMarket) return;
+        gestures.close();
         market = showMarket;
         if (!market) {
             ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
@@ -256,6 +261,7 @@ public final class MainActivity extends Activity {
     }
 
     private void renderList(boolean resetScroll) {
+        if (gestures.interacting()) return;
         int offset = resetScroll ? 0 : scroll.getScrollY();
         list.removeAllViews();
         if (market) {
@@ -301,13 +307,14 @@ public final class MainActivity extends Activity {
             if (quote != null && quote.change != null) label(price, quote.changeLabel(), 12, color, 2);
             content.addView(price);
         }
-        boolean selected = watchlist.contains(id);
-        TextView action = button(market ? (selected ? "已选" : "添加") : "⋯", false,
-                () -> { if (market) toggle(id); else manage(id); });
-        action.setContentDescription(market ? (selected ? "移除 " : "添加 ") + id : "管理 " + id);
-        LinearLayout.LayoutParams actionLayout = new LinearLayout.LayoutParams(-2, -2);
-        actionLayout.leftMargin = dp(7);
-        content.addView(action, actionLayout);
+        if (market) {
+            boolean selected = watchlist.contains(id);
+            TextView action = button(selected ? "已选" : "添加", false, () -> toggle(id));
+            action.setContentDescription((selected ? "移除 " : "添加 ") + id);
+            LinearLayout.LayoutParams actionLayout = new LinearLayout.LayoutParams(-2, -2);
+            actionLayout.leftMargin = dp(7);
+            content.addView(action, actionLayout);
+        }
         card.addView(content);
         if (!market) {
             String status = quote != null && quote.stale() ? "数据暂未更新"
@@ -315,7 +322,18 @@ public final class MainActivity extends Activity {
                     : attempted.contains(id) ? "正在重试" : "正在连接";
             label(card, quote == null ? status : status + " · 收到 " + quote.timeLabel(), 11, muted, 5);
         }
-        add(list, card, 7);
+        if (market) {
+            add(list, card, 7);
+        } else {
+            FrameLayout wrapper = new FrameLayout(this);
+            TextView delete = text("删除", 14, Color.WHITE, true);
+            delete.setGravity(Gravity.CENTER);
+            delete.setBackground(surface(0xffad443f, 14, Color.TRANSPARENT));
+            wrapper.addView(delete, new FrameLayout.LayoutParams(dp(REMOVE_WIDTH), -1, Gravity.RIGHT));
+            wrapper.addView(card, new FrameLayout.LayoutParams(-1, -2));
+            gestures.attach(wrapper, card, delete, id, watchlist.size() > 1);
+            add(list, wrapper, 7);
+        }
     }
 
     private void toggle(String id) {
@@ -337,14 +355,13 @@ public final class MainActivity extends Activity {
         saveSelection();
     }
 
-    private void manage(String id) {
-        new AlertDialog.Builder(this).setTitle(id).setItems(new String[]{"移到首位", "移除自选"},
-                (dialog, choice) -> {
-                    if (choice == 1) { toggle(id); return; }
-                    watchlist.remove(id);
-                    watchlist.add(0, id);
-                    saveSelection();
-                }).setNegativeButton("取消", null).show();
+    private void moveAsset(String id, String target) {
+        int source = watchlist.indexOf(id);
+        int destination = watchlist.indexOf(target);
+        if (source < 0 || destination < 0 || source == destination) return;
+        watchlist.remove(source);
+        watchlist.add(destination, id);
+        saveSelection();
     }
 
     private void saveSelection() {

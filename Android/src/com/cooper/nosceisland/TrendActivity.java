@@ -38,13 +38,14 @@ public final class TrendActivity extends Activity {
     private Future<?> job;
     private int generation;
     private String id;
-    private MarketData.TrendRange range = MarketData.TrendRange.DAY;
+    private MarketData.TrendRange range = MarketData.TrendRange.QUARTER_HOUR;
     private boolean dark;
     private int ink, muted, line, green;
     private TextView title, source, summary, axisDates, extrema;
     private LinearLayout column;
     private int systemTop;
-    private Button day, week, retry;
+    private final Button[] rangeControls = new Button[MarketData.TrendRange.values().length];
+    private Button retry;
     private Plot plot;
 
     @Override protected void onCreate(Bundle state) {
@@ -56,7 +57,8 @@ public final class TrendActivity extends Activity {
             finish();
             return;
         }
-        if (state != null && state.getBoolean("week")) range = MarketData.TrendRange.WEEK;
+        if (state != null) range = MarketData.TrendRange.valueOf(state.getString("range",
+                state.getBoolean("week") ? "FOUR_HOURS" : range.name()));
         ink = dark ? 0xffedf7f0 : 0xff18352d;
         muted = dark ? 0xffbdcfc3 : 0xff586e64;
         line = dark ? 0xff365445 : 0xffd8e3d8;
@@ -79,12 +81,13 @@ public final class TrendActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (column == null) return;
-        FloatingCardService.appVisible(true);
+        FloatingCardService.appVisible(true, this::applyOverlaySpace);
+        FloatingCardService.restoreFromActivity(this);
         applyOverlaySpace();
     }
 
     @Override protected void onPause() {
-        FloatingCardService.appVisible(false);
+        FloatingCardService.appVisible(false, null);
         super.onPause();
     }
 
@@ -127,10 +130,15 @@ public final class TrendActivity extends Activity {
 
         LinearLayout controls = new LinearLayout(this);
         controls.setPadding(0, dp(10), 0, dp(6));
-        day = button(MarketData.TrendRange.DAY.title, () -> load(MarketData.TrendRange.DAY));
-        week = button(MarketData.TrendRange.WEEK.title, () -> load(MarketData.TrendRange.WEEK));
-        controls.addView(day, new LinearLayout.LayoutParams(0, -2, 1));
-        controls.addView(week, new LinearLayout.LayoutParams(0, -2, 1));
+        for (MarketData.TrendRange option : MarketData.TrendRange.values()) {
+            Button control = button(option.title, () -> load(option));
+            control.setPadding(dp(2), 0, dp(2), 0);
+            control.setMinWidth(0);
+            control.setMinimumWidth(0);
+            control.setTextSize(12);
+            rangeControls[option.ordinal()] = control;
+            controls.addView(control, new LinearLayout.LayoutParams(0, dp(48), 1));
+        }
         column.addView(controls);
 
         summary = label("", 15, ink);
@@ -154,8 +162,9 @@ public final class TrendActivity extends Activity {
         range = next;
         int request = ++generation;
         if (job != null) job.cancel(true);
-        highlight(day, range == MarketData.TrendRange.DAY);
-        highlight(week, range == MarketData.TrendRange.WEEK);
+        for (MarketData.TrendRange option : MarketData.TrendRange.values()) {
+            highlight(rangeControls[option.ordinal()], option == range);
+        }
         summary.setText("正在加载走势…");
         retry.setVisibility(View.GONE);
         setChartVisible(false);
@@ -230,7 +239,7 @@ public final class TrendActivity extends Activity {
     private int dp(int size) { return Math.round(size * getResources().getDisplayMetrics().density); }
 
     @Override protected void onSaveInstanceState(Bundle out) {
-        out.putBoolean("week", range == MarketData.TrendRange.WEEK);
+        out.putString("range", range.name());
         super.onSaveInstanceState(out);
     }
 

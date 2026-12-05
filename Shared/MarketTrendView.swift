@@ -4,6 +4,7 @@ import Charts
 struct MarketTrendView: View {
     let item: Instrument
     @Binding var range: MarketTrendRange
+    var plotHeight: CGFloat = 230
     @State private var retry = 0
     @State private var phase = Phase.loading
 
@@ -32,7 +33,7 @@ struct MarketTrendView: View {
             if MarketTrendHistory.source(for: item.id) != nil {
                 Picker(tr("时间范围", "Time range"), selection: $range) {
                     ForEach(MarketTrendRange.allCases) { option in Text(option.label).tag(option) }
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 190)
+                }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 430)
                 switch phase {
                 case .loading:
                     ProgressView(tr("正在加载走势…", "Loading trend…"))
@@ -52,11 +53,12 @@ struct MarketTrendView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .task(id: "\(range.rawValue)-\(retry)") {
+        .task(id: "\(item.id)-\(range.rawValue)-\(retry)") {
             guard MarketTrendHistory.source(for: item.id) != nil else { return }
+            let requestedRange = range
             phase = .loading
             do {
-                let points = try await MarketTrendHistory.load(item.id, range: range)
+                let points = try await MarketTrendHistory.load(item.id, range: requestedRange)
                 guard !Task.isCancelled else { return }
                 phase = .complete(points)
             } catch {
@@ -92,7 +94,7 @@ struct MarketTrendView: View {
             .chartYScale(domain: max(0, low - inset)...(high + inset))
             .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) }
             .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
-            .frame(height: 230)
+            .frame(height: plotHeight)
             .accessibilityLabel(tr("\(marketName) \(range.label) 历史收盘价", "\(marketName) historical closes for \(range.label)"))
         }
     }

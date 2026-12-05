@@ -46,12 +46,10 @@ func tr(_ chinese: String, _ english: String) -> String {
     private var started = false
     private(set) var panel: FloatingPanelController?
     var openWatchlist: (() -> Void)?
-    @Published var trendInstrument: Instrument?
-    @Published private(set) var externalTrend: UUID?
+    @Published private(set) var trendInstrument: Instrument?
 
     func requestTrend(_ item: Instrument) {
         trendInstrument = item
-        externalTrend = UUID()
     }
     var activeIDs: [String] { watchlist.active(isPro: isPro) }
     var activeItems: [Instrument] { activeIDs.map(instrument) }
@@ -131,6 +129,11 @@ func tr(_ chinese: String, _ english: String) -> String {
         watchlist = next; saveSelection()
     }
     func move(_ id: String, before target: String) { watchlist.move(id, before: target); saveSelection() }
+    func move(_ id: String, onto target: String) {
+        let previous = watchlist
+        watchlist.move(id, onto: target)
+        if previous != watchlist { saveSelection() }
+    }
     private func saveSelection() {
         UserDefaults.standard.set(watchlist.ids, forKey: "mac.watchlist")
         actionNotice = nil; restartFeeds()

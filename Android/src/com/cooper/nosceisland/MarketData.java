@@ -249,7 +249,11 @@ final class MarketData {
     }
 
     enum TrendRange {
-        DAY("24 小时", "15m", 1), WEEK("7 天", "4h", 7);
+        QUARTER_HOUR("15分钟", "15m", 1),
+        HOUR("1小时", "1h", 4),
+        FOUR_HOURS("4小时", "4h", 14),
+        DAY("日", "1d", 90),
+        WEEK("周", "1w", 546);
 
         final String title;
         final String interval;

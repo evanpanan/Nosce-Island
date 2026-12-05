@@ -12,6 +12,9 @@ on:
       - 'Config/Service.xcconfig'
       - 'NosceIsland.xcodeproj/**'
       - 'Scripts/package-mac.sh'
+      - 'Scripts/package-mac-dmg.py'
+      - 'Scripts/mac-dmg-requirements.txt'
+      - 'Scripts/render-mac-dmg-background.swift'
       - 'Brand/Nosce-Mac-Installer.icns'
       - '.github/workflows/mac-release.yml'
 permissions:
@@ -30,6 +33,11 @@ jobs:
       BETA_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
+      - name: Install Finder disk image build dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mac-dmg-venv"
+          "$RUNNER_TEMP/mac-dmg-venv/bin/python" -m pip install --require-hashes --only-binary=:all: -r Scripts/mac-dmg-requirements.txt
+          echo "MAC_DMG_PYTHON=$RUNNER_TEMP/mac-dmg-venv/bin/python" >> "$GITHUB_ENV"
       - name: Build and verify Apple silicon and Intel package
         run: bash Scripts/package-mac.sh
       - name: Publish public beta and checksums
@@ -40,7 +48,7 @@ jobs:
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
           <!-- nosce-macos-minimum: 13.0 -->
 
-          Native Mac menu bar quotes and floating watchlist card.
+          The main window keeps a larger trend chart on the left, with Watchlist and Markets on the right. Price history supports 15-minute, hourly, 4-hour, daily and weekly closes.
 
           **Apple silicon and Intel — one Universal package. macOS 13 or later.**
 

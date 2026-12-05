@@ -9,8 +9,8 @@ import AppKit
     var body: some Scene {
         Window("Nosce Island", id: "watchlist") {
             MacMainView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme)
-                .frame(minWidth: 680, minHeight: 480).task { delegate.store = store; store.start(); updates.start() }
-        }.defaultSize(width: 840, height: 590)
+                .frame(minWidth: 750, minHeight: 480).task { startWatching() }
+        }.defaultSize(width: 1050, height: 650)
             .commands { CommandGroup(after: .appInfo) {
                 Button(tr("检查更新…", "Check for Updates…")) { Task { await updates.check(manual: true) } }.disabled(updates.checking)
             }; CommandGroup(replacing: .appSettings) {
@@ -19,7 +19,7 @@ import AppKit
             }; CommandGroup(after: .windowArrangement) {
                 Button(tr("显示／隐藏悬浮卡片", "Toggle floating card")) { store.floatingVisible.toggle() }.keyboardShortcut("f", modifiers: [.command, .shift])
             } }
-        MenuBarExtra { MacMenuView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme).task { delegate.store = store; store.start(); updates.start() } } label: {
+        MenuBarExtra { MacMenuView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme).task { startWatching() } } label: {
             // MenuBarExtra bridges a native title and icon, not an arbitrary HStack.
             // Keep symbol and price in one Text so the price cannot be dropped.
             Label {
@@ -27,12 +27,19 @@ import AppKit
             } icon: {
                 Image(nsImage: menuIcon)
             }.labelStyle(.titleAndIcon)
-                .accessibilityLabel(menuText + ", " + menuHealth.label + (updates.shouldShowBanner ? tr("，有软件更新", ", update available") : "")).task { delegate.store = store; store.start(); updates.start() }
+                .accessibilityLabel(menuText + ", " + menuHealth.label + (updates.shouldShowBanner ? tr("，有软件更新", ", update available") : "")).task { startWatching() }
         }.menuBarExtraStyle(.window)
         Window(tr("Nosce Island 设置", "Nosce Island Settings"), id: "preferences") {
             MacSettingsView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme)
         }.windowResizability(.contentSize)
     }
+    private func startWatching() {
+        guard !delegate.requiresInstallation else { return }
+        delegate.store = store
+        store.start()
+        updates.start()
+    }
+
     private var menuIcon: NSImage {
         if let name = MacAssetLogo(item: store.primary).assetName,
            let source = NSImage(named: NSImage.Name(name)),
@@ -71,6 +78,37 @@ import AppKit
 
 @MainActor final class MacAppDelegate: NSObject, NSApplicationDelegate {
     weak var store: MacMarketStore?
+    private let appURL = Bundle.main.bundleURL.resolvingSymlinksInPath()
+    private lazy var installerVolume: URL? = {
+        let keys: Set<URLResourceKey> = [.volumeURLKey, .volumeNameKey, .volumeIsReadOnlyKey]
+        guard let values = try? appURL.resourceValues(forKeys: keys),
+              values.volumeIsReadOnly == true,
+              values.volumeName?.hasPrefix("Nosce Island Installer") == true,
+              let volume = values.volume?.resolvingSymlinksInPath(),
+              appURL.deletingLastPathComponent().path == volume.path
+        else { return nil }
+        return volume
+    }()
+
+    var requiresInstallation: Bool { installerVolume != nil }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard requiresInstallation else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = tr("请先安装 Nosce Island", "Install Nosce Island first")
+        alert.informativeText = tr(
+            "将安装磁盘里的 Nosce Island 拖入「应用程序」。退出此副本后即可推出磁盘，再从「应用程序」打开。",
+            "Drag Nosce Island from the disk image into Applications. After this copy quits, eject the disk and open the app from Applications."
+        )
+        alert.addButton(withTitle: tr("返回安装磁盘并退出", "Show Installer and Quit"))
+        alert.addButton(withTitle: tr("退出", "Quit"))
+        if alert.runModal() == .alertFirstButtonReturn {
+            NSWorkspace.shared.activateFileViewerSelecting([appURL])
+        }
+        NSApp.terminate(nil)
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationWillTerminate(_ notification: Notification) { store?.stop() }
 }

@@ -23,4 +23,10 @@ struct MacWatchlist: Codable, Equatable {
         ids.removeAll { $0 == id }
         if let index = ids.firstIndex(of: target) { ids.insert(id, at: index) }
     }
+    mutating func move(_ id: String, onto target: String) {
+        guard let source = ids.firstIndex(of: id), let destination = ids.firstIndex(of: target),
+              source != destination else { return }
+        ids.remove(at: source)
+        ids.insert(id, at: destination)
+    }
 }

@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
@@ -48,6 +49,7 @@ public final class FloatingCardService extends Service {
     private static volatile boolean running;
     private static FloatingCardService activeService;
     private static boolean appVisible;
+    private static Runnable visibilityChanged;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -81,11 +83,32 @@ public final class FloatingCardService extends Service {
 
     static boolean isRunning() { return running; }
 
+    static boolean restoreFromActivity(Context context) {
+        return DisplayOptions.overlayEnabled(context) && startFromActivity(context);
+    }
+
+    static boolean startFromActivity(Context context) {
+        if (!Settings.canDrawOverlays(context)) return false;
+        if (running) return true;
+        try {
+            context.startForegroundService(new Intent(context, FloatingCardService.class));
+            return true;
+        } catch (IllegalStateException | SecurityException error) {
+            return false;
+        }
+    }
+
+    static void disable(Context context) {
+        DisplayOptions.setOverlayEnabled(context, false);
+        context.stopService(new Intent(context, FloatingCardService.class));
+    }
+
     static int appClearance(DisplayOptions.OverlayStyle style) {
         return (style == DisplayOptions.OverlayStyle.CAPSULE ? CAPSULE_HEIGHT : RAIL_HEIGHT) + 2 * SETTINGS_MARGIN;
     }
 
-    static void appVisible(boolean visible) {
+    static void appVisible(boolean visible, Runnable listener) {
+        visibilityChanged = listener;
         if (appVisible == visible) return;
         appVisible = visible;
         if (activeService != null && activeService.card != null) activeService.reposition();
@@ -105,10 +128,11 @@ public final class FloatingCardService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) {
+            DisplayOptions.setOverlayEnabled(this, false);
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (!Settings.canDrawOverlays(this)) {
+        if (!DisplayOptions.overlayEnabled(this) || !Settings.canDrawOverlays(this)) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -126,7 +150,7 @@ public final class FloatingCardService extends Service {
         } catch (SecurityException | WindowManager.BadTokenException error) {
             stopSelf();
         }
-        return START_NOT_STICKY;
+        return card != null ? START_STICKY : START_NOT_STICKY;
     }
 
     private Notification notification() {
@@ -199,6 +223,7 @@ public final class FloatingCardService extends Service {
             manager.addView(surface, params);
             card = surface;
             running = true;
+            if (visibilityChanged != null) visibilityChanged.run();
             render();
         } catch (SecurityException | WindowManager.BadTokenException error) {
             stopSelf();
@@ -443,6 +468,7 @@ public final class FloatingCardService extends Service {
         options.unregisterOnSharedPreferenceChangeListener(displayChanged);
         removeCard();
         stopForeground(STOP_FOREGROUND_REMOVE);
+        if (visibilityChanged != null) visibilityChanged.run();
         super.onDestroy();
     }
 }
