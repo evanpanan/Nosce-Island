@@ -9,13 +9,27 @@ final class DisplayOptions {
     static final String RED_UP = "red_up";
     static final String LOCKED = "locked";
     static final String OPACITY = "opacity";
-    static final String CARD_X = "card_x";
-    static final String CARD_Y = "card_y";
+    static final String OVERLAY_STYLE = "overlay_style";
+    static final String RAIL_X = "rail_x";
+    static final String RAIL_Y = "rail_y";
+
+    enum OverlayStyle {
+        RAIL("侧边窄条"), CAPSULE("顶部行情胶囊");
+
+        final String label;
+
+        OverlayStyle(String label) { this.label = label; }
+    }
 
     private DisplayOptions() { }
 
     static SharedPreferences settings(Context context) {
         return context.getSharedPreferences("display", Context.MODE_PRIVATE);
+    }
+
+    static OverlayStyle overlayStyle(Context context) {
+        String value = settings(context).getString(OVERLAY_STYLE, OverlayStyle.RAIL.name());
+        return OverlayStyle.CAPSULE.name().equals(value) ? OverlayStyle.CAPSULE : OverlayStyle.RAIL;
     }
 
     static boolean dark(Context context) {

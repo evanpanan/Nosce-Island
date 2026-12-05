@@ -17,9 +17,12 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
@@ -36,25 +39,31 @@ public final class FloatingCardService extends Service {
     private static final String STOP = "com.cooper.nosceisland.STOP_FLOATING_CARD";
     private static final int NOTIFICATION = 42;
     private static final int PALE = 0xffc6dad0;
+    private static final int INK = 0xfff0fff6;
+    private static final int SURFACE = 0xff17382e;
     private static volatile boolean running;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Runnable quotePoll = this::poll;
-    private final SharedPreferences.OnSharedPreferenceChangeListener displayChanged = (preferences, key) -> {
-        if (DisplayOptions.OPACITY.equals(key)) syncWindow();
-        if (DisplayOptions.RED_UP.equals(key)) render();
-    };
 
     private WindowManager manager;
     private WindowManager.LayoutParams params;
     private LinearLayout card;
-    private TextView title, amount, stamp;
+    private TextView title, amount, change, stamp;
+    private GradientDrawable statusDot;
+    private DisplayOptions.OverlayStyle style;
     private MarketData data;
     private SharedPreferences options;
     private Set<String> updated = Collections.emptySet();
     private boolean requested;
     private boolean closed;
+
+    private final SharedPreferences.OnSharedPreferenceChangeListener displayChanged = (preferences, key) -> {
+        if (DisplayOptions.OPACITY.equals(key)) syncWindow();
+        if (DisplayOptions.RED_UP.equals(key)) render();
+        if (DisplayOptions.OVERLAY_STYLE.equals(key) && card != null) showCard();
+    };
 
     static boolean isRunning() { return running; }
 
@@ -82,7 +91,10 @@ public final class FloatingCardService extends Service {
             } else {
                 startForeground(NOTIFICATION, notification);
             }
-            if (card == null) showCard();
+            if (card == null) {
+                showCard();
+                handler.post(quotePoll);
+            }
         } catch (SecurityException | WindowManager.BadTokenException error) {
             stopSelf();
         }
@@ -107,88 +119,150 @@ public final class FloatingCardService extends Service {
     }
 
     private void showCard() {
+        if (!Settings.canDrawOverlays(this)) {
+            stopSelf();
+            return;
+        }
+        removeCard();
+        style = DisplayOptions.overlayStyle(this);
+        boolean pill = isCapsule();
         LinearLayout surface = new LinearLayout(this);
-        surface.setOrientation(LinearLayout.VERTICAL);
-        surface.setPadding(dp(12), dp(6), dp(8), dp(11));
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(0xff17382e);
-        background.setCornerRadius(dp(14));
-        surface.setBackground(background);
+        surface.setOrientation(pill ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        surface.setGravity(Gravity.CENTER);
+        surface.setPadding(dp(pill ? 10 : 7), dp(pill ? 0 : 7), dp(pill ? 10 : 7), dp(pill ? 0 : 7));
+        surface.setBackground(rounded(SURFACE, pill ? 24 : 12));
+        surface.setOnClickListener(view -> openSettings());
+        surface.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
 
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        title = text("", 13, PALE);
-        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView close = text("×", 23, PALE);
-        close.setGravity(Gravity.CENTER);
-        close.setMinWidth(dp(44));
-        close.setMinHeight(dp(40));
-        close.setContentDescription("关闭悬浮卡片");
-        close.setOnClickListener(view -> stopSelf());
-        header.addView(close);
-        surface.addView(header);
-        amount = text("—", 24, 0xfff0fff6);
-        amount.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        surface.addView(amount);
-        stamp = text("正在连接", 11, PALE);
-        surface.addView(stamp);
+        title = text(11, PALE, true);
+        amount = text(pill ? 14 : 16, INK, true);
+        change = text(pill ? 11 : 12, PALE, false);
+        stamp = null;
+        statusDot = null;
 
-        params = new WindowManager.LayoutParams(cardWidth(), WindowManager.LayoutParams.WRAP_CONTENT,
+        if (pill) {
+            View dot = new View(this);
+            statusDot = rounded(PALE, 4);
+            dot.setBackground(statusDot);
+            LinearLayout.LayoutParams mark = new LinearLayout.LayoutParams(dp(6), dp(6));
+            mark.setMarginEnd(dp(5));
+            surface.addView(dot, mark);
+            addSegment(surface, title, 18);
+            addSegment(surface, amount, 44);
+            addSegment(surface, change, 38);
+        } else {
+            surface.addView(title, new LinearLayout.LayoutParams(-1, dp(15)));
+            surface.addView(amount, new LinearLayout.LayoutParams(-1, dp(23)));
+            surface.addView(change, new LinearLayout.LayoutParams(-1, dp(17)));
+            stamp = text(10, PALE, false);
+            surface.addView(stamp, new LinearLayout.LayoutParams(-1, dp(15)));
+            surface.setOnTouchListener(new RailDrag());
+        }
+
+        params = new WindowManager.LayoutParams(overlayWidth(), pill ? dp(44) : -2,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT);
-        params.gravity = Gravity.TOP | Gravity.LEFT;
+        params.setTitle("Nosce Island · " + style.label);
+        params.gravity = pill ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.TOP | Gravity.LEFT;
         params.alpha = DisplayOptions.opacity(this) / 100f;
-        params.x = Math.max(0, options.getInt(DisplayOptions.CARD_X, screenSize()[0] - params.width - dp(12)));
-        params.y = Math.max(0, options.getInt(DisplayOptions.CARD_Y, dp(75)));
-        clamp(params, dp(120));
-        surface.setOnTouchListener(new View.OnTouchListener() {
-            private float startX, startY;
-            private int originalX, originalY;
+        if (pill) {
+            params.y = dp(6);
+        } else {
+            params.x = options.getInt(DisplayOptions.RAIL_X, screenSize()[0] - params.width - dp(6));
+            params.y = options.getInt(DisplayOptions.RAIL_Y, dp(84));
+            clamp(params, dp(84));
+        }
+        try {
+            manager.addView(surface, params);
+            card = surface;
+            running = true;
+            render();
+        } catch (SecurityException | WindowManager.BadTokenException error) {
+            stopSelf();
+        }
+    }
 
-            @Override public boolean onTouch(View view, MotionEvent event) {
-                if (options.getBoolean(DisplayOptions.LOCKED, false)) return false;
-                switch (event.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        startX = event.getRawX();
-                        startY = event.getRawY();
-                        originalX = params.x;
-                        originalY = params.y;
-                        return true;
-                    case MotionEvent.ACTION_MOVE:
-                        params.x = originalX + Math.round(event.getRawX() - startX);
-                        params.y = originalY + Math.round(event.getRawY() - startY);
+    private boolean isCapsule() { return style == DisplayOptions.OverlayStyle.CAPSULE; }
+
+    private void openSettings() {
+        try {
+            startActivity(new Intent(this, SettingsActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        } catch (SecurityException ignored) {
+            // If the system blocks activity launches, settings are still available from the app.
+        }
+    }
+
+    private final class RailDrag implements View.OnTouchListener {
+        private final int slop = ViewConfiguration.get(FloatingCardService.this).getScaledTouchSlop();
+        private float startX, startY;
+        private int originalX, originalY;
+        private boolean moved;
+
+        @Override public boolean onTouch(View view, MotionEvent event) {
+            if (options.getBoolean(DisplayOptions.LOCKED, false)) return false;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    startX = event.getRawX();
+                    startY = event.getRawY();
+                    originalX = params.x;
+                    originalY = params.y;
+                    moved = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    int dx = Math.round(event.getRawX() - startX);
+                    int dy = Math.round(event.getRawY() - startY);
+                    moved |= Math.abs(dx) > slop || Math.abs(dy) > slop;
+                    if (moved) {
+                        params.x = originalX + dx;
+                        params.y = originalY + dy;
                         syncWindow();
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                    case MotionEvent.ACTION_CANCEL:
-                        options.edit().putInt(DisplayOptions.CARD_X, params.x)
-                                .putInt(DisplayOptions.CARD_Y, params.y).apply();
-                        return true;
-                    default:
-                        return false;
-                }
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (!moved) return view.performClick();
+                    savePosition();
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    if (moved) savePosition();
+                    return true;
+                default:
+                    return false;
             }
-        });
-        manager.addView(surface, params);
-        card = surface;
-        running = true;
-        render();
-        handler.post(quotePoll);
+        }
+
+        private void savePosition() {
+            options.edit().putInt(DisplayOptions.RAIL_X, params.x)
+                    .putInt(DisplayOptions.RAIL_Y, params.y).apply();
+        }
     }
 
     private void render() {
         if (card == null) return;
         String id = data.watchlist().get(0);
         MarketData.Quote quote = data.cachedQuotes(Collections.singleton(id)).get(id);
-        title.setText("NOSCE ISLAND · " + id);
-        amount.setText(quote == null ? "—" : quote.priceLabel());
-        amount.setTextColor(DisplayOptions.quoteColor(this, quote, true, 0xfff0fff6));
-        String health = quote != null && quote.stale() ? "数据暂未更新"
-                : updated.contains(id) ? "已更新" : requested ? "正在重试" : "正在连接";
-        stamp.setText(quote == null ? health
-                : (quote.change == null ? "" : quote.changeLabel() + " · ")
-                    + health + "\n收到 " + quote.timeLabel());
+        title.setText(id);
+        String price = quote == null ? "—" : quote.priceLabel();
+        String delta = quote == null || quote.change == null ? "—" : quote.changeLabel();
+        amount.setText(price);
+
+        boolean stale = quote != null && quote.stale();
+        boolean fresh = !stale && updated.contains(id);
+        String health = stale ? "数据暂未更新" : fresh ? "已更新" : requested ? "正在重连" : "正在连接";
+        String received = quote == null ? "" : quote.timeLabel();
+        change.setText(fresh || !isCapsule() ? delta : health);
+        int color = fresh ? DisplayOptions.quoteColor(this, quote, true, INK) : PALE;
+        amount.setTextColor(color);
+        change.setTextColor(color);
+        if (stamp != null) {
+            stamp.setText(fresh ? health + " · " + received : health);
+        }
+        if (statusDot != null) {
+            statusDot.setColor(fresh ? 0xff9de4be : stale ? 0xffedbc87 : PALE);
+        }
+        card.setContentDescription(style.label + "，" + id + "，" + price + "，" + delta
+                + "，" + health + (received.isEmpty() ? "" : "，收到 " + received) + "，打开悬浮窗设置");
     }
 
     private void poll() {
@@ -219,9 +293,13 @@ public final class FloatingCardService extends Service {
     private void syncWindow() {
         if (card == null) return;
         params.alpha = DisplayOptions.opacity(this) / 100f;
-        params.width = cardWidth();
-        clamp(params, Math.max(dp(100), card.getHeight()));
-        manager.updateViewLayout(card, params);
+        params.width = overlayWidth();
+        if (!isCapsule()) clamp(params, Math.max(dp(84), card.getHeight()));
+        try {
+            manager.updateViewLayout(card, params);
+        } catch (SecurityException | IllegalArgumentException error) {
+            stopSelf();
+        }
     }
 
     private void clamp(WindowManager.LayoutParams position, int height) {
@@ -243,14 +321,43 @@ public final class FloatingCardService extends Service {
         return new int[]{size.x, size.y};
     }
 
-    private int cardWidth() { return Math.max(dp(120), Math.min(dp(235), screenSize()[0] - dp(16))); }
+    private int overlayWidth() {
+        return Math.max(1, Math.min(dp(isCapsule() ? 214 : 104), screenSize()[0] - dp(12)));
+    }
+
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
-    private TextView text(String value, int size, int color) {
+
+    private GradientDrawable rounded(int color, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(radius));
+        return shape;
+    }
+
+    private void addSegment(LinearLayout row, TextView child, int weight) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(28), weight);
+        params.setMarginEnd(dp(2));
+        row.addView(child, params);
+    }
+
+    private TextView text(int size, int color, boolean bold) {
         TextView text = new TextView(this);
-        text.setText(value);
         text.setTextColor(color);
-        text.setTextSize(size);
+        text.setIncludeFontPadding(false);
+        text.setGravity(Gravity.CENTER);
+        text.setMaxLines(1);
+        text.setEllipsize(TextUtils.TruncateAt.END);
+        text.setAutoSizeTextTypeUniformWithConfiguration(8, size, 1, TypedValue.COMPLEX_UNIT_SP);
+        text.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if (bold) text.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return text;
+    }
+
+    private void removeCard() {
+        if (card != null) {
+            manager.removeView(card);
+            card = null;
+        }
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }
@@ -261,10 +368,7 @@ public final class FloatingCardService extends Service {
         handler.removeCallbacksAndMessages(null);
         worker.shutdownNow();
         options.unregisterOnSharedPreferenceChangeListener(displayChanged);
-        if (card != null) {
-            manager.removeView(card);
-            card = null;
-        }
+        removeCard();
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
     }
