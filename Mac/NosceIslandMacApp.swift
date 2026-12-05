@@ -13,19 +13,42 @@ import AppKit
                 Button(tr("显示／隐藏悬浮卡片", "Toggle floating card")) { store.floatingVisible.toggle() }.keyboardShortcut("f", modifiers: [.command, .shift])
             } }
         MenuBarExtra { MacMenuView(store: store).preferredColorScheme(store.colorScheme).task { delegate.store = store; store.start() } } label: {
-            HStack(spacing: 5) {
-                MacAssetLogo(item: store.primary, size: 15)
-                Text(store.primary.symbol)
-                Text(store.quotes[store.primary.id]?.compactPrice ?? "—").monospacedDigit().foregroundStyle(store.color(store.quotes[store.primary.id]?.change))
-                if store.quotes[store.primary.id]?.isStale(at: store.now) == true { Image(systemName: "clock").font(.caption2) }
-            }.accessibilityLabel(menuText).task { delegate.store = store; store.start() }
+            // MenuBarExtra bridges a native title and icon, not an arbitrary HStack.
+            // Keep symbol and price in one Text so the price cannot be dropped.
+            Label {
+                Text(menuText).monospacedDigit().fixedSize()
+            } icon: {
+                Image(nsImage: menuIcon)
+            }.labelStyle(.titleAndIcon)
+                .accessibilityLabel(menuText).task { delegate.store = store; store.start() }
         }.menuBarExtraStyle(.window)
         Settings { MacSettingsView(store: store).preferredColorScheme(store.colorScheme) }
+    }
+    private var menuIcon: NSImage {
+        if let name = MacAssetLogo(item: store.primary).assetName,
+           let source = NSImage(named: NSImage.Name(name)),
+           let icon = source.copy() as? NSImage {
+            // SwiftUI frame modifiers do not set the native status item's image size.
+            icon.size = NSSize(width: 16, height: 16)
+            icon.isTemplate = false
+            return icon
+        }
+        let icon = NSImage(systemSymbolName: "waveform.path", accessibilityDescription: nil) ?? NSImage()
+        icon.size = NSSize(width: 16, height: 16)
+        icon.isTemplate = true
+        return icon
     }
     private var menuText: String {
         let item = store.primary
         guard let quote = store.quotes[item.id] else { return item.symbol + " —" }
-        return item.symbol + " " + quote.compactPrice + (quote.isStale(at: store.now) ? " ◷" : "")
+        let price: String
+        if quote.price < 0.0001 {
+            price = quote.compactPrice + (quote.currency == "USDT" ? " USDT" : "")
+        } else {
+            let amount = quote.price.formatted(.number.locale(Locale(identifier: "en_US")).precision(.fractionLength(quote.price < 1 ? 4 : 2)))
+            price = (quote.currency == "USD" ? "$" : quote.currency == "HKD" ? "HK$" : "") + amount + (quote.currency == "USDT" ? " USDT" : "")
+        }
+        return item.symbol + " " + price + (quote.isStale(at: store.now) ? " ◷" : "")
     }
 }
 

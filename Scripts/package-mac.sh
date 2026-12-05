@@ -43,7 +43,7 @@ This beta is ad-hoc signed for integrity, not Developer ID signed or Apple-notar
 macOS may block first launch. Do not disable Gatekeeper or other security protections.
 If you do not want to approve an unnotarized beta, wait for the signed release.
 Crypto uses live data sources. US stocks require separate personal-test authorization.
-Pro purchases and universal purchase require operator/App Store configuration.
+Island Pro is a planned NOSCE membership benefit; membership linking is not available yet.
 TXT
 package="Nosce-Island-${release_label}-mac-universal"
 ditto -c -k --sequesterRsrc --keepParent "$stage/Nosce Island.app" "$output/$package.zip"

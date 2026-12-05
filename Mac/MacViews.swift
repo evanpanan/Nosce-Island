@@ -7,7 +7,7 @@ import StoreKit
 struct MacAssetLogo: View {
     let item: Instrument
     var size: CGFloat = 30
-    private var name: String? {
+    var assetName: String? {
         let symbol = item.symbol.uppercased()
         if item.id.hasPrefix("stock:") || item.market == "US" {
             let stocks = ["XMAX":"XMAX", "AAPL":"AAPL", "TSLA":"TSLA", "NVDA":"NVDA", "MSFT":"MSFT", "GOOG":"GOOGL", "GOOGL":"GOOGL", "AMZN":"AMZN", "META":"META"]
@@ -19,7 +19,7 @@ struct MacAssetLogo: View {
     }
     var body: some View {
         Group {
-            if let name { Image(name).renderingMode(.original).resizable().scaledToFit().background(.white) }
+            if let name = assetName { Image(name).renderingMode(.original).resizable().scaledToFit().background(.white) }
             else { Text(String(item.symbol.prefix(2))).font(.system(size: size * 0.3, weight: .semibold)).frame(maxWidth: .infinity, maxHeight: .infinity).background(.quaternary) }
         }.frame(width: size, height: size).clipShape(Circle()).accessibilityHidden(true)
     }
@@ -243,7 +243,7 @@ struct MacSettingsView: View {
                 Text(tr("后台需授权这台 Mac 的编号。IEX 个人测试资格与 Pro 分开。", "Authorize this Mac's ID in the admin console. Personal IEX testing is separate from Pro.")).font(.caption).foregroundStyle(.secondary)
                 Button(tr("重新检查", "Check again")) { Task { await store.commerce.refresh(); store.reloadCatalog() } }
             }
-            Section { Text("Nosce Island · Mac 0.9.0").font(.caption).foregroundStyle(.secondary) }
+            Section { Text("Nosce Island · Mac " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")).font(.caption).foregroundStyle(.secondary) }
         }.formStyle(.grouped).frame(width: 480, height: 650).onAppear { store.refreshLoginStatus() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.refreshLoginStatus() }
     }
