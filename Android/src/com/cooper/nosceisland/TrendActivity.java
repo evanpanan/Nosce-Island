@@ -1,6 +1,8 @@
 package com.cooper.nosceisland;
 
 import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -26,7 +28,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 public final class TrendActivity extends Activity {
-    static final String ASSET = "asset";
+    private static final String ASSET = "asset";
+
+    static Intent intent(Context context, String id) {
+        return new Intent(context, TrendActivity.class).putExtra(ASSET, id);
+    }
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final SimpleDateFormat dates = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
     private Future<?> job;
@@ -35,7 +41,9 @@ public final class TrendActivity extends Activity {
     private MarketData.TrendRange range = MarketData.TrendRange.DAY;
     private boolean dark;
     private int ink, muted, line, green;
-    private TextView summary, axisDates, extrema;
+    private TextView title, summary, axisDates, extrema;
+    private LinearLayout column;
+    private int systemTop;
     private Button day, week, retry;
     private Plot plot;
 
@@ -57,23 +65,59 @@ public final class TrendActivity extends Activity {
         load(range);
     }
 
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String next = intent.getStringExtra(ASSET);
+        if (next == null || next.isEmpty() || next.equals(id)) return;
+        setIntent(intent);
+        id = next;
+        title.setText(id + " 走势");
+        load(range);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (column == null) return;
+        FloatingCardService.appVisible(true);
+        applyOverlaySpace();
+    }
+
+    @Override protected void onPause() {
+        FloatingCardService.appVisible(false);
+        super.onPause();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && column != null) applyOverlaySpace();
+    }
+
+    private void applyOverlaySpace() {
+        int reserved = FloatingCardService.isRunning()
+                ? dp(FloatingCardService.appClearance(DisplayOptions.overlayStyle(this))) : 0;
+        column.setPadding(column.getPaddingLeft(), dp(12) + systemTop + reserved,
+                column.getPaddingRight(), column.getPaddingBottom());
+    }
+
     private ScrollView content() {
         ScrollView scroll = new ScrollView(this);
-        LinearLayout column = new LinearLayout(this);
+        column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(column);
         column.setPadding(dp(20), dp(12), dp(20), dp(20));
         if (Build.VERSION.SDK_INT >= 30) {
             column.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                view.setPadding(dp(20) + bars.left, dp(12) + bars.top, dp(20) + bars.right, dp(20) + bars.bottom);
+                systemTop = bars.top;
+                view.setPadding(dp(20) + bars.left, 0, dp(20) + bars.right, dp(20) + bars.bottom);
+                applyOverlaySpace();
                 return insets;
             });
         }
 
         Button back = button("返回", this::finish);
         column.addView(back);
-        TextView title = label(id + " 走势", 25, ink);
+        title = label(id + " 走势", 25, ink);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         column.addView(title);
@@ -113,9 +157,10 @@ public final class TrendActivity extends Activity {
         summary.setText("正在加载走势…");
         retry.setVisibility(View.GONE);
         setChartVisible(false);
+        String asset = id;
         job = worker.submit(() -> {
             try {
-                List<MarketData.TrendPoint> points = MarketData.trend(id, next);
+                List<MarketData.TrendPoint> points = MarketData.trend(asset, next);
                 runOnUiThread(() -> {
                     if (current(request)) render(points);
                 });

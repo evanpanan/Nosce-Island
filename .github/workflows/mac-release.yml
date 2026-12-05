@@ -12,6 +12,7 @@ on:
       - 'Config/Service.xcconfig'
       - 'NosceIsland.xcodeproj/**'
       - 'Scripts/package-mac.sh'
+      - 'Brand/Nosce-Mac-Installer.icns'
       - '.github/workflows/mac-release.yml'
 permissions:
   contents: read
@@ -41,9 +42,9 @@ jobs:
 
           **Apple silicon and Intel — one Universal package. macOS 14 or later.**
 
-          This is an **unnotarized public beta**, ad-hoc signed for integrity. It is not Developer ID signed or Apple-notarized. macOS may block first launch. Do not disable system security protections; wait for the signed release if you do not want to approve a beta.
+          This is an **unnotarized public beta**, ad-hoc signed for integrity. It is not Developer ID signed or Apple-notarized. macOS may block installation. Do not disable system security protections; wait for the signed release if you do not want to approve a beta.
 
-          Download the DMG, then drag Nosce Island into Applications. A ZIP alternative and SHA-256 checksums are also provided.
+          Open the DMG, then run **Install Nosce Island.pkg**. Installer places Nosce Island in Applications. You can eject the DMG after installation.
 
           Crypto data connects to the existing live sources. US stocks require the operator's personal-test authorization for this Mac's installation ID. Island Pro is planned as a NOSCE membership benefit. Standalone subscriptions are closed; NOSCE account linking and membership claims are not available yet. Existing verified Apple purchases can still be restored.
           NOTES

@@ -32,12 +32,22 @@ import java.util.TreeMap;
 
 final class MarketData {
     static final int WATCH_LIMIT = 3;
+    static final String WATCHLIST_KEY = "watchlist";
+    static final String QUOTES_KEY = "quotes";
     private static final long STALE_AFTER_MS = 90_000;
     private static final Object CACHE_LOCK = new Object();
     private final SharedPreferences preferences;
 
     MarketData(Context context) {
         preferences = context.getApplicationContext().getSharedPreferences("market", Context.MODE_PRIVATE);
+    }
+
+    void observe(SharedPreferences.OnSharedPreferenceChangeListener listener) {
+        preferences.registerOnSharedPreferenceChangeListener(listener);
+    }
+
+    void stopObserving(SharedPreferences.OnSharedPreferenceChangeListener listener) {
+        preferences.unregisterOnSharedPreferenceChangeListener(listener);
     }
 
     static final class Asset {
@@ -85,7 +95,7 @@ final class MarketData {
 
     List<String> watchlist() {
         List<String> ids = new ArrayList<>();
-        JSONArray stored = readArray(preferences.getString("watchlist", "[\"BTC\"]"));
+        JSONArray stored = readArray(preferences.getString(WATCHLIST_KEY, "[\"BTC\"]"));
         for (int i = 0; i < stored.length() && ids.size() < WATCH_LIMIT; i++) {
             String id = stored.optString(i);
             if (!id.isEmpty() && !ids.contains(id)) ids.add(id);
@@ -95,7 +105,7 @@ final class MarketData {
     }
 
     void saveWatchlist(List<String> ids) {
-        preferences.edit().putString("watchlist", new JSONArray(ids).toString()).apply();
+        preferences.edit().putString(WATCHLIST_KEY, new JSONArray(ids).toString()).apply();
     }
 
     List<Asset> cachedDirectory() {
@@ -145,7 +155,7 @@ final class MarketData {
     }
 
     Map<String, Quote> cachedQuotes(Collection<String> ids) {
-        JSONObject store = readObject(preferences.getString("quotes", "{}"));
+        JSONObject store = readObject(preferences.getString(QUOTES_KEY, "{}"));
         Map<String, Quote> result = new LinkedHashMap<>();
         for (String id : ids) {
             JSONObject entry = store.optJSONObject(id);
@@ -237,7 +247,7 @@ final class MarketData {
 
     private void saveQuotes(Map<String, Quote> quotes) throws JSONException {
         synchronized (CACHE_LOCK) {
-            JSONObject store = readObject(preferences.getString("quotes", "{}"));
+            JSONObject store = readObject(preferences.getString(QUOTES_KEY, "{}"));
             JSONObject bounded = new JSONObject();
             for (String id : watchlist()) {
                 Quote quote = quotes.get(id);
@@ -250,7 +260,7 @@ final class MarketData {
                     bounded.put(id, original);
                 }
             }
-            preferences.edit().putString("quotes", bounded.toString()).apply();
+            preferences.edit().putString(QUOTES_KEY, bounded.toString()).apply();
         }
     }
 

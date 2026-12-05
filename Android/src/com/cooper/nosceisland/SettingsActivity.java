@@ -22,6 +22,9 @@ import android.widget.Toast;
 
 public final class SettingsActivity extends Activity {
     private SharedPreferences options;
+    private ScrollView settingsScroll;
+    private int systemTop;
+    private int systemBottom;
     private Switch floatingSwitch;
     private boolean updatingSwitch;
     private boolean waitingForOverlayPermission;
@@ -37,20 +40,22 @@ public final class SettingsActivity extends Activity {
         muted = dark ? 0xffbbd0c4 : 0xff586e64;
         if (state != null) waitingForOverlayPermission = state.getBoolean("waiting_overlay");
 
-        ScrollView scroll = new ScrollView(this);
+        settingsScroll = new ScrollView(this);
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(20), dp(12), dp(20), dp(20));
         if (Build.VERSION.SDK_INT >= 30) {
-            body.setOnApplyWindowInsetsListener((view, insets) -> {
+            settingsScroll.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                view.setPadding(dp(20) + bars.left, dp(12) + bars.top, dp(20) + bars.right, dp(20) + bars.bottom);
+                systemTop = bars.top;
+                systemBottom = bars.bottom;
+                body.setPadding(dp(20) + bars.left, dp(12), dp(20) + bars.right, dp(20));
+                applyOverlaySpace();
                 return insets;
             });
-        } else {
-            body.setPadding(dp(20), dp(12), dp(20), dp(20));
         }
-        scroll.addView(body);
-        setContentView(scroll);
+        settingsScroll.addView(body);
+        setContentView(settingsScroll);
 
         TextView heading = label("设置", 25, ink);
         heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -63,13 +68,16 @@ public final class SettingsActivity extends Activity {
         floatingSwitch.setOnCheckedChangeListener((button, visible) -> {
             if (updatingSwitch) return;
             if (visible) enableOverlay();
-            else stopService(new Intent(this, FloatingCardService.class));
+            else {
+                stopService(new Intent(this, FloatingCardService.class));
+                applyOverlaySpace();
+            }
         });
         DisplayOptions.OverlayStyle overlayStyle = DisplayOptions.overlayStyle(this);
         Button styleButton = new Button(this);
         styleButton.setAllCaps(false);
         body.addView(styleButton, new LinearLayout.LayoutParams(-1, -2));
-        body.addView(label("离开设置后显示首位自选。点悬浮窗可返回这里。", 13, muted));
+        body.addView(label("默认显示首位自选，添加资产时自动切换。", 13, muted));
 
         Switch lock = addSwitch(body, "固定位置", options.getBoolean(DisplayOptions.LOCKED, false));
         lock.setOnCheckedChangeListener((button, locked) ->
@@ -111,7 +119,7 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        FloatingCardService.settingsVisible(true);
+        FloatingCardService.appVisible(true);
         if (waitingForOverlayPermission) {
             waitingForOverlayPermission = false;
             if (Settings.canDrawOverlays(this)) {
@@ -124,7 +132,7 @@ public final class SettingsActivity extends Activity {
     }
 
     @Override protected void onPause() {
-        FloatingCardService.settingsVisible(false);
+        FloatingCardService.appVisible(false);
         super.onPause();
     }
 
@@ -185,6 +193,13 @@ public final class SettingsActivity extends Activity {
         updatingSwitch = true;
         floatingSwitch.setChecked(value);
         updatingSwitch = false;
+        applyOverlaySpace();
+    }
+
+    private void applyOverlaySpace() {
+        int reserved = floatingSwitch != null && floatingSwitch.isChecked()
+                ? dp(FloatingCardService.appClearance(DisplayOptions.overlayStyle(this))) : 0;
+        settingsScroll.setPadding(0, systemTop + reserved, 0, systemBottom);
     }
 
     private void chooseOverlayStyle(Button button, Switch lock) {
@@ -196,6 +211,7 @@ public final class SettingsActivity extends Activity {
                     options.edit().putString(DisplayOptions.OVERLAY_STYLE, selected.name()).apply();
                     button.setText("悬浮样式  ·  " + selected.label);
                     lock.setEnabled(selected == DisplayOptions.OverlayStyle.RAIL);
+                    applyOverlaySpace();
                     dialog.dismiss();
                 }).setNegativeButton("取消", null).show();
     }

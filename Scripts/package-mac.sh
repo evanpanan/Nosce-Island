@@ -39,22 +39,71 @@ if [[ -d "$app/Contents/Frameworks" ]]; then
 fi
 codesign --force --sign - --entitlements Mac/NosceIslandMac.entitlements "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
-stage="$build_dir/package"
-mkdir -p "$stage"
-ditto "$app" "$stage/Nosce Island.app"
-ln -s /Applications "$stage/Applications"
+package="Nosce-Island-${release_label}-mac-universal"
+package_work="$(mktemp -d "$build_dir/package.XXXXXXXX")"
+trap 'rm -rf "$package_work"' EXIT
+payload="$package_work/payload"
+stage="$package_work/image"
+mkdir "$payload" "$stage"
+ditto "$app" "$payload/Nosce Island.app"
+
+# Keep the existing ZIP artifact and make the DMG open an Installer package.
+ditto -c -k --sequesterRsrc --keepParent "$payload/Nosce Island.app" "$output/$package.zip"
+component="$package_work/Component.plist"
+bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
+pkgbuild --analyze --root "$payload" "$component"
+# Install to Applications even if a prior copy is in Downloads or on another disk.
+/usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' "$component"
+pkgbuild --root "$payload" --component-plist "$component" --identifier "$bundle_id" \
+  --version "${VERSION}.${BETA_NUMBER}" --install-location /Applications "$package_work/IslandApp.pkg"
+cat > "$package_work/Distribution" <<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>Nosce Island</title>
+  <options customize="never" hostArchitectures="arm64,x86_64"/>
+  <domains enable_localSystem="true" enable_currentUserHome="false" enable_anywhere="false"/>
+  <volume-check><allowed-os-versions><os-version min="14.0"/></allowed-os-versions></volume-check>
+  <choices-outline><line choice="app"/></choices-outline>
+  <choice id="app" visible="false"><pkg-ref id="$bundle_id"/></choice>
+  <pkg-ref id="$bundle_id">IslandApp.pkg</pkg-ref>
+</installer-gui-script>
+XML
+productbuild --distribution "$package_work/Distribution" --package-path "$package_work" "$stage/Install Nosce Island.pkg"
 cat > "$stage/READ ME.txt" <<'TXT'
 Nosce Island for Mac — public beta
 Apple silicon + Intel. Requires macOS 14 or later.
-Drag Nosce Island.app into Applications.
-This beta is ad-hoc signed for integrity, not Developer ID signed or Apple-notarized.
-macOS may block first launch. Do not disable Gatekeeper or other security protections.
-If you do not want to approve an unnotarized beta, wait for the signed release.
-Crypto uses live data sources. US stocks require separate personal-test authorization.
-Island Pro is a planned NOSCE membership benefit; membership linking is not available yet.
+
+Open Install Nosce Island.pkg to install Nosce Island in Applications.
+After installation, eject this disk and open Nosce Island from Applications.
+
+This beta is not Developer ID signed or Apple-notarized. macOS may block installation.
 TXT
-package="Nosce-Island-${release_label}-mac-universal"
-ditto -c -k --sequesterRsrc --keepParent "$stage/Nosce Island.app" "$output/$package.zip"
-hdiutil create -volname 'Nosce Island' -srcfolder "$stage" -ov -format UDZO "$output/$package.dmg"
+create_branded_dmg() (
+  work="$(mktemp -d "$build_dir/installer-image.XXXXXXXX")"
+  mount="$work/volume"
+  writable="$work/writable.dmg"
+  mounted=false
+  cleanup() {
+    if [[ "$mounted" == true ]] && ! hdiutil detach "$mount" -quiet; then
+      return
+    fi
+    rm -f "$writable"
+    rmdir "$mount" "$work" 2>/dev/null || true
+  }
+  trap cleanup EXIT
+  mkdir "$mount"
+
+  # Set Finder's custom-icon flag on the writable volume before compression.
+  cp Brand/Nosce-Mac-Installer.icns "$stage/.VolumeIcon.icns"
+  hdiutil create -volname 'Nosce Island Installer' -srcfolder "$stage" -format UDRW "$writable"
+  hdiutil attach -noautoopen -nobrowse -mountpoint "$mount" "$writable" -quiet
+  mounted=true
+  xcrun SetFile -a C "$mount"
+  [[ "$(xcrun GetFileInfo -aC "$mount")" == 1 ]]
+  hdiutil detach "$mount" -quiet
+  mounted=false
+  hdiutil convert "$writable" -format UDZO -ov -o "$1"
+)
+create_branded_dmg "$output/$package.dmg"
 (cd "$output" && shasum -a 256 "$package.dmg" "$package.zip" > SHA256SUMS.txt)
 printf 'Universal beta verified: arm64 + x86_64, macOS 14.0+\n'

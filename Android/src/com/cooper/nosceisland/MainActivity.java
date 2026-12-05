@@ -59,7 +59,9 @@ public final class MainActivity extends Activity {
     private TextView watchTab, marketTab, count, refresh;
     private EditText search;
     private View help;
+    private LinearLayout root;
     private LinearLayout list;
+    private int systemTop;
     private ScrollView scroll;
 
     @Override public void onCreate(Bundle state) {
@@ -86,13 +88,23 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        FloatingCardService.appVisible(true);
+        applyOverlaySpace();
         if (dark != DisplayOptions.dark(this)) recreate();
         else if (!market) redraw();
     }
 
+    @Override protected void onPause() {
+        FloatingCardService.appVisible(false);
+        super.onPause();
+    }
+
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (focused) AndroidUpdates.focus(this, true);
+        if (focused) {
+            applyOverlaySpace();
+            AndroidUpdates.focus(this, true);
+        }
     }
 
     @Override protected void onStart() {
@@ -126,14 +138,16 @@ public final class MainActivity extends Activity {
     }
 
     private void prepareView() {
-        LinearLayout root = stack();
+        root = stack();
         root.setBackgroundColor(paper);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
-                view.setPadding(dp(20) + bars.left, bars.top + dp(10),
-                        dp(20) + bars.right, Math.max(bars.bottom, ime.bottom));
+                systemTop = bars.top;
+                view.setPadding(dp(20) + bars.left, 0, dp(20) + bars.right,
+                        Math.max(bars.bottom, ime.bottom));
+                applyOverlaySpace();
             }
             return insets;
         });
@@ -211,6 +225,13 @@ public final class MainActivity extends Activity {
         root.addView(help, footer);
     }
 
+    private void applyOverlaySpace() {
+        int reserved = FloatingCardService.isRunning()
+                ? dp(FloatingCardService.appClearance(DisplayOptions.overlayStyle(this))) : 0;
+        root.setPadding(root.getPaddingLeft(), systemTop + dp(10) + reserved,
+                root.getPaddingRight(), root.getPaddingBottom());
+    }
+
     private void switchScreen(boolean showMarket) {
         if (market == showMarket) return;
         market = showMarket;
@@ -262,6 +283,9 @@ public final class MainActivity extends Activity {
         LinearLayout card = stack();
         card.setPadding(dp(13), dp(9), dp(10), dp(9));
         card.setBackground(surface(cardColor, 14, line));
+        card.setForeground(new RippleDrawable(ColorStateList.valueOf(subtle), null,
+                surface(Color.WHITE, 14, Color.TRANSPARENT)));
+        card.setOnClickListener(view -> startActivity(TrendActivity.intent(this, id)));
 
         LinearLayout content = row();
         LinearLayout labels = stack();
@@ -276,7 +300,6 @@ public final class MainActivity extends Activity {
             if (quote != null && quote.change != null) label(price, quote.changeLabel(), 12, color, 2);
             content.addView(price);
         }
-        if (market) content.addView(trendButton(id));
         boolean selected = watchlist.contains(id);
         TextView action = button(market ? (selected ? "已选" : "添加") : "⋯", false,
                 () -> { if (market) toggle(id); else manage(id); });
@@ -289,23 +312,9 @@ public final class MainActivity extends Activity {
             String status = quote != null && quote.stale() ? "数据暂未更新"
                     : updated.contains(id) ? "已更新"
                     : attempted.contains(id) ? "正在重试" : "正在连接";
-            LinearLayout footer = row();
-            TextView update = label(footer, quote == null ? status : status + " · 收到 " + quote.timeLabel(), 11, muted, 5);
-            update.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-            footer.addView(trendButton(id));
-            card.addView(footer);
+            label(card, quote == null ? status : status + " · 收到 " + quote.timeLabel(), 11, muted, 5);
         }
         add(list, card, 7);
-    }
-
-    private TextView trendButton(String id) {
-        TextView control = button("走势", false, () -> openTrend(id));
-        control.setContentDescription("查看 " + id + " 走势");
-        return control;
-    }
-
-    private void openTrend(String id) {
-        startActivity(new Intent(this, TrendActivity.class).putExtra(TrendActivity.ASSET, id));
     }
 
     private void toggle(String id) {

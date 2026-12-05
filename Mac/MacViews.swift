@@ -75,8 +75,16 @@ struct MacMainView: View {
     @State private var dragging: String?
     @State private var showMembership = false
     @State private var trendItem: Instrument?
+    @State private var trendRange: MacTrendRange = .day
+    @State private var rightTab: RightTab = .market
+    private enum RightTab: Hashable { case market, trend }
     @State private var matches: [Instrument] = []
     @Environment(\.openWindow) private var openWindow
+    private func showTrend(_ item: Instrument) {
+        trendItem = item
+        rightTab = .trend
+    }
+
     private func filterMarkets() {
         matches = store.catalog.filter { item in
             (market == "All" || item.market == market) && (search.isEmpty || [item.symbol, item.name, item.id].joined(separator: " ").localizedCaseInsensitiveContains(search))
@@ -106,7 +114,7 @@ struct MacMainView: View {
                                                 .monospacedDigit().lineLimit(1)
                                         }
                                     } else { Text(item.exchange.isEmpty ? item.typeLabel : item.exchange) }
-                                    Button(tr("走势", "Trend")) { trendItem = item }
+                                    Button(tr("走势", "Trend")) { showTrend(item) }
                                         .buttonStyle(.borderless)
                                     Image(systemName: "line.3.horizontal").accessibilityLabel(tr("拖动排序", "Drag to reorder"))
                                 }.font(.caption2).foregroundStyle(.secondary)
@@ -140,37 +148,53 @@ struct MacMainView: View {
             }.frame(minWidth: 330, idealWidth: 390).background(Color(nsColor: .windowBackgroundColor))
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Text(tr("市场", "Markets")).font(.title2.weight(.semibold))
-                    Spacer()
-                    if store.loadingCatalog { ProgressView().controlSize(.small) }
-                    else { Button { store.reloadCatalog() } label: { Image(systemName: "arrow.clockwise") }.help(tr("刷新市场列表", "Reload markets")) }
-                }.padding(20)
-                TextField(tr("搜索代码或名称", "Search ticker or name"), text: $search).textFieldStyle(.roundedBorder).padding(.horizontal, 16)
-                Picker(tr("市场", "Market"), selection: $market) {
-                    Text(tr("全部", "All")).tag("All"); Text(tr("加密", "Crypto")).tag("Crypto")
-                    Text(tr("合约", "Contracts")).tag("Contracts"); Text(tr("美股", "US")).tag("US")
-                }.pickerStyle(.segmented).labelsHidden().padding(16)
-                if market == "US", let notice = store.stockNotice {
-                    Text(notice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 8)
-                }
-                if let notice = store.catalogNotice { Text(notice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16) }
-                List {
-                    ForEach(matches) { item in
-                        HStack(spacing: 10) {
-                            MacAssetLogo(item: item, size: 26)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.symbol).font(.headline)
-                                Text([item.name == item.symbol ? "" : item.name, item.typeLabel, item.exchange].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                            }
-                            Spacer(minLength: 4)
-                            Button(tr("走势", "Trend")) { trendItem = item }.buttonStyle(.borderless)
-                            Button { store.toggle(item) } label: { Image(systemName: store.watchlist.ids.contains(item.id) ? "checkmark.circle.fill" : "plus.circle") }
-                                .buttonStyle(.borderless).help(tr("添加或移除自选", "Add or remove asset"))
-                                .disabled(store.watchlist.ids == [item.id])
-                        }.padding(.vertical, 5)
+                    Picker(tr("右侧视图", "Right pane"), selection: $rightTab) {
+                        Text(tr("市场", "Markets")).tag(RightTab.market)
+                        Text(tr("走势", "Trend")).tag(RightTab.trend)
                     }
-                }.listStyle(.plain)
-                if matches.isEmpty && !store.loadingCatalog { Text(tr("没有匹配结果", "No matches")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding() }
+                    .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 220)
+                    Spacer()
+                    if rightTab == .market {
+                        if store.loadingCatalog { ProgressView().controlSize(.small) }
+                        else { Button { store.reloadCatalog() } label: { Image(systemName: "arrow.clockwise") }.help(tr("刷新市场列表", "Reload markets")) }
+                    }
+                }.padding(20)
+                if rightTab == .trend {
+                    let item = trendItem ?? store.activeItems.first ?? store.primary
+                    ScrollView {
+                        MacTrendView(item: item, range: $trendRange)
+                            .id(item.id)
+                            .padding([.horizontal, .bottom], 20)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                } else {
+                    TextField(tr("搜索代码或名称", "Search ticker or name"), text: $search).textFieldStyle(.roundedBorder).padding(.horizontal, 16)
+                    Picker(tr("市场", "Market"), selection: $market) {
+                        Text(tr("全部", "All")).tag("All"); Text(tr("加密", "Crypto")).tag("Crypto")
+                        Text(tr("合约", "Contracts")).tag("Contracts"); Text(tr("美股", "US")).tag("US")
+                    }.pickerStyle(.segmented).labelsHidden().padding(16)
+                    if market == "US", let notice = store.stockNotice {
+                        Text(notice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 8)
+                    }
+                    if let notice = store.catalogNotice { Text(notice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16) }
+                    List {
+                        ForEach(matches) { item in
+                            HStack(spacing: 10) {
+                                MacAssetLogo(item: item, size: 26)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.symbol).font(.headline)
+                                    Text([item.name == item.symbol ? "" : item.name, item.typeLabel, item.exchange].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                                Spacer(minLength: 4)
+                                Button(tr("走势", "Trend")) { showTrend(item) }.buttonStyle(.borderless)
+                                Button { store.toggle(item) } label: { Image(systemName: store.watchlist.ids.contains(item.id) ? "checkmark.circle.fill" : "plus.circle") }
+                                    .buttonStyle(.borderless).help(tr("添加或移除自选", "Add or remove asset"))
+                                    .disabled(store.watchlist.ids == [item.id])
+                            }.padding(.vertical, 5)
+                        }
+                    }.listStyle(.plain)
+                    if matches.isEmpty && !store.loadingCatalog { Text(tr("没有匹配结果", "No matches")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding() }
+                }
                 Divider()
                 HStack {
                     Button(store.isPro ? "Pro" : tr("查看 Pro", "View Pro")) { showMembership = true }
@@ -185,7 +209,6 @@ struct MacMainView: View {
             .onChange(of: market) { _, _ in filterMarkets() }
             .onChange(of: store.catalogRevision) { _, _ in filterMarkets() }
             .sheet(isPresented: $showMembership) { MacMembershipView(commerce: store.commerce) }
-            .sheet(item: $trendItem) { MacTrendView(item: $0) }
     }
 }
 
@@ -324,11 +347,10 @@ struct MacUpdateBanner: View {
 }
 
 struct MacTrendView: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var range: MacTrendRange = .day
+    let item: Instrument
+    @Binding var range: MacTrendRange
     @State private var retry = 0
     @State private var phase = Phase.loading
-    let item: Instrument
 
     private enum Phase {
         case loading, complete([MacTrendPoint]), failed
@@ -340,16 +362,12 @@ struct MacTrendView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("\(marketName) 走势", "\(marketName) trend")).font(.title2.weight(.semibold))
-                    if let source = MacTrendHistory.source(for: item.id) {
-                        Text(source + " · " + tr("成交 K 线收盘价", "Historical traded closes"))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(tr("\(marketName) 走势", "\(marketName) trend")).font(.title2.weight(.semibold))
+                if let source = MacTrendHistory.source(for: item.id) {
+                    Text(source + " · " + tr("成交 K 线收盘价", "Historical traded closes"))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                Spacer()
-                Button(tr("关闭", "Close")) { dismiss() }.keyboardShortcut(.cancelAction)
             }
             if MacTrendHistory.source(for: item.id) != nil {
                 Picker(tr("时间范围", "Time range"), selection: $range) {
@@ -373,8 +391,7 @@ struct MacTrendView: View {
                     .foregroundStyle(.secondary).frame(minHeight: 100)
             }
         }
-        .padding(22)
-        .frame(width: 515)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: "\(range.rawValue)-\(retry)") {
             guard MacTrendHistory.source(for: item.id) != nil else { return }
             phase = .loading
@@ -414,8 +431,8 @@ struct MacTrendView: View {
             .chartXScale(domain: first.time...last.time)
             .chartYScale(domain: max(0, low - inset)...(high + inset))
             .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) }
-            .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) }
-            .frame(height: 210)
+            .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
+            .frame(height: 230)
             .accessibilityLabel(tr("\(marketName) \(range.label) 历史收盘价", "\(marketName) historical closes for \(range.label)"))
         }
     }
