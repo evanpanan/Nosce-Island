@@ -2,4 +2,13 @@
     <string name="widget_description">Instantánea del primer activo de la lista</string>
     <string name="refresh_quotes">Actualizar cotizaciones</string>
     <string name="refreshing_quotes">Actualizando cotizaciones…</string>
+    <string name="trend_line">Línea</string>
+    <string name="trend_candles">Velas</string>
+    <string name="trend_open">Apertura</string>
+    <string name="trend_high">Máximo</string>
+    <string name="trend_low">Mínimo</string>
+    <string name="trend_close">Cierre</string>
+    <string name="trend_completed_candles">Velas de negociación cerradas</string>
+    <string name="trend_candles_chart">Gráfico de velas</string>
+    <string name="trend_candles_insufficient">No hay suficientes velas cerradas en este periodo</string>
 </resources>

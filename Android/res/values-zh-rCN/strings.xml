@@ -2,4 +2,13 @@
     <string name="widget_description">显示首个自选资产的行情快照</string>
     <string name="refresh_quotes">刷新行情</string>
     <string name="refreshing_quotes">正在刷新行情…</string>
+    <string name="trend_line">折线</string>
+    <string name="trend_candles">K 线</string>
+    <string name="trend_open">开盘</string>
+    <string name="trend_high">最高</string>
+    <string name="trend_low">最低</string>
+    <string name="trend_close">收盘</string>
+    <string name="trend_completed_candles">已收盘成交 K 线</string>
+    <string name="trend_candles_chart">K 线图</string>
+    <string name="trend_candles_insufficient">所选周期内的已收盘 K 线不足</string>
 </resources>

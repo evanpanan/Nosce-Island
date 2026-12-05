@@ -2,4 +2,13 @@
     <string name="widget_description">첫 관심 자산의 시세 스냅샷</string>
     <string name="refresh_quotes">시세 새로고침</string>
     <string name="refreshing_quotes">시세 새로고침 중…</string>
+    <string name="trend_line">선형</string>
+    <string name="trend_candles">캔들</string>
+    <string name="trend_open">시가</string>
+    <string name="trend_high">고가</string>
+    <string name="trend_low">저가</string>
+    <string name="trend_close">종가</string>
+    <string name="trend_completed_candles">거래가 기준 마감 캔들</string>
+    <string name="trend_candles_chart">캔들 차트</string>
+    <string name="trend_candles_insufficient">선택한 기간의 마감 캔들이 부족합니다</string>
 </resources>

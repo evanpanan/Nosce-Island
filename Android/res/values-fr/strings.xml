@@ -2,4 +2,13 @@
     <string name="widget_description">Instantané du premier actif suivi</string>
     <string name="refresh_quotes">Actualiser les cours</string>
     <string name="refreshing_quotes">Actualisation des cours…</string>
+    <string name="trend_line">Courbe</string>
+    <string name="trend_candles">Bougies</string>
+    <string name="trend_open">Ouverture</string>
+    <string name="trend_high">Plus haut</string>
+    <string name="trend_low">Plus bas</string>
+    <string name="trend_close">Clôture</string>
+    <string name="trend_completed_candles">Bougies de marché clôturées</string>
+    <string name="trend_candles_chart">Graphique en bougies</string>
+    <string name="trend_candles_insufficient">Pas assez de bougies clôturées sur cette période</string>
 </resources>

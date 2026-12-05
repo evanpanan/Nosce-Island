@@ -17,4 +17,13 @@
     </style>
     <string name="refresh_quotes">Refresh quotes</string>
     <string name="refreshing_quotes">Refreshing quotes…</string>
+    <string name="trend_line">Line</string>
+    <string name="trend_candles">Candles</string>
+    <string name="trend_open">Open</string>
+    <string name="trend_high">High</string>
+    <string name="trend_low">Low</string>
+    <string name="trend_close">Close</string>
+    <string name="trend_completed_candles">Completed trade candles</string>
+    <string name="trend_candles_chart">Candlestick chart</string>
+    <string name="trend_candles_insufficient">Not enough completed candles in this period</string>
 </resources>

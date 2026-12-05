@@ -279,11 +279,19 @@ final class MarketData {
 
     static final class TrendPoint {
         final long time;
-        final double close;
+        final double open, high, low, close;
 
-        TrendPoint(long time, double close) {
+        TrendPoint(long time, double open, double high, double low, double close) {
             this.time = time;
+            this.open = open;
+            this.high = high;
+            this.low = low;
             this.close = close;
+        }
+
+        boolean hasCandle() {
+            return positive(open) && positive(high) && positive(low)
+                    && low <= Math.min(open, close) && high >= Math.max(open, close);
         }
     }
 
@@ -297,7 +305,9 @@ final class MarketData {
             for (int row = 0; row < candles.length(); row++) {
                 JSONArray candle = candles.optJSONArray(row);
                 if (candle == null) continue;
-                addClose(points, begin, end, candle.optLong(6), candle.optDouble(4, Double.NaN));
+                addPoint(points, begin, end, candle.optLong(6),
+                        candle.optDouble(1, Double.NaN), candle.optDouble(2, Double.NaN),
+                        candle.optDouble(3, Double.NaN), candle.optDouble(4, Double.NaN));
             }
         } else {
             JSONObject query = new JSONObject().put("coin", id).put("interval", range.interval)
@@ -306,14 +316,19 @@ final class MarketData {
             for (int row = 0; row < candles.length(); row++) {
                 JSONObject candle = candles.optJSONObject(row);
                 if (candle == null || !id.equals(candle.optString("s"))) continue;
-                addClose(points, begin, end, candle.optLong("T"), candle.optDouble("c", Double.NaN));
+                addPoint(points, begin, end, candle.optLong("T"),
+                        candle.optDouble("o", Double.NaN), candle.optDouble("h", Double.NaN),
+                        candle.optDouble("l", Double.NaN), candle.optDouble("c", Double.NaN));
             }
         }
         return new ArrayList<>(points.values());
     }
 
-    private static void addClose(Map<Long, TrendPoint> points, long begin, long end, long time, double close) {
-        if (time >= begin && time <= end && positive(close)) points.put(time, new TrendPoint(time, close));
+    private static void addPoint(Map<Long, TrendPoint> points, long begin, long end, long time,
+                                 double open, double high, double low, double close) {
+        if (time >= begin && time <= end && positive(close)) {
+            points.put(time, new TrendPoint(time, open, high, low, close));
+        }
     }
 
     static boolean isBinance(String id) { return id.startsWith("bn:"); }

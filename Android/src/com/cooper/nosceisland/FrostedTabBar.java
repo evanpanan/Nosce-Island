@@ -26,6 +26,7 @@ final class FrostedTabBar extends LinearLayout {
     private final RectF drop = new RectF();
     private final int slop;
     private Shader glass, sheen, rim;
+    private Shader liftedSheen, liftedRim, innerHighlight;
     private int selected;
     private int pointer = MotionEvent.INVALID_POINTER_ID;
     private float downX, downY, center;
@@ -115,9 +116,18 @@ final class FrostedTabBar extends LinearLayout {
         glass = gradient(height, ui.dark ? 0xff2e483d : 0xfbffffff, ui.dark ? 0xff182822 : 0xf5f5f5f5);
         sheen = new LinearGradient(0, 0, 0, height,
                 ui.dark ? new int[]{0xff8ab9a4, 0xff557f6b, 0xff426a58, 0xff3f6a55}
-                        : new int[]{0xffffffff, 0xfffafafa, 0xffe9e9e9, 0xffe2e2e2},
+                        : new int[]{0xffffffff, 0xfff5f5f5, 0xffdfdfdf, 0xffd6d6d6},
                 new float[]{0f, .23f, .72f, 1f}, Shader.TileMode.CLAMP);
-        rim = gradient(height, ui.dark ? 0xff9cc8b4 : 0xffffffff, ui.dark ? 0xff416956 : 0xffc5c5c5);
+        rim = gradient(height, ui.dark ? 0xff9cc8b4 : 0xffb5b5b5, ui.dark ? 0xff416956 : 0xffa1a1a1);
+        if (!ui.dark) {
+            liftedSheen = new LinearGradient(0, 0, 0, height,
+                    new int[]{0xffffffff, 0xfff8f8f8, 0xffd2d2d2, 0xffc3c3c3},
+                    new float[]{0f, .23f, .72f, 1f}, Shader.TileMode.CLAMP);
+            liftedRim = gradient(height, 0xffa4a4a4, 0xff898989);
+            innerHighlight = new LinearGradient(0, 0, 0, height,
+                    new int[]{0xffffffff, 0xffffffff, 0x00ffffff},
+                    new float[]{0f, .27f, .64f}, Shader.TileMode.CLAMP);
+        }
     }
 
     private Shader gradient(int height, int top, int bottom) {
@@ -147,14 +157,36 @@ final class FrostedTabBar extends LinearLayout {
         float x = Math.max(halfWidth + ui.dp(4), Math.min(getWidth() - halfWidth - ui.dp(4), center));
         drop.set(x - halfWidth, vertical, x + halfWidth, height - vertical);
         float rounding = drop.height() / 2f;
+        boolean lifted = !ui.dark && dragging;
         paint.setStyle(Paint.Style.FILL);
-        paint.setShader(sheen);
+        if (!ui.dark) drawDropShadow(canvas, rounding, lifted);
+        paint.setAlpha(255);
+        paint.setShader(lifted ? liftedSheen : sheen);
         canvas.drawRoundRect(drop, rounding, rounding, paint);
-        paint.setShader(rim);
-        paint.setStrokeWidth(edge * 1.4f);
+        paint.setShader(lifted ? liftedRim : rim);
+        paint.setStrokeWidth(edge * (lifted ? 2f : 1.4f));
         paint.setStyle(Paint.Style.STROKE);
         canvas.drawRoundRect(drop, rounding, rounding, paint);
+        if (!ui.dark) {
+            float lip = ui.dp(1);
+            paint.setShader(innerHighlight);
+            paint.setStrokeWidth(lip);
+            canvas.drawRoundRect(drop.left + lip, drop.top + lip, drop.right - lip, drop.bottom - lip,
+                    rounding - lip, rounding - lip, paint);
+        }
         paint.setShader(null);
+    }
+
+    private void drawDropShadow(Canvas canvas, float rounding, boolean lifted) {
+        float spill = ui.dp(lifted ? 2 : 1);
+        float offset = ui.dp(lifted ? 3 : 2);
+        paint.setColor(lifted ? 0x12000000 : 0x0c000000);
+        canvas.drawRoundRect(drop.left - spill, drop.top + offset - spill,
+                drop.right + spill, drop.bottom + offset + spill,
+                rounding + spill, rounding + spill, paint);
+        paint.setColor(lifted ? 0x24000000 : 0x17000000);
+        canvas.drawRoundRect(drop.left, drop.top + offset, drop.right, drop.bottom + offset,
+                rounding, rounding, paint);
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
