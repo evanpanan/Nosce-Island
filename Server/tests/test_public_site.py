@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from nosce.main import create_app
 from nosce.database import Store
 from nosce.operator_settings import RuntimeSettings
+from nosce.public_release import android_release
 from nosce.public_site import public_url, mac_release
 from test_commerce import cfg
 
@@ -25,9 +26,12 @@ def test_public_home_assets_and_live_downloads_are_separate_from_admin(tmp_path)
             response = client.get('/site-assets/' + name)
             assert response.status_code == 200
             assert 'public, max-age=' in response.headers['Cache-Control']
-        name = 'Nosce-Island-Android-0.1.0-beta.1.apk'
-        assert f'href="/site-assets/{name}"' in home.text
-        apk = client.get('/site-assets/' + name)
+        release = android_release()
+        assert release is not None
+        path = release['path']
+        assert f'href="{path}"' in home.text
+        assert f'>{release["version"]}<' in home.text
+        apk = client.get(path)
         assert apk.status_code == 200
         assert apk.headers['content-type'] == 'application/vnd.android.package-archive'
         assert 'attachment' in apk.headers['content-disposition']
@@ -35,10 +39,8 @@ def test_public_home_assets_and_live_downloads_are_separate_from_admin(tmp_path)
         manifest = client.get('/site-assets/android-release.json')
         assert manifest.status_code == 200
         assert manifest.headers['Cache-Control'] == 'no-store'
-        assert manifest.json() == {
-            'version': '0.1.0-beta.1', 'version_code': 1,
-            'path': f'/site-assets/{name}', 'sha256': sha256(apk.content).hexdigest()
-        }
+        assert manifest.json() == release
+        assert release['sha256'] == sha256(apk.content).hexdigest()
         assert client.get('/site-assets/config.py').status_code == 404
         assert client.get('/admin').status_code == 200
         assert client.get('/api/public/downloads').json() == dict(mac=mac_release(), ios=None, android=None, privacy=None, terms=None)
