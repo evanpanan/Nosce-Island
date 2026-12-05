@@ -41,8 +41,12 @@ final class DisplayOptions {
         settings(context).edit().putBoolean(OVERLAY_ENABLED, enabled).apply();
     }
 
+    static String appearance(Context context) {
+        return settings(context).getString(APPEARANCE, "dark");
+    }
+
     static boolean dark(Context context) {
-        String mode = settings(context).getString(APPEARANCE, "system");
+        String mode = appearance(context);
         if ("dark".equals(mode)) return true;
         if ("light".equals(mode)) return false;
         return (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)

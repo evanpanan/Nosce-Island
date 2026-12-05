@@ -46,7 +46,7 @@ final class WatchlistGestures {
         showOffset(row, id.equals(revealed) ? -actionWidth : 0);
         card.setOnTouchListener(new Swipe(row));
         card.setOnLongClickListener(view -> {
-            if (rows.getChildCount() < 2) return false;
+            if (!row.canRemove) return false;
             close();
             dragged = row;
             if (card.startDragAndDrop(ClipData.newPlainText("Nosce Island watchlist", id),

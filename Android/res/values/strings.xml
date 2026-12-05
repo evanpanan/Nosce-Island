@@ -5,14 +5,14 @@
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
-        <item name="android:colorAccent">#286853</item>
-        <item name="android:windowBackground">#F3F5EF</item>
+        <item name="android:colorAccent">#246047</item>
+        <item name="android:windowBackground">#F3F4F1</item>
     </style>
     <style name="IslandDarkTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
-        <item name="android:colorAccent">#ADE2C8</item>
-        <item name="android:windowBackground">#15281F</item>
+        <item name="android:colorAccent">#9CE6C7</item>
+        <item name="android:windowBackground">#090A09</item>
     </style>
 </resources>
