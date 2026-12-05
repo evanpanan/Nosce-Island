@@ -24,6 +24,13 @@ def test_public_home_assets_and_live_downloads_are_separate_from_admin(tmp_path)
             response = client.get('/site-assets/' + name)
             assert response.status_code == 200
             assert 'public, max-age=' in response.headers['Cache-Control']
+        name = 'Nosce-Island-Android-0.1.0-beta.1.apk'
+        assert f'href="/site-assets/{name}"' in home.text
+        apk = client.get('/site-assets/' + name)
+        assert apk.status_code == 200
+        assert apk.headers['content-type'] == 'application/vnd.android.package-archive'
+        assert 'attachment' in apk.headers['content-disposition']
+        assert apk.content.startswith(b'PK')
         assert client.get('/site-assets/config.py').status_code == 404
         assert client.get('/admin').status_code == 200
         assert client.get('/api/public/downloads').json() == dict(mac=mac_release(), ios=None, android=None, privacy=None, terms=None)

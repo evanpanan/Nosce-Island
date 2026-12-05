@@ -1,13 +1,26 @@
 'use strict';
 const $=id=>document.getElementById(id);
-// Default to the downloadable desktop product. Only iPhone/iPod gets the phone first.
-if (/iPhone|iPod/i.test(navigator.userAgent)) {
- const phone=$('phone'),mac=$('mac');
- mac.before(phone);
- for(const [id,tag] of [['hero-title','h1'],['mac-title','h2']]){
+// Put the relevant product first when visitors use a supported phone.
+function showPhoneHero(section, title){
+ const mac=$('mac');
+ mac.before($(section));
+ for(const [id,tag] of [[title,'h1'],['mac-title','h2']]){
   const previous=$(id),heading=document.createElement(tag);
   heading.id=id;heading.append(...previous.childNodes);previous.replaceWith(heading);
  }
+}
+if (/iPhone|iPod/i.test(navigator.userAgent)) {
+ showPhoneHero('phone','hero-title');
+}else if(/Android/i.test(navigator.userAgent)){
+ showPhoneHero('widgets','widgets-title');
+ $('widgets-title').textContent='把自选行情放到桌面。';
+ $('widget-description').textContent='Android 自选与桌面小组件。';
+ const download=document.querySelector('.nav-download');
+ download.href='#android-download-card';download.textContent='获取 Android 版 ↗';
+ document.querySelector('.android-hero-action').hidden=false;
+ document.querySelector('.widget-controls').hidden=true;
+ const widget=document.querySelector('.market-widget');
+ widget.dataset.size='small';widget.setAttribute('aria-label','Android 小号组件示例');
 }
 const island=$('island');let pinned=false,hovered=false,focused=false,current='BTC';
 function renderIsland(){const expanded=pinned||hovered||focused;island.classList.toggle('is-open',expanded);island.setAttribute('aria-expanded',String(expanded));island.querySelector('.island-expanded').setAttribute('aria-hidden',String(!expanded));island.querySelector('.island-compact').setAttribute('aria-hidden',String(expanded));island.setAttribute('aria-label',`${expanded?'收起':'展开'} ${current} 灵动岛演示；点击${pinned?'取消固定':'固定'}`);}
@@ -42,7 +55,7 @@ function applyDownload(platform,value){
  const link=$(platform+'-download');
  const isIOS=platform==='ios';
  const label=isIOS?(new URL(url).hostname==='testflight.apple.com'?'加入 iOS TestFlight 测试 ↗':'获取 iOS 版本 ↗'):'获取 Android 版本 ↗';
- link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.removeAttribute('aria-disabled');link.textContent=label;
+ link.removeAttribute('download');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.removeAttribute('aria-disabled');link.textContent=label;
  $(platform+'-status').textContent='可获取';
  $(platform+'-description').textContent=isIOS?'灵动岛与桌面小组件。':'查看 Android 版本。';
  if(isIOS){
@@ -70,13 +83,13 @@ function applyMacDownload(release){
  for(const [id,value]of [['mac-zip',zip],['mac-checksums',checksums]]){const item=$(id);item.href=value;item.rel='noopener noreferrer';item.hidden=false;}
  return true;
 }
-let macDownloadReady=false,otherDownloadReady=false,downloadStatusError=false;
+let macDownloadReady=false,otherDownloadReady=$('android-download').hasAttribute('href'),downloadStatusError=false;
 function renderDownloadNote(){
  const note=$('download-note');note.hidden=macDownloadReady||otherDownloadReady||!downloadStatusError;note.textContent=note.hidden?'':'下载状态暂不可用，请刷新重试。';
 }
 // Mac releases are static public metadata: database outages must not hide downloads.
 (async()=>{try{const response=await fetch('/site-assets/mac-release.json',{signal:AbortSignal.timeout(8000),credentials:'omit',cache:'no-store'});if(!response.ok)throw new Error('Unavailable');macDownloadReady=applyMacDownload(await response.json());}catch{downloadStatusError=true;}renderDownloadNote();})();
-(async()=>{try{const response=await fetch('/api/public/downloads',{signal:AbortSignal.timeout(8000),credentials:'omit'});if(!response.ok)throw new Error('Unavailable');const data=await response.json();const iosReady=applyDownload('ios',data.ios);const androidReady=applyDownload('android',data.android);otherDownloadReady=iosReady||androidReady;addLegalLink('terms','用户协议',data.terms);addLegalLink('privacy','隐私政策',data.privacy);}catch{downloadStatusError=true;}renderDownloadNote();})();
+(async()=>{try{const response=await fetch('/api/public/downloads',{signal:AbortSignal.timeout(8000),credentials:'omit'});if(!response.ok)throw new Error('Unavailable');const data=await response.json();const iosReady=applyDownload('ios',data.ios);const androidReady=applyDownload('android',data.android);otherDownloadReady=iosReady||androidReady||otherDownloadReady;addLegalLink('terms','用户协议',data.terms);addLegalLink('privacy','隐私政策',data.privacy);}catch{downloadStatusError=true;}renderDownloadNote();})();
 $('year').textContent=String(new Date().getFullYear());
 
 // A single public connection feeds every surface on the website, not the iOS widgets.

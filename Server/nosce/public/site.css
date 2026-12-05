@@ -191,3 +191,6 @@
  .phone-section{gap:14px;padding-top:22px}
  .platform-availability{margin-top:14px}
 }
+
+.android-hero-action[hidden],.widget-controls[hidden]{display:none}
+.widget-copy h1{font-size:clamp(40px,5vw,72px);line-height:1.05;letter-spacing:-.045em;margin:12px 0 0}

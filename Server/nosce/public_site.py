@@ -11,6 +11,7 @@ ASSETS = {'site.css': 'text/css', 'site.js': 'text/javascript', 'market-feed.js'
 ASSETS.update({f'asset-{symbol}.svg': 'image/svg+xml' for symbol in ('btc', 'eth', 'sol', 'bnb', 'xrp', 'doge', 'ada', 'avax', 'link', 'usdt', 'usdc', 'aapl', 'tsla', 'msft', 'googl', 'amzn', 'meta', 'nvda')})
 ASSETS['asset-xmax.png'] = 'image/png'
 ASSETS['mac-release.json'] = 'application/json'
+ASSETS['Nosce-Island-Android-0.1.0-beta.1.apk'] = 'application/vnd.android.package-archive'
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self' https://api.hyperliquid.xyz wss://api.hyperliquid.xyz; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 
@@ -42,7 +43,8 @@ def mount_public_site(app, settings):
     async def asset(name: str):
         if name not in ASSETS:
             raise HTTPException(404, 'Asset not found')
-        return FileResponse(PUBLIC / name, media_type=ASSETS[name], headers={
+        return FileResponse(PUBLIC / name, media_type=ASSETS[name],
+                            filename=name if name.endswith('.apk') else None, headers={
             'Cache-Control': 'public, max-age=3600', 'Content-Security-Policy': CSP,
         })
 

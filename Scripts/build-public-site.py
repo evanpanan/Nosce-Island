@@ -14,6 +14,9 @@ shutil.copyfile(SOURCE / 'index.html', OUTPUT / 'index.html')
 for file in SOURCE.iterdir():
     if file.is_file() and file.suffix in {'.css', '.js', '.svg', '.png'}:
         shutil.copyfile(file, assets / file.name)
+# Publish only the versioned, release-signed Android install package.
+android = 'Nosce-Island-Android-0.1.0-beta.1.apk'
+shutil.copyfile(SOURCE / android, assets / android)
 spec = importlib.util.spec_from_file_location('public_release', ROOT / 'Server/nosce/public_release.py')
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)

@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Nosce Island</string>
+    <string name="widget_description">显示自选首位的 Hyperliquid 行情快照</string>
+    <style name="IslandTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:colorAccent">#286853</item>
+        <item name="android:windowBackground">#F3F5EF</item>
+    </style>
+</resources>
