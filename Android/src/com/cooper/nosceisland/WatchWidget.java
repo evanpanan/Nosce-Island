@@ -10,6 +10,7 @@ import android.widget.RemoteViews;
 import android.widget.Toast;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -22,7 +23,7 @@ public final class WatchWidget extends AppWidgetProvider {
             renderAll(context);
             AppWidgetManager manager = AppWidgetManager.getInstance(context);
             if (manager.getAppWidgetIds(new ComponentName(context, WatchWidget.class)).length > 0) {
-                Toast.makeText(context, "桌面小组件已添加", Toast.LENGTH_SHORT).show();
+                Toast.makeText(context, IslandLanguage.text(context, "桌面小组件已添加"), Toast.LENGTH_SHORT).show();
             }
             return;
         }
@@ -50,16 +51,17 @@ public final class WatchWidget extends AppWidgetProvider {
         if (widgetIds.length == 0) return;
 
         MarketData data = new MarketData(context);
-        String id = data.watchlist().get(0);
-        MarketData.Quote quote = data.cachedQuotes(Collections.singleton(id)).get(id);
+        List<String> ids = data.watchlist();
+        String id = ids.isEmpty() ? null : ids.get(0);
+        MarketData.Quote quote = id == null ? null : data.cachedQuotes(Collections.singleton(id)).get(id);
         RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.watch_widget);
-        view.setTextViewText(R.id.widget_symbol, id);
+        view.setTextViewText(R.id.widget_symbol, id == null ? IslandLanguage.text(context, "暂无自选") : id);
         view.setTextViewText(R.id.widget_price, quote == null ? "—" : quote.priceLabel(id));
-        view.setTextViewText(R.id.widget_status, quote == null ? "等待行情"
-                : (quote.stale() ? "数据暂未更新 · " : "快照 · ") + quote.timeLabel());
+        view.setTextViewText(R.id.widget_status, id == null ? IslandLanguage.text(context, "点按添加资产") : quote == null ? IslandLanguage.text(context, "等待行情")
+                : (quote.stale() ? IslandLanguage.text(context, "数据暂未更新 · ") : IslandLanguage.text(context, "快照 · ")) + quote.timeLabel());
         view.setTextColor(R.id.widget_price, DisplayOptions.quoteColor(context, quote, true, 0xffade2c8));
         view.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 0,
-                TrendActivity.intent(context, id), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+                id == null ? MainActivity.marketIntent(context) : TrendActivity.intent(context, id), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         manager.updateAppWidget(widgetIds, view);
     }
 }

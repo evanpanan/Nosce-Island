@@ -65,9 +65,9 @@ final class MarketData {
             venue = colon < 0 ? "" : id.substring(0, colon);
         }
 
-        String label() {
+        String label(Context context) {
             if (isBinance(id)) return "Binance Futures · " + id.substring(3);
-            return venue.isEmpty() ? "Hyperliquid · 永续合约" : id + " · HIP-3 合约";
+            return venue.isEmpty() ? IslandLanguage.text(context, "Hyperliquid · 永续合约") : id + IslandLanguage.text(context, " · HIP-3 合约");
         }
     }
 
@@ -116,7 +116,6 @@ final class MarketData {
             String id = stored.optString(i);
             if (!id.isEmpty() && !ids.contains(id)) ids.add(id);
         }
-        if (ids.isEmpty()) ids.add("BTC");
         return ids;
     }
 
@@ -317,7 +316,10 @@ final class MarketData {
 
     static String source(String id) { return isBinance(id) ? "Binance Futures" : "Hyperliquid"; }
 
-    void refreshWidgetQuote() { refreshQuotes(Collections.singletonList(watchlist().get(0))); }
+    void refreshWidgetQuote() {
+        List<String> ids = watchlist();
+        if (!ids.isEmpty()) refreshQuotes(Collections.singletonList(ids.get(0)));
+    }
 
     private void saveQuotes(Map<String, Quote> quotes) throws JSONException {
         synchronized (CACHE_LOCK) {

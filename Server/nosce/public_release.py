@@ -46,6 +46,19 @@ def android_release(path=None):
             return None
         if sha256((manifest.parent / name).read_bytes()).hexdigest() != value['sha256']:
             return None
-        return {key: value[key] for key in ('version', 'version_code', 'path', 'sha256')}
+        release = {key: value[key] for key in ('version', 'version_code', 'path', 'sha256')}
+        notes = value.get('notes')
+        if isinstance(notes, list):
+            release['notes'] = _release_notes(notes)
+        translations = value.get('notes_i18n')
+        if isinstance(translations, dict):
+            release['notes_i18n'] = {language: _release_notes(translations[language])
+                                     for language in ('en', 'fr', 'ko', 'es')
+                                     if isinstance(translations.get(language), list)}
+        return release
     except (OSError, ValueError, TypeError, KeyError):
         return None
+
+def _release_notes(notes):
+    return [note.strip() for note in notes
+            if isinstance(note, str) and 0 < len(note.strip()) <= 160][:5]

@@ -31,7 +31,6 @@ import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -50,7 +49,7 @@ public final class FloatingCardService extends Service {
     private static final int RAIL_ROW_HEIGHT = 52;
     private static final int RAIL_PADDING = 3;
     private static final int CAPSULE_HEIGHT = 40;
-    private static final int CAPSULE_WIDTH = 198;
+    private static final int CAPSULE_WIDTH = 184;
     private static final long ROTATION_DELAY = 6_000;
     private static final int ISLAND_SURFACE = 0xff0b1812;
     private static final int SETTINGS_MARGIN = 6;
@@ -68,7 +67,6 @@ public final class FloatingCardService extends Service {
     private final Rect camera = new Rect();
     private int statusBarHeight;
     private int screenWidth, screenHeight;
-    private int islandAnchorX, islandAnchorY;
 
     private WindowManager manager;
     private WindowManager.LayoutParams params;
@@ -87,6 +85,12 @@ public final class FloatingCardService extends Service {
     private final SharedPreferences.OnSharedPreferenceChangeListener displayChanged = (preferences, key) -> {
         if (DisplayOptions.OPACITY.equals(key)) syncWindow();
         if (DisplayOptions.RED_UP.equals(key)) render();
+        if (IslandLanguage.PREFERENCE.equals(key) && card != null) {
+            fillRows(card);
+            render();
+            scheduleRotation();
+            getSystemService(NotificationManager.class).notify(NOTIFICATION, notification());
+        }
         if (DisplayOptions.OVERLAY_STYLE.equals(key) && card != null && style != requestedStyle()) showCard();
     };
 
@@ -161,7 +165,7 @@ public final class FloatingCardService extends Service {
 
     private Notification notification() {
         NotificationManager notifications = getSystemService(NotificationManager.class);
-        notifications.createNotificationChannel(new NotificationChannel(CHANNEL, "悬浮卡片",
+        notifications.createNotificationChannel(new NotificationChannel(CHANNEL, IslandLanguage.text(this, "悬浮卡片"),
                 NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this, 1,
                 MainActivity.settingsIntent(this),
@@ -170,9 +174,9 @@ public final class FloatingCardService extends Service {
                 new Intent(this, FloatingCardService.class).setAction(STOP),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.island_mark)
-                .setContentTitle("Nosce Island 悬浮卡片")
-                .setContentText("显示自选行情的标记价")
-                .setContentIntent(open).addAction(R.drawable.island_mark, "关闭悬浮卡片", close)
+                .setContentTitle(IslandLanguage.text(this, "Nosce Island 悬浮卡片"))
+                .setContentText(IslandLanguage.text(this, "显示自选行情的标记价"))
+                .setContentIntent(open).addAction(R.drawable.island_mark, IslandLanguage.text(this, "关闭悬浮卡片"), close)
                 .setOngoing(true).setOnlyAlertOnce(true).build();
     }
 
@@ -213,7 +217,6 @@ public final class FloatingCardService extends Service {
             }
         }
         placeCard();
-        layoutIslandLabels();
         try {
             manager.addView(surface, params);
             card = surface;
@@ -230,22 +233,22 @@ public final class FloatingCardService extends Service {
         rows.clear();
         surface.removeAllViews();
         if (isCapsule()) {
-            if (!watchlist.contains(capsuleAsset)) capsuleAsset = watchlist.get(0);
+            if (!watchlist.contains(capsuleAsset)) capsuleAsset = watchlist.isEmpty() ? null : watchlist.get(0);
             QuoteRow row = new QuoteRow(capsuleAsset);
-            row.islandContent = new FrameLayout(this);
-            row.islandFigures = new LinearLayout(this);
-            row.islandFigures.setOrientation(LinearLayout.VERTICAL);
-            row.islandFigures.setGravity(Gravity.CENTER);
-            row.islandFigures.addView(row.amount, new LinearLayout.LayoutParams(-1, dp(17)));
-            row.islandFigures.addView(row.change, new LinearLayout.LayoutParams(-1, dp(12)));
-            row.islandContent.addView(row.title, new FrameLayout.LayoutParams(-1, -1));
-            row.islandContent.addView(row.islandFigures, new FrameLayout.LayoutParams(-1, -1));
-            row.view.addView(row.islandContent, new LinearLayout.LayoutParams(-1, -1));
+            row.view.setPadding(dp(10), 0, dp(10), 0);
+            LinearLayout figures = new LinearLayout(this);
+            figures.setOrientation(LinearLayout.VERTICAL);
+            figures.setGravity(Gravity.CENTER);
+            figures.addView(row.amount, new LinearLayout.LayoutParams(-1, dp(17)));
+            figures.addView(row.change, new LinearLayout.LayoutParams(-1, dp(12)));
+            row.view.addView(row.title, new LinearLayout.LayoutParams(0, -1, 2));
+            row.view.addView(figures, new LinearLayout.LayoutParams(0, -1, 3));
             surface.addView(row.view, new LinearLayout.LayoutParams(-1, -1));
             rows.add(row);
             return;
         }
-        for (String id : watchlist) {
+        List<String> shown = watchlist.isEmpty() ? java.util.Collections.singletonList(null) : watchlist;
+        for (String id : shown) {
             if (!rows.isEmpty()) {
                 View divider = new View(this);
                 divider.setBackgroundColor(0x35c5e4d5);
@@ -265,8 +268,6 @@ public final class FloatingCardService extends Service {
         String id;
         final LinearLayout view;
         final TextView title, amount, change;
-        FrameLayout islandContent;
-        LinearLayout islandFigures;
 
         QuoteRow(String id) {
             boolean capsule = isCapsule();
@@ -283,6 +284,10 @@ public final class FloatingCardService extends Service {
 
         void bindAsset(String assetId) {
             id = assetId;
+            if (id == null) {
+                title.setText(IslandLanguage.text(FloatingCardService.this, "暂无自选"));
+                return;
+            }
             String symbol = new MarketData.Asset(id).symbol;
             for (String other : watchlist) {
                 if (!id.equals(other) && symbol.equals(new MarketData.Asset(other).symbol)) {
@@ -314,7 +319,7 @@ public final class FloatingCardService extends Service {
 
     private void openTrend(String id) {
         try {
-            startActivity(TrendActivity.intent(this, id)
+            startActivity((id == null ? MainActivity.marketIntent(this) : TrendActivity.intent(this, id))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         } catch (SecurityException ignored) {
             // Some devices restrict activity launches from overlays.
@@ -344,7 +349,7 @@ public final class FloatingCardService extends Service {
                     int dx = Math.round(event.getRawX() - startX);
                     int dy = Math.round(event.getRawY() - startY);
                     moved |= Math.abs(dx) > slop || Math.abs(dy) > slop;
-                    if (moved && !options.getBoolean(DisplayOptions.LOCKED, false)) {
+                    if (moved && canMove()) {
                         params.x = originalX + dx;
                         params.y = originalY + dy;
                         syncWindow();
@@ -352,16 +357,20 @@ public final class FloatingCardService extends Service {
                     return true;
                 case MotionEvent.ACTION_UP:
                     if (!moved) view.performClick();
-                    else if (!options.getBoolean(DisplayOptions.LOCKED, false)) savePosition();
+                    else if (canMove()) savePosition();
                     endTouch();
                     return true;
                 case MotionEvent.ACTION_CANCEL:
-                    if (moved && !options.getBoolean(DisplayOptions.LOCKED, false)) savePosition();
+                    if (moved && canMove()) savePosition();
                     endTouch();
                     return true;
                 default:
                     return false;
             }
+        }
+
+        private boolean canMove() {
+            return !isCapsule() && !options.getBoolean(DisplayOptions.LOCKED, false);
         }
 
         private void endTouch() {
@@ -371,13 +380,8 @@ public final class FloatingCardService extends Service {
         }
 
         private void savePosition() {
-            if (isCapsule()) {
-                options.edit().putInt(DisplayOptions.ISLAND_OFFSET_X, params.x - islandAnchorX)
-                        .putInt(DisplayOptions.ISLAND_OFFSET_Y, params.y - islandAnchorY).apply();
-            } else {
-                options.edit().putInt(DisplayOptions.RAIL_X, params.x)
-                        .putInt(DisplayOptions.RAIL_Y, params.y).apply();
-            }
+            options.edit().putInt(DisplayOptions.RAIL_X, params.x)
+                    .putInt(DisplayOptions.RAIL_Y, params.y).apply();
         }
     }
 
@@ -390,6 +394,12 @@ public final class FloatingCardService extends Service {
                     .update(quote.price, quote.receivedAt);
         }
         for (QuoteRow row : rows) {
+            if (row.id == null) {
+                row.amount.setText("—");
+                row.change.setText(IslandLanguage.text(this, "添加资产"));
+                row.view.setContentDescription(IslandLanguage.text(this, "暂无自选，点按添加资产"));
+                continue;
+            }
             MarketData.Quote quote = quotes.get(row.id);
             row.amount.setText(quote == null ? "—" : quote.amountLabel());
             String delta = quote == null ? "—" : quote.percentageLabel();
@@ -402,14 +412,15 @@ public final class FloatingCardService extends Service {
             row.change.setTextColor(stale ? PALE : DisplayOptions.quoteColor(this, quote, true, INK));
             String price = quote == null ? "—" : quote.priceLabel(row.id);
             row.view.setContentDescription(row.id + "，" + price + "，" + delta
-                    + (stale ? "，数据暂未更新" : "") + "，查看走势");
+                    + (stale ? IslandLanguage.text(this, "，数据暂未更新") : "") + IslandLanguage.text(this, "，查看走势"));
         }
     }
 
     private void updateWatchlist() {
         List<String> current = data.watchlist();
         if (current.equals(watchlist)) return;
-        String next = current.get(0);
+        boolean layoutChanged = current.isEmpty() != watchlist.isEmpty();
+        String next = current.isEmpty() ? null : current.get(0);
         for (String asset : current) {
             if (!watchlist.contains(asset)) {
                 next = asset;
@@ -420,7 +431,11 @@ public final class FloatingCardService extends Service {
         capsuleAsset = next;
         movements.keySet().retainAll(watchlist);
         if (card == null) return;
-        if (isCapsule()) {
+        if (layoutChanged) {
+            fillRows(card);
+            syncWindow();
+            scheduleRotation();
+        } else if (isCapsule()) {
             rows.get(0).bindAsset(capsuleAsset);
             scheduleRotation();
         } else {
@@ -437,7 +452,7 @@ public final class FloatingCardService extends Service {
     }
 
     private void poll() {
-        if (closed || polling || card == null) return;
+        if (closed || polling || card == null || watchlist.isEmpty()) return;
         if (!Settings.canDrawOverlays(this)) {
             stopSelf();
             return;
@@ -477,13 +492,9 @@ public final class FloatingCardService extends Service {
     private void placeCard() {
         int right = screenWidth - params.width;
         if (isCapsule()) {
-            islandAnchorX = camera.isEmpty() ? right / 2
-                    : Math.max(0, Math.min(right, camera.centerX() - params.width / 2));
-            // The system status bar is above app overlays and gets the touches there.
-            // Tuck the capsule immediately below the camera and keep its labels tappable.
-            islandAnchorY = Math.max(statusBarHeight, camera.bottom) + dp(2);
-            params.x = islandAnchorX + options.getInt(DisplayOptions.ISLAND_OFFSET_X, 0);
-            params.y = islandAnchorY + options.getInt(DisplayOptions.ISLAND_OFFSET_Y, 0);
+            params.x = camera.isEmpty() ? right / 2 : camera.centerX() - params.width / 2;
+            // Keep the touchable pill immediately below the status bar and camera opening.
+            params.y = Math.max(statusBarHeight, camera.bottom) + dp(2);
         } else {
             params.x = options.getInt(DisplayOptions.RAIL_X, right - dp(SETTINGS_MARGIN));
             params.y = options.getInt(DisplayOptions.RAIL_Y, dp(84));
@@ -496,7 +507,6 @@ public final class FloatingCardService extends Service {
         params.alpha = DisplayOptions.opacity(this) / 100f;
         params.height = overlayHeight();
         clamp();
-        layoutIslandLabels();
         try {
             manager.updateViewLayout(card, params);
         } catch (SecurityException | IllegalArgumentException error) {
@@ -509,48 +519,20 @@ public final class FloatingCardService extends Service {
         params.y = Math.max(0, Math.min(screenHeight - params.height, params.y));
     }
 
-    private void layoutIslandLabels() {
-        if (!isCapsule() || rows.isEmpty()) return;
-        QuoteRow row = rows.get(0);
-        int left = dp(7), right = params.width - left;
-        if (Rect.intersects(camera, new Rect(params.x, params.y, params.x + params.width, params.y + params.height))) {
-            int before = Math.max(left, camera.left - params.x - dp(6));
-            int after = Math.min(right, camera.right - params.x + dp(6));
-            if (before - left >= dp(32) && right - after >= dp(52)) {
-                position(row.title, left, before);
-                position(row.islandFigures, after, right);
-                return;
-            }
-            if (before - left > right - after) right = before;
-            else left = after;
-        }
-        int divider = left + (right - left) * 2 / 5;
-        position(row.title, left, divider);
-        position(row.islandFigures, divider, right);
-    }
-
-    private void position(View view, int left, int right) {
-        FrameLayout.LayoutParams layout = (FrameLayout.LayoutParams) view.getLayoutParams();
-        int width = Math.max(0, right - left);
-        if (layout.leftMargin == left && layout.width == width) return;
-        layout.leftMargin = left;
-        layout.width = width;
-        view.setLayoutParams(layout);
-    }
-
     private void readDisplay() {
         camera.setEmpty();
         int statusResource = getResources().getIdentifier("status_bar_height", "dimen", "android");
         statusBarHeight = statusResource == 0 ? dp(24) : getResources().getDimensionPixelSize(statusResource);
         DisplayCutout cutout = null;
         if (Build.VERSION.SDK_INT >= 30) {
-            WindowMetrics metrics = manager.getCurrentWindowMetrics();
+            WindowMetrics metrics = isCapsule() ? manager.getMaximumWindowMetrics() : manager.getCurrentWindowMetrics();
             WindowInsets insets = metrics.getWindowInsets();
             if (isCapsule()) {
                 statusBarHeight = insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top;
                 screenWidth = metrics.getBounds().width();
                 screenHeight = metrics.getBounds().height() - insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom;
                 cutout = insets.getDisplayCutout();
+                if (cutout == null) cutout = manager.getDefaultDisplay().getCutout();
             } else {
                 android.graphics.Insets bars = insets.getInsetsIgnoringVisibility(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -578,8 +560,8 @@ public final class FloatingCardService extends Service {
 
     private int overlayHeight() {
         if (isCapsule()) return dp(CAPSULE_HEIGHT);
-        return 2 * dp(RAIL_PADDING) + watchlist.size() * dp(RAIL_ROW_HEIGHT)
-                + (watchlist.size() - 1) * dp(1);
+        int count = Math.max(1, watchlist.size());
+        return 2 * dp(RAIL_PADDING) + count * dp(RAIL_ROW_HEIGHT) + (count - 1) * dp(1);
     }
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }

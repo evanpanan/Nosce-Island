@@ -281,8 +281,10 @@ struct MacMenuView: View {
 }
 
 struct MacFloatingView: View {
+    @AppStorage(IslandLanguage.preference) private var language = "system"
     @ObservedObject var store: MacMarketStore
     var body: some View {
+        let _ = language
         VStack(spacing: 8) {
             HStack {
                 Image(systemName: "waveform.path").foregroundStyle(MarketPalette.accent)
@@ -309,11 +311,16 @@ struct MacFloatingView: View {
 }
 
 struct MacSettingsView: View {
+    @AppStorage(IslandLanguage.preference) private var language = "system"
     @EnvironmentObject private var updates: MacUpdateStore
     @ObservedObject var store: MacMarketStore
     var body: some View {
         Form {
             Section(tr("显示", "Display")) {
+                Picker(tr("语言", "Language"), selection: $language) {
+                    Text(tr("跟随系统", "System")).tag("system")
+                    ForEach(IslandLanguage.options, id: \.id) { option in Text(option.name).tag(option.id) }
+                }
                 Picker(tr("外观", "Appearance"), selection: $store.appearance) {
                     Text(tr("跟随系统", "System")).tag("system"); Text(tr("浅色", "Light")).tag("light"); Text(tr("深色", "Dark")).tag("dark")
                 }

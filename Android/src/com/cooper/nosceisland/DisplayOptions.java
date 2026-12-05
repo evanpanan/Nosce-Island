@@ -13,8 +13,6 @@ final class DisplayOptions {
     private static final String OVERLAY_ENABLED = "overlay_enabled";
     static final String RAIL_X = "rail_x";
     static final String RAIL_Y = "rail_y";
-    static final String ISLAND_OFFSET_X = "island_offset_x";
-    static final String ISLAND_OFFSET_Y = "island_offset_y";
 
     enum OverlayStyle {
         RAIL("侧边窄条"), CAPSULE("灵动岛");

@@ -1,9 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-private func widgetText(_ zh: String, _ en: String) -> String {
-    Locale.preferredLanguages.first?.hasPrefix("zh") == true ? zh : en
-}
 
 struct MarketWidgetEntry: TimelineEntry {
     let date: Date
@@ -45,7 +42,7 @@ struct NosceMarketWidget: Widget {
             MarketWidgetView(entry: entry)
         }
         .configurationDisplayName("Nosce Island")
-        .description(LocalizedStringKey(widgetText("小、中、大三种行情快照，跟随 App 自选。", "Small, medium and large market snapshots from your watchlist.")))
+        .description(LocalizedStringKey(tr("小、中、大三种行情快照，跟随 App 自选。", "Small, medium and large market snapshots from your watchlist.")))
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
@@ -66,11 +63,11 @@ struct MarketWidgetView: View {
     private var upgradePrompt: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Nosce Island Pro", systemImage: "sparkles").font(.headline).foregroundStyle(MarketPalette.accent)
-            Text(widgetText("中、大号小组件需 Pro", "Medium and large widgets need Pro")).font(.subheadline)
-            Text(widgetText("免费版支持小号小组件。", "Free includes the small widget."))
+            Text(tr("中、大号小组件需 Pro", "Medium and large widgets need Pro")).font(.subheadline)
+            Text(tr("免费版支持小号小组件。", "Free includes the small widget."))
                 .font(.caption).foregroundStyle(.secondary)
             Spacer(minLength: 0)
-            Label(widgetText("查看 Pro", "Explore Pro"), systemImage: "arrow.up.right").font(.caption).foregroundStyle(MarketPalette.accent)
+            Label(tr("查看 Pro", "Explore Pro"), systemImage: "arrow.up.right").font(.caption).foregroundStyle(MarketPalette.accent)
         }
     }
     private var content: some View {
@@ -79,7 +76,7 @@ struct MarketWidgetView: View {
                 Image(systemName: "waveform.path").foregroundStyle(MarketPalette.accent)
                 Text("NOSCE ISLAND").font(.system(size: 10, weight: .semibold))
                 Spacer(minLength: 0)
-                if family != .systemSmall { Text(widgetText("行情快照", "SNAPSHOT")).font(.system(size: 9)).foregroundStyle(.secondary) }
+                if family != .systemSmall { Text(tr("行情快照", "SNAPSHOT")).font(.system(size: 9)).foregroundStyle(.secondary) }
             }
             if family == .systemSmall { small } else {
                 ForEach(items) { item in
@@ -102,12 +99,12 @@ struct MarketWidgetView: View {
                         Text(sourceSummary(quote)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                     }.font(.caption2)
                     if quote.source == "Alpaca · IEX" {
-                        Text(widgetText("最近成交 ", "Last trade ") + quote.updatedAt.formatted(date: .omitted, time: .shortened))
+                        Text(tr("最近成交 ", "Last trade ") + quote.updatedAt.formatted(date: .omitted, time: .shortened))
                             .font(.system(size: 9)).foregroundStyle(.secondary)
                     }
                 } else {
                     Text("—").font(.title.bold())
-                    Text(widgetText("等待行情", "Awaiting quote")).font(.caption2).foregroundStyle(.secondary)
+                    Text(tr("等待行情", "Awaiting quote")).font(.caption2).foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
@@ -142,18 +139,18 @@ struct MarketWidgetView: View {
                 let stale = items.contains { item in
                     entry.snapshot.quote(for: item.id)?.isStale(at: entry.date) ?? true
                 }
-                Text(stale ? QuoteHealth.outdated.label : widgetText("快照已更新", "Snapshot updated"))
+                Text(stale ? QuoteHealth.outdated.label : tr("快照已更新", "Snapshot updated"))
                     .foregroundStyle(stale ? .orange : .secondary)
                 Text(date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened))
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel(Text(widgetText("最近收到 ", "Last received ") + date.formatted()))
+                    .accessibilityLabel(Text(tr("最近收到 ", "Last received ") + date.formatted()))
             } else { Text(QuoteHealth.outdated.label).foregroundStyle(.secondary) }
         }.font(.system(size: 9)).lineLimit(1).minimumScaleFactor(0.7)
     }
     private func rowNote(_ quote: IslandQuote?, currency: String) -> String {
         guard let quote else { return currency }
         if quote.source == "Alpaca · IEX" {
-            return "IEX · " + widgetText("成交 ", "Trade ") + quote.updatedAt.formatted(date: .omitted, time: .shortened)
+            return "IEX · " + tr("成交 ", "Trade ") + quote.updatedAt.formatted(date: .omitted, time: .shortened)
         }
         return sourceSummary(quote)
     }
@@ -162,7 +159,7 @@ struct MarketWidgetView: View {
         if quote.source == "Alpaca · IEX" { return "IEX" }
         if quote.basis == "last" { return quote.currency }
         let source = quote.source == "Hyperliquid" ? "HL" : "Binance"
-        return source + " · " + widgetText("标记价", "Mark")
+        return source + " · " + tr("标记价", "Mark")
     }
     private func changeColor(_ quote: IslandQuote) -> Color {
         MarketPalette.price(quote.priceTone(redUp: entry.snapshot.redUp))

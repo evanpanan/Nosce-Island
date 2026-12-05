@@ -1,8 +1,8 @@
 package com.cooper.nosceisland;
 
-import android.content.ClipData;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
-import android.view.DragEvent;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -19,72 +19,59 @@ final class WatchlistGestures {
     private static final int REMOVE = View.generateViewId();
     private final ViewGroup rows;
     private final ScrollView viewport;
+    private final IslandUi ui;
     private final int slop;
-    private final int actionWidth;
     private final int scrollEdge;
     private final int scrollStep;
     private final BiConsumer<String, String> move;
     private final Consumer<String> remove;
     private final Runnable finished;
     private final Runnable autoScroll = this::advanceScroll;
-    private Row dragged;
-    private Row previewed;
-    private Row drop;
-    private float pointerInViewport;
-    private String revealed;
+    private Row selected;
+    private Row target;
+    private float pointerY;
+    private float selectedAtY;
+    private int selectedAtScroll;
     private boolean touching;
 
-    WatchlistGestures(ViewGroup rows, ScrollView viewport, IslandUi ui, int actionWidth,
+    WatchlistGestures(ViewGroup rows, ScrollView viewport, IslandUi ui,
             BiConsumer<String, String> move, Consumer<String> remove, Runnable finished) {
         this.rows = rows;
         this.viewport = viewport;
-        this.actionWidth = actionWidth;
+        this.ui = ui;
         scrollEdge = ui.dp(44);
         scrollStep = ui.dp(8);
         this.move = move;
         this.remove = remove;
         this.finished = finished;
         slop = ViewConfiguration.get(rows.getContext()).getScaledTouchSlop();
-        rows.setOnDragListener((view, event) -> handleDrag(event));
     }
 
-    boolean interacting() { return touching || dragged != null; }
-    boolean dragging() { return dragged != null; }
+    boolean interacting() { return touching || selected != null; }
+    boolean dragging() { return selected != null; }
 
-    void attach(View wrapper, View card, View delete, String id, boolean canRemove) {
-        Row row = new Row(id, wrapper, card, delete, canRemove);
+    void attach(View wrapper, View card, View delete, String id) {
+        Row row = new Row(id, wrapper, card, delete, card.getBackground());
         wrapper.setTag(row);
-        delete.setContentDescription("删除 " + id);
-        delete.setOnClickListener(view -> { close(); remove.accept(id); });
-        showOffset(row, id.equals(revealed) ? -actionWidth : 0);
-        card.setOnTouchListener(new Swipe(row));
-        card.setOnLongClickListener(view -> {
-            if (!row.canRemove) return false;
-            close();
-            dragged = row;
-            if (card.startDragAndDrop(ClipData.newPlainText("Nosce Island watchlist", id),
-                    new View.DragShadowBuilder(card), row, 0)) return true;
-            dragged = null;
-            return false;
-        });
+        Gesture gesture = new Gesture(row);
+        card.setOnTouchListener(gesture);
+        card.setOnLongClickListener(view -> gesture.select());
         card.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(view, info);
-                if (adjacent(row, -1) != null) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(MOVE_UP, "向上移动"));
-                if (adjacent(row, 1) != null) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(MOVE_DOWN, "向下移动"));
-                if (row.canRemove) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(REMOVE, "删除"));
+                if (adjacent(row, -1) != null) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(MOVE_UP, IslandLanguage.text(rows.getContext(), "向上移动")));
+                if (adjacent(row, 1) != null) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(MOVE_DOWN, IslandLanguage.text(rows.getContext(), "向下移动")));
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(REMOVE, IslandLanguage.text(rows.getContext(), "删除")));
             }
 
             @Override public boolean performAccessibilityAction(View view, int action, Bundle args) {
-                if (action == REMOVE && row.canRemove) {
-                    close();
+                if (action == REMOVE) {
                     remove.accept(id);
                     return true;
                 }
                 if (action == MOVE_UP || action == MOVE_DOWN) {
                     Row next = adjacent(row, action == MOVE_UP ? -1 : 1);
                     if (next != null) {
-                        close();
                         move.accept(id, next.id);
                         return true;
                     }
@@ -94,190 +81,178 @@ final class WatchlistGestures {
         });
     }
 
-    void close() { setRevealed(null); }
-
-    private void setRevealed(String id) {
-        revealed = id;
-        for (int index = 0; index < rows.getChildCount(); index++) {
-            Row child = rowAt(index);
-            if (child != null) showOffset(child, child.id.equals(id) ? -actionWidth : 0);
-        }
-    }
-
-    private void showOffset(Row row, float offset) {
-        row.delete.setVisibility(row.canRemove && offset < 0 ? View.VISIBLE : View.INVISIBLE);
-        row.card.setTranslationX(row.canRemove ? offset : 0);
+    void close() {
+        if (selected != null) finishDrag(false);
     }
 
     private Row rowAt(int index) {
-        View child = rows.getChildAt(index);
-        return child != null && child.getTag() instanceof Row ? (Row) child.getTag() : null;
+        if (index < 0 || index >= rows.getChildCount()) return null;
+        Object tag = rows.getChildAt(index).getTag();
+        return tag instanceof Row ? (Row) tag : null;
     }
 
     private Row adjacent(Row row, int offset) {
-        int index = rows.indexOfChild(row.wrapper);
-        return index < 0 ? null : rowAt(index + offset);
+        return rowAt(rows.indexOfChild(row.wrapper) + offset);
     }
 
-    private Row targetAt(float y) {
-        int index = rows.indexOfChild(dragged.wrapper);
-        Row target = dragged;
-        for (int previous = index - 1; previous >= 0; previous--) {
-            Row candidate = rowAt(previous);
-            if (candidate == null || y >= center(candidate)) break;
-            target = candidate;
+    private void updateDrag() {
+        Row row = selected;
+        float dy = pointerY - selectedAtY + viewport.getScrollY() - selectedAtScroll;
+        if (Math.abs(dy) < slop) dy = 0;
+        row.wrapper.setTranslationY(dy);
+        float center = center(row) + dy;
+        int source = rows.indexOfChild(row.wrapper);
+        int to = source;
+        if (dy < 0) {
+            while (to > 0 && center < center(rowAt(to - 1))) to--;
+        } else if (dy > 0) {
+            while (to < rows.getChildCount() - 1 && center > center(rowAt(to + 1))) to++;
         }
-        for (int next = index + 1; next < rows.getChildCount(); next++) {
-            Row candidate = rowAt(next);
-            if (candidate == null || y <= center(candidate)) break;
-            target = candidate;
+        target = rowAt(to);
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) row.wrapper.getLayoutParams();
+        int extent = row.wrapper.getHeight() + lp.topMargin + lp.bottomMargin;
+        for (int i = 0; i < rows.getChildCount(); i++) {
+            if (i == source) continue;
+            int translation = i > source && i <= to ? -extent : i >= to && i < source ? extent : 0;
+            rowAt(i).wrapper.setTranslationY(translation);
         }
-        return target;
     }
 
     private int center(Row row) { return row.wrapper.getTop() + row.wrapper.getHeight() / 2; }
 
-    private void preview(Row target) {
-        if (previewed == target) return;
-        previewed = target;
-        int sourceIndex = rows.indexOfChild(dragged.wrapper);
-        int targetIndex = target == null ? sourceIndex : rows.indexOfChild(target.wrapper);
-        int extent = dragged.wrapper.getHeight();
-        ViewGroup.LayoutParams layout = dragged.wrapper.getLayoutParams();
-        if (layout instanceof ViewGroup.MarginLayoutParams) {
-            ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) layout;
-            extent += margins.topMargin + margins.bottomMargin;
-        }
-        for (int index = 0; index < rows.getChildCount(); index++) {
-            Row row = rowAt(index);
-            if (row == null) continue;
-            int offset = 0;
-            if (row == dragged && target != null) {
-                offset = targetIndex > sourceIndex ? target.wrapper.getBottom() - row.wrapper.getBottom()
-                        : target.wrapper.getTop() - row.wrapper.getTop();
-            } else if (index > sourceIndex && index <= targetIndex) {
-                offset = -extent;
-            } else if (index >= targetIndex && index < sourceIndex) {
-                offset = extent;
-            }
-            row.wrapper.setTranslationY(offset);
-        }
-        dragged.wrapper.setAlpha(target == null ? 1f : .24f);
-    }
-
-    private void followDrag(float y) {
-        pointerInViewport = y + rows.getTop() - viewport.getScrollY();
-        preview(targetAt(y));
-        viewport.removeCallbacks(autoScroll);
-        scheduleScroll();
-    }
-
     private int scrollDirection() {
-        if (pointerInViewport < scrollEdge) return -1;
-        if (pointerInViewport > viewport.getHeight() - scrollEdge) return 1;
-        return 0;
+        int[] location = new int[2];
+        viewport.getLocationOnScreen(location);
+        float relativeY = pointerY - location[1];
+        if (relativeY < scrollEdge) return -1;
+        return relativeY > viewport.getHeight() - scrollEdge ? 1 : 0;
     }
 
     private void scheduleScroll() {
+        viewport.removeCallbacks(autoScroll);
         int direction = scrollDirection();
         if (direction != 0 && viewport.canScrollVertically(direction)) viewport.postOnAnimation(autoScroll);
     }
 
     private void advanceScroll() {
-        if (dragged == null || previewed == null) return;
+        if (selected == null) return;
         int direction = scrollDirection();
         if (direction == 0 || !viewport.canScrollVertically(direction)) return;
         viewport.scrollBy(0, direction * scrollStep);
-        preview(targetAt(pointerInViewport + viewport.getScrollY() - rows.getTop()));
+        updateDrag();
         scheduleScroll();
     }
 
-    private boolean handleDrag(DragEvent event) {
-        if (dragged == null || event.getLocalState() != dragged) return false;
-        switch (event.getAction()) {
-            case DragEvent.ACTION_DRAG_STARTED: preview(dragged); return true;
-            case DragEvent.ACTION_DRAG_LOCATION: followDrag(event.getY()); return true;
-            case DragEvent.ACTION_DRAG_EXITED:
-                viewport.removeCallbacks(autoScroll);
-                preview(null);
-                return true;
-            case DragEvent.ACTION_DROP:
-                viewport.removeCallbacks(autoScroll);
-                drop = targetAt(event.getY());
-                return true;
-            case DragEvent.ACTION_DRAG_ENDED:
-                Row source = dragged;
-                Row target = drop;
-                viewport.removeCallbacks(autoScroll);
-                preview(null);
-                dragged = null;
-                drop = null;
-                touching = false;
-                if (event.getResult() && target != null && target != source) move.accept(source.id, target.id);
-                else finished.run();
-                return true;
-            default: return true;
-        }
+    private void finishDrag(boolean commit) {
+        Row source = selected;
+        Row destination = target;
+        selected = null;
+        target = null;
+        touching = false;
+        viewport.removeCallbacks(autoScroll);
+        source.card.setBackground(source.background);
+        source.card.setSelected(false);
+        source.wrapper.setTranslationZ(0f);
+        for (int i = 0; i < rows.getChildCount(); i++) rows.getChildAt(i).setTranslationY(0f);
+        if (commit && destination != null && destination != source) move.accept(source.id, destination.id);
+        else finished.run();
     }
 
-    private final class Swipe implements View.OnTouchListener {
+    private final class Gesture implements View.OnTouchListener {
         private final Row row;
-        private float startX, startY, offset;
+        private float startX, startY, currentY;
         private boolean swiping;
+        private boolean crossed;
 
-        Swipe(Row row) { this.row = row; }
+        Gesture(Row row) { this.row = row; }
+
+        boolean select() {
+            if (!touching || swiping || rows.getChildCount() < 2) return false;
+            selected = row;
+            target = row;
+            pointerY = selectedAtY = currentY;
+            selectedAtScroll = viewport.getScrollY();
+            row.card.setSelected(true);
+            row.card.setBackground(ui.background(ui.tint, 22, ui.accent));
+            row.wrapper.setTranslationZ(ui.dp(2));
+            row.card.getParent().requestDisallowInterceptTouchEvent(true);
+            return true; // Android provides the standard long-press haptic.
+        }
 
         @Override public boolean onTouch(View view, MotionEvent event) {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     touching = true;
                     swiping = false;
-                    if (!row.id.equals(revealed)) close();
+                    crossed = false;
                     startX = event.getRawX();
-                    startY = event.getRawY();
-                    offset = row.card.getTranslationX();
+                    startY = currentY = event.getRawY();
                     return false;
                 case MotionEvent.ACTION_MOVE:
+                    currentY = event.getRawY();
+                    if (selected == row) {
+                        pointerY = currentY;
+                        updateDrag();
+                        scheduleScroll();
+                        return true;
+                    }
                     float dx = event.getRawX() - startX;
-                    if (!swiping && row.canRemove && dragged == null && Math.abs(dx) > slop
-                            && Math.abs(dx) > Math.abs(event.getRawY() - startY) && (dx < 0 || offset < 0)) {
+                    if (!swiping && dx < -slop && -dx > 1.25f * Math.abs(currentY - startY)) {
                         swiping = true;
                         view.getParent().requestDisallowInterceptTouchEvent(true);
-                        // Cancel the View's pending tap and long press when the swipe takes over.
                         MotionEvent cancel = MotionEvent.obtain(event);
                         cancel.setAction(MotionEvent.ACTION_CANCEL);
                         view.onTouchEvent(cancel);
                         cancel.recycle();
                     }
                     if (!swiping) return false;
-                    showOffset(row, Math.max(-actionWidth, Math.min(0, offset + dx)));
+                    float distance = Math.max(0f, Math.min(row.wrapper.getWidth(), -dx));
+                    row.card.setTranslationX(-distance);
+                    row.delete.setVisibility(distance > 0 ? View.VISIBLE : View.INVISIBLE);
+                    row.delete.setAlpha(distance < ui.dp(48) ? .6f : 1f);
+                    boolean beyond = distance >= deleteThreshold();
+                    if (beyond && !crossed) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    crossed = beyond;
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     touching = false;
+                    boolean commit = event.getActionMasked() == MotionEvent.ACTION_UP;
+                    if (selected == row) {
+                        view.getParent().requestDisallowInterceptTouchEvent(false);
+                        finishDrag(commit);
+                        return true;
+                    }
                     if (!swiping) return false;
-                    boolean reveal = event.getActionMasked() == MotionEvent.ACTION_UP
-                            && row.card.getTranslationX() < -actionWidth / 2f;
-                    setRevealed(reveal ? row.id : null);
+                    boolean delete = commit && startX - event.getRawX() >= deleteThreshold();
+                    row.card.setTranslationX(0f);
+                    row.delete.setVisibility(View.INVISIBLE);
                     view.getParent().requestDisallowInterceptTouchEvent(false);
                     swiping = false;
+                    if (delete) remove.accept(row.id);
+                    else finished.run();
                     return true;
-                default: return swiping;
+                default:
+                    return swiping || selected == row;
             }
+        }
+
+        private float deleteThreshold() {
+            return Math.min(row.wrapper.getWidth() * .32f, ui.dp(112));
         }
     }
 
     private static final class Row {
         final String id;
         final View wrapper, card, delete;
-        final boolean canRemove;
+        final Drawable background;
 
-        Row(String id, View wrapper, View card, View delete, boolean canRemove) {
+        Row(String id, View wrapper, View card, View delete, Drawable background) {
             this.id = id;
             this.wrapper = wrapper;
             this.card = card;
             this.delete = delete;
-            this.canRemove = canRemove;
+            this.background = background;
         }
     }
 }

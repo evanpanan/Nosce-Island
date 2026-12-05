@@ -4,16 +4,19 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
+import android.os.SystemClock;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -23,6 +26,8 @@ import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -38,7 +43,10 @@ final class AndroidUpdates {
     private static WeakReference<Activity> foreground = new WeakReference<>(null);
     private static boolean checking;
     private static boolean manualCheck;
-    private static long lastFailure;
+    private static long nextAutoCheck;
+    private static long shownCode;
+    private static AlertDialog releaseDialog;
+    private static Release displayedRelease;
     private static boolean waitingForPermission;
     private static Release offer;
     private static Release permissionRelease;
@@ -55,6 +63,8 @@ final class AndroidUpdates {
         final long code;
         final String path;
         final String digest;
+        final JSONObject notesByLanguage;
+        final JSONArray defaultNotes;
 
         Release(JSONObject input) throws Exception {
             version = input.getString("version");
@@ -66,6 +76,23 @@ final class AndroidUpdates {
                     || !digest.matches("[a-f0-9]{64}")) {
                 throw new IOException("Unexpected Android release metadata");
             }
+            defaultNotes = input.optJSONArray("notes");
+            notesByLanguage = input.optJSONObject("notes_i18n");
+        }
+
+        List<String> notes(Context context) {
+            String language = IslandLanguage.code(context);
+            JSONArray changes = "zh".equals(language) ? defaultNotes
+                    : notesByLanguage == null ? null : notesByLanguage.optJSONArray(language);
+            if (changes == null && notesByLanguage != null) changes = notesByLanguage.optJSONArray("en");
+            List<String> notes = new ArrayList<>();
+            for (int i = 0; changes != null && i < changes.length() && notes.size() < 5; i++) {
+                Object value = changes.opt(i);
+                if (!(value instanceof String)) continue;
+                String note = ((String) value).trim();
+                if (!note.isEmpty() && note.length() <= 160) notes.add(note);
+            }
+            return notes;
         }
     }
 
@@ -84,7 +111,7 @@ final class AndroidUpdates {
             } catch (RuntimeException error) {
                 UpdateInstaller.abandon(activity, installingSession);
                 installingSession = -1;
-                toast(activity, "无法打开系统安装窗口，请重新检查更新");
+                toast(activity, IslandLanguage.text(activity, "无法打开系统安装窗口，请重新检查更新"));
             }
             return;
         }
@@ -102,25 +129,21 @@ final class AndroidUpdates {
             showOffer(activity);
             return;
         }
-        if (automatic) check(activity, false);
+        if (automatic && releaseDialog == null) check(activity, false);
     }
 
     static void check(Activity activity, boolean manual) {
         if (manual && !waitingForPermission && installingSession < 0) focus(activity, false);
         if (download != null || preparedSession >= 0 || waitingForPermission || installingSession >= 0) return;
-        if (offer != null) return;
+        if (offer != null || releaseDialog != null) return;
         if (checking) {
             manualCheck |= manual;
             return;
         }
-        SharedPreferences settings = DisplayOptions.settings(activity);
-        long now = System.currentTimeMillis();
-        long lastSuccess = settings.getLong("in_app_update_checked", 0);
-        if (!manual && ((now >= lastSuccess && now - lastSuccess < AUTO_INTERVAL)
-                || (now >= lastFailure && now - lastFailure < RETRY_INTERVAL))) return;
+        if (!manual && SystemClock.elapsedRealtime() < nextAutoCheck) return;
         checking = true;
         manualCheck = manual;
-        if (manual) toast(activity, "正在检查更新");
+        if (manual) toast(activity, IslandLanguage.text(activity, "正在检查更新"));
         Context context = activity.getApplicationContext();
         WORKER.execute(() -> {
             Release release;
@@ -136,17 +159,16 @@ final class AndroidUpdates {
         Activity activity = activeActivity();
         PackageInfo current = installedPackage(context);
         if (release == null || current == null) {
-            lastFailure = System.currentTimeMillis();
-            if (manualCheck && activity != null) toast(activity, "暂时无法检查更新");
+            nextAutoCheck = SystemClock.elapsedRealtime() + RETRY_INTERVAL;
+            if (manualCheck && activity != null) toast(activity, IslandLanguage.text(activity, "暂时无法检查更新"));
             return;
         }
-        SharedPreferences settings = DisplayOptions.settings(context);
-        settings.edit().putLong("in_app_update_checked", System.currentTimeMillis()).apply();
+        nextAutoCheck = SystemClock.elapsedRealtime() + AUTO_INTERVAL;
         if (release.code <= versionCode(current)) {
-            if (manualCheck && activity != null) toast(activity, "已是最新版本");
+            if (manualCheck && activity != null) toast(activity, IslandLanguage.text(activity, "已是最新版本"));
             return;
         }
-        if (manualCheck || settings.getLong("last_update_offer", 0) != release.code) {
+        if (manualCheck || shownCode != release.code) {
             offer = release;
             if (activity != null) showOffer(activity);
         }
@@ -155,11 +177,42 @@ final class AndroidUpdates {
     private static void showOffer(Activity activity) {
         Release release = offer;
         offer = null;
-        DisplayOptions.settings(activity).edit().putLong("last_update_offer", release.code).apply();
-        new AlertDialog.Builder(activity).setTitle("发现新版本 " + release.version)
-                .setMessage("在 Nosce Island 内下载，完成后确认安装。自选和设置会保留。")
-                .setPositiveButton("更新", (dialog, button) -> requestUpdate(activity, release))
-                .setNegativeButton("稍后", null).show();
+        shownCode = release.code;
+        displayedRelease = release;
+        IslandUi ui = new IslandUi(activity);
+        LinearLayout content = ui.column();
+        content.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), ui.dp(6));
+        List<String> notes = release.notes(activity);
+        if (notes.isEmpty()) {
+            content.addView(ui.text(IslandLanguage.text(activity, "此版本包含功能改进和问题修复。"), 15, ui.ink, false));
+        } else {
+            for (String note : notes) {
+                TextView line = ui.text("•  " + note, 15, ui.ink, false);
+                line.setLineSpacing(ui.dp(3), 1f);
+                ui.add(content, line, 6);
+            }
+        }
+        UpdateSwipeControl slider = new UpdateSwipeControl(activity, ui, () -> {
+            AlertDialog dialog = releaseDialog;
+            if (dialog == null) return;
+            dialog.dismiss();
+            requestUpdate(activity, release);
+        });
+        LinearLayout.LayoutParams sliderLayout = new LinearLayout.LayoutParams(-1, ui.dp(52));
+        sliderLayout.topMargin = ui.dp(20);
+        content.addView(slider, sliderLayout);
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(IslandLanguage.text(activity, "发现新版本 ") + release.version)
+                .setView(content).setNegativeButton(IslandLanguage.text(activity, "稍后"), null).create();
+        releaseDialog = dialog;
+        dialog.setOwnerActivity(activity);
+        dialog.setCanceledOnTouchOutside(false);
+        dialog.setOnDismissListener(ignored -> {
+            if (releaseDialog == dialog) {
+                releaseDialog = null;
+                displayedRelease = null;
+            }
+        });
+        dialog.show();
     }
 
     private static void requestUpdate(Activity activity, Release release) {
@@ -167,9 +220,9 @@ final class AndroidUpdates {
             startDownload(activity, release);
             return;
         }
-        new AlertDialog.Builder(activity).setTitle("允许 Nosce Island 安装更新")
-                .setMessage("首次应用内更新时，请在系统设置中允许来自 Nosce Island 的安装。")
-                .setPositiveButton("打开系统设置", (dialog, button) -> {
+        new AlertDialog.Builder(activity).setTitle(IslandLanguage.text(activity, "允许 Nosce Island 安装更新"))
+                .setMessage(IslandLanguage.text(activity, "首次应用内更新时，请在系统设置中允许来自 Nosce Island 的安装。"))
+                .setPositiveButton(IslandLanguage.text(activity, "打开系统设置"), (dialog, button) -> {
                     try {
                         permissionRelease = release;
                         waitingForPermission = true;
@@ -178,9 +231,9 @@ final class AndroidUpdates {
                     } catch (RuntimeException error) {
                         permissionRelease = null;
                         waitingForPermission = false;
-                        toast(activity, "请在系统设置中允许 Nosce Island 安装更新");
+                        toast(activity, IslandLanguage.text(activity, "请在系统设置中允许 Nosce Island 安装更新"));
                     }
-                }).setNegativeButton("取消", null).show();
+                }).setNegativeButton(IslandLanguage.text(activity, "取消"), null).show();
     }
 
     static void activityResult(Activity activity, int requestCode) {
@@ -189,7 +242,7 @@ final class AndroidUpdates {
         permissionRelease = null;
         waitingForPermission = false;
         if (activity.getPackageManager().canRequestPackageInstalls()) startDownload(activity, release);
-        else toast(activity, "未授权安装，更新已取消");
+        else toast(activity, IslandLanguage.text(activity, "未授权安装，更新已取消"));
     }
 
     private static void startDownload(Activity activity, Release release) {
@@ -215,9 +268,9 @@ final class AndroidUpdates {
         ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
         bar.setIndeterminate(true);
         AtomicBoolean cancelled = download;
-        progress = new AlertDialog.Builder(activity).setTitle("正在下载更新")
-                .setMessage("下载完成后会打开系统安装确认。").setView(bar)
-                .setNegativeButton("取消下载", (dialog, button) -> cancelled.set(true)).create();
+        progress = new AlertDialog.Builder(activity).setTitle(IslandLanguage.text(activity, "正在下载更新"))
+                .setMessage(IslandLanguage.text(activity, "下载完成后会打开系统安装确认。")).setView(bar)
+                .setNegativeButton(IslandLanguage.text(activity, "取消下载"), (dialog, button) -> cancelled.set(true)).create();
         progress.setOwnerActivity(activity);
         progress.setCanceledOnTouchOutside(false);
         progress.setOnCancelListener(dialog -> cancelled.set(true));
@@ -225,6 +278,12 @@ final class AndroidUpdates {
     }
 
     static void destroyed(Activity activity) {
+        if (releaseDialog != null && releaseDialog.getOwnerActivity() == activity) {
+            if (activity.isChangingConfigurations()) offer = displayedRelease;
+            releaseDialog.dismiss();
+            releaseDialog = null;
+            displayedRelease = null;
+        }
         if (progress != null && progress.getOwnerActivity() == activity) {
             progress.dismiss();
             progress = null;
@@ -249,7 +308,7 @@ final class AndroidUpdates {
             return;
         }
         if (session < 0) {
-            toast(context, "下载或校验失败，请重新检查更新");
+            toast(context, IslandLanguage.text(context, "下载或校验失败，请重新检查更新"));
             return;
         }
         preparedSession = session;
@@ -265,7 +324,7 @@ final class AndroidUpdates {
         } catch (IOException | RuntimeException error) {
             UpdateInstaller.abandon(activity, session);
             installingSession = -1;
-            toast(activity, "无法安装更新，请检查系统安装权限后重试");
+            toast(activity, IslandLanguage.text(activity, "无法安装更新，请检查系统安装权限后重试"));
         }
     }
 
@@ -287,9 +346,9 @@ final class AndroidUpdates {
         installingSession = -1;
         confirmation = null;
         if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
-            toast(context, "已取消更新");
+            toast(context, IslandLanguage.text(context, "已取消更新"));
         } else if (status != PackageInstaller.STATUS_SUCCESS) {
-            toast(context, "安装更新失败，请重新检查更新");
+            toast(context, IslandLanguage.text(context, "安装更新失败，请重新检查更新"));
         }
     }
 

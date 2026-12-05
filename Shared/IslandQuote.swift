@@ -33,10 +33,8 @@ struct IslandQuote: Codable, Hashable, Identifiable {
         return String(format: "%+.2f%%", change)
     }
     var statusLabel: String {
-        let zh = Locale.preferredLanguages.first?.hasPrefix("zh") == true
-        let delay = delaySeconds > 0 ? (zh ? "延迟 \(delaySeconds) 秒" : "Delayed \(delaySeconds)s") : (zh ? "实时源" : "Live source")
-        if marketState == "closed" { return zh ? "休市 · \(delay)" : "Closed · \(delay)" }
-        return delay
+        let delay = delaySeconds > 0 ? tr("延迟 \(delaySeconds) 秒", "Delayed \(delaySeconds)s") : tr("实时源", "Live source")
+        return marketState == "closed" ? tr("休市", "Market closed") + " · " + delay : delay
     }
 }
 
@@ -51,33 +49,30 @@ enum QuoteHealth: Equatable {
 
     var label: String {
         switch self {
-        case .current: return IslandQuote.local("正常更新", "Updating")
-        case .connecting: return IslandQuote.local("正在连接", "Connecting")
-        case .reconnecting: return IslandQuote.local("正在重连", "Reconnecting")
-        case .outdated: return IslandQuote.local("数据暂未更新", "Quote not updated")
+        case .current: return tr("正常更新", "Updating")
+        case .connecting: return tr("正在连接", "Connecting")
+        case .reconnecting: return tr("正在重连", "Reconnecting")
+        case .outdated: return tr("数据暂未更新", "Quote not updated")
         }
     }
 }
 
 extension IslandQuote {
-    fileprivate static func local(_ chinese: String, _ english: String) -> String {
-        Locale.preferredLanguages.first?.hasPrefix("zh") == true ? chinese : english
-    }
 
     var changeWithPeriod: String {
         guard change != nil else { return "—" }
-        let period = basis == "last" ? Self.local("日涨跌", "Day") : "24h"
+        let period = basis == "last" ? tr("日涨跌", "Day") : "24h"
         return period + " " + formattedChange
     }
 
     var basisLabel: String {
-        basis == "mark" ? Self.local("合约标记价", "Perp mark price") : Self.local("最新成交价", "Last trade price")
+        basis == "mark" ? tr("合约标记价", "Perp mark price") : tr("最新成交价", "Last trade price")
     }
 
     var lastReceivedLabel: String {
         let today = Calendar.current.isDateInToday(receivedAt)
         let date = receivedAt.formatted(date: today ? .omitted : .abbreviated, time: .standard)
-        return Self.local("收到 ", "Received ") + date
+        return tr("收到 ", "Received ") + date
     }
 }
 

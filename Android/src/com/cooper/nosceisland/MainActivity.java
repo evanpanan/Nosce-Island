@@ -41,8 +41,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    private static final int REMOVE_WIDTH = 72;
+    private static final long UNDO_TIMEOUT = 8_000;
     private static final String SHOW_SETTINGS = "show_settings";
+    private static final String SHOW_MARKET = "show_market";
 
     private enum Screen { WATCHLIST, MARKET, SETTINGS }
 
@@ -50,6 +51,11 @@ public final class MainActivity extends Activity {
         return new Intent(context, MainActivity.class).putExtra(SHOW_SETTINGS, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
     }
+    static Intent marketIntent(Context context) {
+        return new Intent(context, MainActivity.class).putExtra(SHOW_MARKET, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    }
+
     private IslandUi ui;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -80,6 +86,11 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private SettingsPanel settingsPanel;
     private WatchlistGestures gestures;
+    private LinearLayout undoBar;
+    private TextView undoMessage;
+    private String removedAsset;
+    private int removedIndex;
+    private final Runnable dismissUndo = this::clearUndo;
 
     @Override public void onCreate(Bundle state) {
         ui = new IslandUi(this);
@@ -95,6 +106,9 @@ public final class MainActivity extends Activity {
         if (getIntent().getBooleanExtra(SHOW_SETTINGS, false)) {
             screen = Screen.SETTINGS;
             getIntent().removeExtra(SHOW_SETTINGS);
+        } else if (getIntent().getBooleanExtra(SHOW_MARKET, false)) {
+            screen = Screen.MARKET;
+            getIntent().removeExtra(SHOW_MARKET);
         }
         prepareView(state);
         if (state != null) search.setText(state.getString("query", ""));
@@ -107,6 +121,9 @@ public final class MainActivity extends Activity {
         if (intent.getBooleanExtra(SHOW_SETTINGS, false)) {
             intent.removeExtra(SHOW_SETTINGS);
             switchScreen(Screen.SETTINGS);
+        } else if (intent.getBooleanExtra(SHOW_MARKET, false)) {
+            intent.removeExtra(SHOW_MARKET);
+            switchScreen(Screen.MARKET);
         }
         setIntent(intent);
     }
@@ -130,7 +147,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (focused) AndroidUpdates.focus(this, screen != Screen.SETTINGS);
+        if (focused) AndroidUpdates.focus(this, true);
     }
 
     @Override protected void onStart() {
@@ -151,6 +168,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        handler.removeCallbacks(dismissUndo);
         AndroidUpdates.destroyed(this);
         quoteWorker.shutdownNow();
         directoryWorker.shutdownNow();
@@ -192,7 +210,7 @@ public final class MainActivity extends Activity {
         heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
 
         refresh = ui.button("↻", 24, this::refreshDirectory);
-        refresh.setContentDescription("刷新市场");
+        refresh.setContentDescription(IslandLanguage.text(this, "刷新市场"));
         heading.addView(refresh);
         ui.add(root, heading, 6);
 
@@ -207,8 +225,8 @@ public final class MainActivity extends Activity {
         search.setTextSize(15);
         search.setTextColor(ui.ink);
         search.setHintTextColor(ui.secondary);
-        search.setHint("搜索代码，例如 CRCL");
-        search.setContentDescription("搜索代码");
+        search.setHint(IslandLanguage.text(this, "搜索代码，例如 CRCL"));
+        search.setContentDescription(IslandLanguage.text(this, "搜索代码"));
         search.setBackground(null);
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         search.setPadding(ui.dp(9), 0, 0, 0);
@@ -220,7 +238,7 @@ public final class MainActivity extends Activity {
         });
         searchBar.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
         clearSearch = ui.button("×", 21, () -> search.setText(""));
-        clearSearch.setContentDescription("清除搜索");
+        clearSearch.setContentDescription(IslandLanguage.text(this, "清除搜索"));
         clearSearch.setBackground(ui.interactive(Color.TRANSPARENT, 14, Color.TRANSPARENT));
         searchBar.addView(clearSearch);
         search.addTextChangedListener(new TextWatcher() {
@@ -235,7 +253,7 @@ public final class MainActivity extends Activity {
 
         filters = ui.row();
         for (String source : new String[]{"全部", "Hyperliquid", "Binance"}) {
-            TextView filter = ui.button(source, 12, () -> {
+            TextView filter = ui.button(IslandLanguage.text(this, source), 12, () -> {
                 venueFilter = source;
                 styleFilters();
                 renderList(true);
@@ -252,7 +270,7 @@ public final class MainActivity extends Activity {
         scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);
         list = ui.column();
-        gestures = new WatchlistGestures(list, scroll, ui, ui.dp(REMOVE_WIDTH), this::moveAsset, this::toggle,
+        gestures = new WatchlistGestures(list, scroll, ui, this::moveAsset, this::removeFromWatchlist,
                 this::refreshQuoteViews);
         list.setPadding(0, ui.dp(3), 0, ui.dp(12));
         scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
@@ -262,12 +280,21 @@ public final class MainActivity extends Activity {
 
         overlayButton = ui.button("", 16, this::toggleOverlay);
         ui.add(root, overlayButton, 8);
+        undoBar = ui.row();
+        undoBar.setPadding(ui.dp(14), 0, ui.dp(4), 0);
+        undoBar.setBackground(ui.background(ui.tint, 16, ui.border));
+        undoBar.setVisibility(View.GONE);
+        undoMessage = ui.text("", 14, ui.ink, false);
+        undoMessage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        undoBar.addView(undoMessage, new LinearLayout.LayoutParams(0, -2, 1));
+        undoBar.addView(ui.button(IslandLanguage.text(this, "撤销"), 14, this::undoRemove));
+        ui.add(root, undoBar, 6);
         LinearLayout nav = ui.row();
         nav.setPadding(0, ui.dp(3), 0, ui.dp(3));
         nav.setBackground(ui.background(ui.surface, 28, ui.border));
-        watchTab = navItem(nav, IslandUi.TabIcon.WATCHLIST, "自选", () -> switchScreen(Screen.WATCHLIST));
-        marketTab = navItem(nav, IslandUi.TabIcon.MARKET, "市场", () -> switchScreen(Screen.MARKET));
-        settingsTab = navItem(nav, IslandUi.TabIcon.SETTINGS, "设置", () -> switchScreen(Screen.SETTINGS));
+        watchTab = navItem(nav, IslandUi.TabIcon.WATCHLIST, IslandLanguage.text(this, "自选"), () -> switchScreen(Screen.WATCHLIST));
+        marketTab = navItem(nav, IslandUi.TabIcon.MARKET, IslandLanguage.text(this, "市场"), () -> switchScreen(Screen.MARKET));
+        settingsTab = navItem(nav, IslandUi.TabIcon.SETTINGS, IslandLanguage.text(this, "设置"), () -> switchScreen(Screen.SETTINGS));
         LinearLayout.LayoutParams navPosition = new LinearLayout.LayoutParams(-1, -2);
         navPosition.setMargins(ui.dp(24), ui.dp(8), ui.dp(24), ui.dp(6));
         root.addView(nav, navPosition);
@@ -325,7 +352,7 @@ public final class MainActivity extends Activity {
     private void updateOverlayButton() {
         if (overlayButton == null) return;
         boolean running = FloatingCardService.isRunning();
-        overlayButton.setText(running ? "隐藏悬浮卡片" : "显示悬浮卡片");
+        overlayButton.setText(running ? IslandLanguage.text(this, "隐藏悬浮卡片") : IslandLanguage.text(this, "显示悬浮卡片"));
         overlayButton.setSelected(running);
         overlayButton.setMinHeight(ui.dp(51));
         overlayButton.setTextColor(running ? ui.ink : ui.dark ? 0xff143129 : Color.WHITE);
@@ -352,7 +379,7 @@ public final class MainActivity extends Activity {
         styleTab(watchTab, screen == Screen.WATCHLIST);
         styleTab(marketTab, market);
         styleTab(settingsTab, settings);
-        title.setText(settings ? "设置" : market ? "市场" : "自选");
+        title.setText(settings ? IslandLanguage.text(this, "设置") : market ? IslandLanguage.text(this, "市场") : IslandLanguage.text(this, "自选"));
         refresh.setVisibility(market ? View.VISIBLE : View.GONE);
         overlayButton.setVisibility(screen == Screen.WATCHLIST ? View.VISIBLE : View.GONE);
         updateOverlayButton();
@@ -380,7 +407,8 @@ public final class MainActivity extends Activity {
         if (screen == Screen.MARKET) {
             renderMarket();
         } else {
-            count.setText("我的自选  " + watchlist.size() + " / " + MarketData.WATCH_LIMIT);
+            count.setText(IslandLanguage.text(this, "我的自选  ") + watchlist.size() + " / " + MarketData.WATCH_LIMIT);
+            if (watchlist.isEmpty()) ui.add(list, ui.button(IslandLanguage.text(this, "去市场添加自选"), 16, () -> switchScreen(Screen.MARKET)), 10);
             for (int index = 0; index < watchlist.size(); index++) {
                 addQuoteCard(watchlist.get(index), index == 0);
             }
@@ -400,18 +428,18 @@ public final class MainActivity extends Activity {
             }
         }
         if (!query.isEmpty()) results.sort(Comparator.comparingInt(asset -> matchRank(asset, query)));
-        count.setText(busyDirectory ? "正在更新市场目录…" : directoryFailed
-                ? "目录暂未更新 · 可点刷新" : results.size() + " 个结果");
+        count.setText(busyDirectory ? IslandLanguage.text(this, "正在更新市场目录…") : directoryFailed
+                ? IslandLanguage.text(this, "目录暂未更新 · 可点刷新") : results.size() + IslandLanguage.text(this, " 个结果"));
         int displayCount = Math.min(60, results.size());
         for (int index = 0; index < displayCount; index++) addMarketRow(results.get(index));
         if (results.isEmpty() && !busyDirectory) {
-            TextView empty = ui.text("没有匹配的市场", 16, ui.secondary, true);
+            TextView empty = ui.text(IslandLanguage.text(this, "没有匹配的市场"), 16, ui.secondary, true);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, ui.dp(36), 0, ui.dp(28));
             ui.add(list, empty, 6);
         }
         if (results.size() > displayCount) {
-            ui.add(list, ui.text("输入代码可缩小结果范围", 12, ui.secondary, false), 10);
+            ui.add(list, ui.text(IslandLanguage.text(this, "输入代码可缩小结果范围"), 12, ui.secondary, false), 10);
         }
     }
 
@@ -427,7 +455,7 @@ public final class MainActivity extends Activity {
         LinearLayout description = ui.column();
         description.setPadding(ui.dp(9), 0, ui.dp(5), 0);
         description.addView(ui.text(asset.symbol, 18, ui.ink, true));
-        TextView venue = ui.text(asset.label(), 11, ui.secondary, false);
+        TextView venue = ui.text(asset.label(this), 11, ui.secondary, false);
         venue.setMaxLines(2);
         venue.setEllipsize(TextUtils.TruncateAt.END);
         description.addView(venue);
@@ -446,7 +474,7 @@ public final class MainActivity extends Activity {
         card.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
         boolean selected = watchlist.contains(asset.id);
         TextView action = ui.button(selected ? "✓" : "+", 20, () -> toggle(asset.id));
-        action.setContentDescription((selected ? "移除 " : "添加 ") + asset.id);
+        action.setContentDescription((selected ? IslandLanguage.text(this, "移除 ") : IslandLanguage.text(this, "添加 ")) + asset.id);
         action.setBackground(ui.interactive(selected ? ui.tint : Color.TRANSPARENT, 14, ui.border));
         card.addView(action);
         ui.add(list, card, 7);
@@ -480,13 +508,13 @@ public final class MainActivity extends Activity {
         card.addView(header);
 
         if (first) {
-            TextView pin = ui.text("悬浮卡片", 11, ui.secondary, false);
+            TextView pin = ui.text(IslandLanguage.text(this, "悬浮卡片"), 11, ui.secondary, false);
             ui.add(card, pin, 9);
         }
         LinearLayout plot = ui.column();
         QuoteSparkline chart = new QuoteSparkline();
         plot.addView(chart, new LinearLayout.LayoutParams(-1, ui.dp(37)));
-        TextView sampled = ui.text("本次浏览", 10, ui.secondary, false);
+        TextView sampled = ui.text(IslandLanguage.text(this, "本次浏览"), 10, ui.secondary, false);
         sampled.setGravity(Gravity.END);
         plot.addView(sampled);
         plot.setVisibility(View.GONE);
@@ -497,12 +525,15 @@ public final class MainActivity extends Activity {
         quoteCards.put(id, new QuoteCard(amount, change, status, plot, chart));
 
         FrameLayout wrapper = new FrameLayout(this);
-        TextView delete = ui.text("删除", 14, Color.WHITE, true);
-        delete.setGravity(Gravity.CENTER);
-        delete.setBackground(ui.interactive(0xffa2403c, 20, Color.TRANSPARENT));
-        wrapper.addView(delete, new FrameLayout.LayoutParams(ui.dp(REMOVE_WIDTH), -1, Gravity.RIGHT));
+        TextView delete = ui.text(IslandLanguage.text(this, "删除"), 14, Color.WHITE, true);
+        delete.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        delete.setPadding(0, 0, ui.dp(14), 0);
+        delete.setBackground(ui.background(0xffa2403c, 22, Color.TRANSPARENT));
+        delete.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        delete.setVisibility(View.INVISIBLE);
+        wrapper.addView(delete, new FrameLayout.LayoutParams(-1, -1));
         wrapper.addView(card, new FrameLayout.LayoutParams(-1, -2));
-        gestures.attach(wrapper, card, delete, id, watchlist.size() > 1);
+        gestures.attach(wrapper, card, delete, id);
         ui.add(list, wrapper, 8);
     }
 
@@ -533,11 +564,11 @@ public final class MainActivity extends Activity {
             card.change.setText(quote == null ? "" : quote.changeLabel());
             card.change.setVisibility(quote != null && quote.change != null ? View.VISIBLE : View.GONE);
             boolean fresh = quote != null && !quote.stale() && updated.contains(id);
-            String status = quote != null && quote.stale() ? "数据暂未更新"
-                    : fresh ? "已更新"
-                    : attempted.contains(id) ? "正在重试" : "正在连接";
+            String status = quote != null && quote.stale() ? IslandLanguage.text(this, "数据暂未更新")
+                    : fresh ? IslandLanguage.text(this, "已更新")
+                    : attempted.contains(id) ? IslandLanguage.text(this, "正在重试") : IslandLanguage.text(this, "正在连接");
             card.status.setTextColor(fresh ? ui.accent : ui.secondary);
-            card.status.setText(quote == null ? status : status + "  ·  收到 " + quote.timeLabel());
+            card.status.setText(quote == null ? status : status + IslandLanguage.text(this, "  ·  收到 ") + quote.timeLabel());
             List<Double> prices = sessionPrices.get(id);
             if (prices != null && prices.size() > 1) {
                 card.chart.update(prices, quote == null || quote.change == null ? ui.accent : color);
@@ -557,7 +588,7 @@ public final class MainActivity extends Activity {
             paint.setStrokeWidth(ui.dp(2));
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
-            setContentDescription("本次浏览期间采集的价格走势");
+            setContentDescription(IslandLanguage.text(MainActivity.this, "本次浏览期间采集的价格走势"));
         }
 
         void update(List<Double> prices, int color) {
@@ -599,21 +630,47 @@ public final class MainActivity extends Activity {
 
     private void toggle(String id) {
         if (watchlist.contains(id)) {
-            if (watchlist.size() == 1) {
-                toast("请保留至少一个自选");
-                return;
-            }
-            watchlist.remove(id);
-            toast("已移除 " + id);
-        } else {
-            if (watchlist.size() >= MarketData.WATCH_LIMIT) {
-                toast("本测试版最多支持 3 个自选");
-                return;
-            }
-            watchlist.add(id);
-            toast("已添加 " + id);
+            removeFromWatchlist(id);
+            return;
         }
+        if (watchlist.size() >= MarketData.WATCH_LIMIT) {
+            toast(IslandLanguage.text(this, "本测试版最多支持 3 个自选"));
+            return;
+        }
+        if (id.equals(removedAsset)) clearUndo();
+        watchlist.add(id);
+        toast(IslandLanguage.text(this, "已添加 ") + id);
         saveSelection();
+    }
+
+    private void removeFromWatchlist(String id) {
+        int index = watchlist.indexOf(id);
+        if (index < 0) return;
+        watchlist.remove(index);
+        saveSelection();
+        removedAsset = id;
+        removedIndex = index;
+        undoMessage.setText(IslandLanguage.text(this, "已删除 ") + new MarketData.Asset(id).symbol);
+        undoBar.setVisibility(View.VISIBLE);
+        handler.removeCallbacks(dismissUndo);
+        handler.postDelayed(dismissUndo, UNDO_TIMEOUT);
+    }
+
+    private void undoRemove() {
+        if (removedAsset == null) return;
+        if (watchlist.size() >= MarketData.WATCH_LIMIT) {
+            toast(IslandLanguage.text(this, "自选已满，请先移除一项"));
+            return;
+        }
+        watchlist.add(Math.min(removedIndex, watchlist.size()), removedAsset);
+        clearUndo();
+        saveSelection();
+    }
+
+    private void clearUndo() {
+        handler.removeCallbacks(dismissUndo);
+        removedAsset = null;
+        undoBar.setVisibility(View.GONE);
     }
 
     private void moveAsset(String id, String target) {

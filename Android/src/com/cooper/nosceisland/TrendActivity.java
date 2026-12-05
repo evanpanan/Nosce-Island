@@ -27,7 +27,6 @@ import java.text.SimpleDateFormat;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -35,8 +34,8 @@ import java.util.concurrent.Future;
 public final class TrendActivity extends Activity {
     private static final String ASSET = "asset";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private final SimpleDateFormat dates = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
-    private final SimpleDateFormat longDates = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
+    private SimpleDateFormat dates;
+    private SimpleDateFormat longDates;
     private final TextView[] rangeControls = new TextView[MarketData.TrendRange.values().length];
     private MarketData.TrendRange range = MarketData.TrendRange.QUARTER_HOUR;
     private Future<?> job;
@@ -55,6 +54,8 @@ public final class TrendActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         ui = new IslandUi(this);
+        dates = new SimpleDateFormat("MM-dd HH:mm", IslandLanguage.locale(this));
+        longDates = new SimpleDateFormat("yyyy-MM-dd", IslandLanguage.locale(this));
         setTheme(ui.dark ? R.style.IslandDarkTheme : R.style.IslandTheme);
         super.onCreate(state);
         id = getIntent().getStringExtra(ASSET);
@@ -100,8 +101,8 @@ public final class TrendActivity extends Activity {
             });
         }
 
-        TextView back = ui.button("‹  返回", 14, this::finish);
-        back.setContentDescription("返回");
+        TextView back = ui.button(IslandLanguage.text(this, "‹  返回"), 14, this::finish);
+        back.setContentDescription(IslandLanguage.text(this, "返回"));
         column.addView(back, new LinearLayout.LayoutParams(-2, -2));
         assetHeading = ui.row();
         LinearLayout identity = ui.column();
@@ -118,7 +119,7 @@ public final class TrendActivity extends Activity {
         controls.setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3));
         controls.setBackground(ui.background(ui.surface, 17, ui.border));
         for (MarketData.TrendRange option : MarketData.TrendRange.values()) {
-            TextView control = ui.button(option.title, 12, () -> {
+            TextView control = ui.button(IslandLanguage.text(this, option.title), 12, () -> {
                 if (option != range || retry.getVisibility() == View.VISIBLE) load(option);
             });
             control.setPadding(ui.dp(2), 0, ui.dp(2), 0);
@@ -138,7 +139,7 @@ public final class TrendActivity extends Activity {
         amount = ui.text("", 29, ui.ink, true);
         figures.addView(amount);
         readout.addView(figures, new LinearLayout.LayoutParams(0, -2, 1));
-        reset = ui.button("回到最新", 12, () -> plot.select(-1));
+        reset = ui.button(IslandLanguage.text(this, "回到最新"), 12, () -> plot.select(-1));
         reset.setVisibility(View.GONE);
         readout.addView(reset);
         card.addView(readout);
@@ -147,7 +148,7 @@ public final class TrendActivity extends Activity {
         loading.gravity = Gravity.CENTER_HORIZONTAL;
         loading.topMargin = loading.bottomMargin = ui.dp(24);
         card.addView(progress, loading);
-        retry = ui.button("重试", 14, () -> load(range));
+        retry = ui.button(IslandLanguage.text(this, "重试"), 14, () -> load(range));
         retry.setVisibility(View.GONE);
         ui.add(card, retry, 12);
 
@@ -172,9 +173,9 @@ public final class TrendActivity extends Activity {
         if (badge != null) assetHeading.removeView(badge);
         badge = ui.coin(asset.symbol, 39);
         assetHeading.addView(badge, 0);
-        title.setText(asset.symbol + " 走势");
+        title.setText(asset.symbol + IslandLanguage.text(this, " 走势"));
         String market = !MarketData.isBinance(id) && !asset.venue.isEmpty() ? id : MarketData.source(id);
-        source.setText(market + " · 成交 K 线收盘价");
+        source.setText(market + IslandLanguage.text(this, " · 成交 K 线收盘价"));
     }
 
     private void load(MarketData.TrendRange next) {
@@ -188,7 +189,7 @@ public final class TrendActivity extends Activity {
             control.setTextColor(selected ? ui.accent : ui.secondary);
             control.setBackground(ui.interactive(selected ? ui.tint : Color.TRANSPARENT, 12, Color.TRANSPARENT));
         }
-        summary.setText("正在加载走势…");
+        summary.setText(IslandLanguage.text(this, "正在加载走势…"));
         amount.setText("");
         reset.setVisibility(View.GONE);
         progress.setVisibility(View.VISIBLE);
@@ -200,7 +201,7 @@ public final class TrendActivity extends Activity {
                 List<MarketData.TrendPoint> points = MarketData.trend(asset, next);
                 runOnUiThread(() -> { if (current(request)) render(points); });
             } catch (Exception failure) {
-                runOnUiThread(() -> { if (current(request)) showError("暂时无法加载走势"); });
+                runOnUiThread(() -> { if (current(request)) showError(IslandLanguage.text(this, "暂时无法加载走势")); });
             }
         });
     }
@@ -215,20 +216,20 @@ public final class TrendActivity extends Activity {
 
     private void render(List<MarketData.TrendPoint> points) {
         if (points.size() < 2) {
-            showError("所选时间段内的历史收盘数据不足");
+            showError(IslandLanguage.text(this, "所选时间段内的历史收盘数据不足"));
             return;
         }
         progress.setVisibility(View.GONE);
         plot.update(points);
         plot.select(-1);
-        extrema.setText("最低 " + format(plot.low) + "     最高 " + format(plot.high));
+        extrema.setText(IslandLanguage.text(this, "最低 ") + format(plot.low) + IslandLanguage.text(this, "     最高 ") + format(plot.high));
         startDate.setText(pointDate(points.get(0).time));
         endDate.setText(pointDate(points.get(points.size() - 1).time));
         setChartVisible(true);
     }
 
     private void readPoint(MarketData.TrendPoint point, boolean selected) {
-        summary.setText((selected ? "历史收盘" : "最近收盘") + " · " + pointDate(point.time));
+        summary.setText((selected ? IslandLanguage.text(this, "历史收盘") : IslandLanguage.text(this, "最近收盘")) + " · " + pointDate(point.time));
         amount.setText(format(point.close));
         reset.setVisibility(selected ? View.VISIBLE : View.GONE);
     }
@@ -289,7 +290,7 @@ public final class TrendActivity extends Activity {
             for (int row = 0; row < axis.length; row++) {
                 axis[row] = labels.format(ceiling - (ceiling - floor) * row / (axis.length - 1));
             }
-            setContentDescription(new MarketData.Asset(id).symbol + " " + range.title + "历史收盘价折线图");
+            setContentDescription(new MarketData.Asset(id).symbol + " " + IslandLanguage.text(TrendActivity.this, range.title) + IslandLanguage.text(TrendActivity.this, "历史收盘价折线图"));
         }
 
         void select(int index) {

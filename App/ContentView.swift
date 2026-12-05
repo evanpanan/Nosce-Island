@@ -7,6 +7,7 @@ struct ContentView: View {
     @EnvironmentObject var store: MarketStore
     @EnvironmentObject var commerce: CommerceStore
     @State private var tab = 0
+    @AppStorage(IslandLanguage.preference) private var language = "system"
     @AppStorage("appearanceV1") private var appearance = "dark"
     @State private var search = ""
     @State private var market = "All"
@@ -364,6 +365,10 @@ struct ContentView: View {
         Form {
             membershipSection
             Section(tr("外观", "Appearance")) {
+                Picker(tr("语言", "Language"), selection: $language) {
+                    Text(tr("跟随系统", "System")).tag("system")
+                    ForEach(IslandLanguage.options, id: \.id) { option in Text(option.name).tag(option.id) }
+                }
                 Picker(tr("主题", "Theme"), selection: $appearance) {
                     Text(tr("跟随系统", "System")).tag("system")
                     Text(tr("深色", "Dark")).tag("dark")

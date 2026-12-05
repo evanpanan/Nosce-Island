@@ -5,10 +5,12 @@ import AppKit
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var delegate
     @StateObject private var store = MacMarketStore()
     @StateObject private var updates = MacUpdateStore()
+    @AppStorage(IslandLanguage.preference) private var language = "system"
     @Environment(\.openWindow) private var openWindow
     var body: some Scene {
+        let locale = IslandLanguage.locale(for: language)
         Window("Nosce Island", id: "watchlist") {
-            MacMainView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme)
+            MacMainView(store: store).environmentObject(updates).environment(\.locale, locale).preferredColorScheme(store.colorScheme)
                 .frame(minWidth: 750, minHeight: 480).task { startWatching() }
         }.defaultSize(width: 1050, height: 650)
             .commands { CommandGroup(after: .appInfo) {
@@ -19,7 +21,7 @@ import AppKit
             }; CommandGroup(after: .windowArrangement) {
                 Button(tr("显示／隐藏悬浮卡片", "Toggle floating card")) { store.floatingVisible.toggle() }.keyboardShortcut("f", modifiers: [.command, .shift])
             } }
-        MenuBarExtra { MacMenuView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme).task { startWatching() } } label: {
+        MenuBarExtra { MacMenuView(store: store).environmentObject(updates).environment(\.locale, locale).preferredColorScheme(store.colorScheme).task { startWatching() } } label: {
             // MenuBarExtra bridges a native title and icon, not an arbitrary HStack.
             // Keep symbol and price in one Text so the price cannot be dropped.
             Label {
@@ -30,7 +32,7 @@ import AppKit
                 .accessibilityLabel(menuText + ", " + menuHealth.label + (updates.shouldShowBanner ? tr("，有软件更新", ", update available") : "")).task { startWatching() }
         }.menuBarExtraStyle(.window)
         Window(tr("Nosce Island 设置", "Nosce Island Settings"), id: "preferences") {
-            MacSettingsView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme)
+            MacSettingsView(store: store).environmentObject(updates).environment(\.locale, locale).preferredColorScheme(store.colorScheme)
         }.windowResizability(.contentSize)
     }
     private func startWatching() {

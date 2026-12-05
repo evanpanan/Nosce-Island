@@ -3,9 +3,6 @@ import AppKit
 import Network
 import ServiceManagement
 
-func tr(_ chinese: String, _ english: String) -> String {
-    Locale.preferredLanguages.first?.hasPrefix("zh") == true ? chinese : english
-}
 
 @MainActor final class MacMarketStore: ObservableObject {
     @Published private(set) var catalog: [Instrument] = [Instrument(id: "hl:BTC")]

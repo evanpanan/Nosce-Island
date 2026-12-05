@@ -13,8 +13,11 @@ export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 
 "$tools/aapt2" compile --dir res -o "$build/resources.zip"
+mkdir -p "$build/language/res/raw"
+cp ../Shared/island_strings.json "$build/language/res/raw/"
+"$tools/aapt2" compile --dir "$build/language/res" -o "$build/language.zip"
 "$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml --java "$build/generated" \
-    -o "$build/resources.apk" "$build/resources.zip"
+    -o "$build/resources.apk" "$build/resources.zip" "$build/language.zip"
 find src "$build/generated" -name '*.java' -print > "$build/java-sources"
 javac --release 8 -encoding UTF-8 -classpath "$platform" -d "$build/classes" @"$build/java-sources"
 jar cf "$build/classes.jar" -C "$build/classes" .

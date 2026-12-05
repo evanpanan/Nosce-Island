@@ -88,13 +88,10 @@ struct NosceLiveActivity: Widget {
     private func priceColor(_ quote: IslandQuote, redUp: Bool) -> Color {
         MarketPalette.price(quote.priceTone(redUp: redUp), darkSurface: true)
     }
-    private func local(_ zh: String, _ en: String) -> String {
-        Locale.preferredLanguages.first?.hasPrefix("zh") == true ? zh : en
-    }
     private func updateNote(_ context: ActivityViewContext<MarketActivityAttributes>) -> String {
         let note = context.state.foregroundOnly
-            ? local("前台更新 · 返回 App 获取最新报价", "App updates · open app for latest quote")
-            : local("行情由服务器更新 · 注意报价状态", "Server updates · check quote status")
+            ? tr("前台更新 · 返回 App 获取最新报价", "App updates · open app for latest quote")
+            : tr("行情由服务器更新 · 注意报价状态", "Server updates · check quote status")
         let group = context.state.pageCount > 1
             ? " · \(context.state.pageIndex + 1)/\(context.state.pageCount)" : ""
         return note + group

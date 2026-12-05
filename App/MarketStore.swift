@@ -3,9 +3,6 @@ import ActivityKit
 import UIKit
 import WidgetKit
 
-func tr(_ chinese: String, _ english: String) -> String {
-    Locale.preferredLanguages.first?.hasPrefix("zh") == true ? chinese : english
-}
 
 @MainActor final class MarketStore: ObservableObject {
     @Published var catalog: [Instrument] = [Instrument(id: "hl:BTC")]
