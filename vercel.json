@@ -71,6 +71,19 @@
           "value": "nosniff"
         }
       ]
+    },
+    {
+      "source": "/site-assets/android-release.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
     }
   ]
 }

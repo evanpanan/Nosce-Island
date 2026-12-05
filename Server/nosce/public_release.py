@@ -1,4 +1,5 @@
 """Credential-free release metadata shared by FastAPI and the static CDN build."""
+from hashlib import sha256
 import json
 import re
 from pathlib import Path
@@ -28,3 +29,23 @@ def mac_release(path=None):
     except (OSError, ValueError, TypeError, KeyError):
         return None
 
+
+def android_release(path=None):
+    """Expose only the signed, versioned APK present in the published assets."""
+    try:
+        manifest = path or PUBLIC / 'android-release.json'
+        value = json.loads(manifest.read_text())
+        version = value['version']
+        code = value['version_code']
+        if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+', version):
+            return None
+        if type(code) is not int or code <= 0:
+            return None
+        name = f'Nosce-Island-Android-{version}.apk'
+        if value['path'] != f'/site-assets/{name}' or not re.fullmatch(r'[a-f0-9]{64}', value['sha256']):
+            return None
+        if sha256((manifest.parent / name).read_bytes()).hexdigest() != value['sha256']:
+            return None
+        return {key: value[key] for key in ('version', 'version_code', 'path', 'sha256')}
+    except (OSError, ValueError, TypeError, KeyError):
+        return None

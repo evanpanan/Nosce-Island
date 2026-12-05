@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
 from .plans import plan_catalog
-from .public_release import mac_release
+from .public_release import android_release, mac_release
 
 PUBLIC = Path(__file__).with_name('public')
 ASSETS = {'site.css': 'text/css', 'site.js': 'text/javascript', 'market-feed.js': 'text/javascript', 'mark.svg': 'image/svg+xml'}
@@ -12,6 +12,10 @@ ASSETS.update({f'asset-{symbol}.svg': 'image/svg+xml' for symbol in ('btc', 'eth
 ASSETS['asset-xmax.png'] = 'image/png'
 ASSETS['mac-release.json'] = 'application/json'
 ASSETS['Nosce-Island-Android-0.1.0-beta.1.apk'] = 'application/vnd.android.package-archive'
+ANDROID_RELEASE = android_release()
+if ANDROID_RELEASE:
+    ASSETS['android-release.json'] = 'application/json'
+    ASSETS[Path(ANDROID_RELEASE['path']).name] = 'application/vnd.android.package-archive'
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self' https://api.hyperliquid.xyz wss://api.hyperliquid.xyz; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 
@@ -45,7 +49,8 @@ def mount_public_site(app, settings):
             raise HTTPException(404, 'Asset not found')
         return FileResponse(PUBLIC / name, media_type=ASSETS[name],
                             filename=name if name.endswith('.apk') else None, headers={
-            'Cache-Control': 'public, max-age=3600', 'Content-Security-Policy': CSP,
+            'Cache-Control': 'no-store' if name == 'android-release.json' else 'public, max-age=3600',
+            'Content-Security-Policy': CSP,
         })
 
     @app.get('/api/public/plans', include_in_schema=False)

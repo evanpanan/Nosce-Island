@@ -1,0 +1,216 @@
+package com.cooper.nosceisland;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.view.View;
+import android.view.WindowInsets;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+public final class SettingsActivity extends Activity {
+    private SharedPreferences options;
+    private Switch floatingSwitch;
+    private boolean updatingSwitch;
+    private boolean waitingForOverlayPermission;
+    private int ink;
+    private int muted;
+
+    @Override protected void onCreate(Bundle state) {
+        boolean dark = DisplayOptions.dark(this);
+        setTheme(dark ? R.style.IslandDarkTheme : R.style.IslandTheme);
+        super.onCreate(state);
+        options = DisplayOptions.settings(this);
+        ink = dark ? 0xffeef7f1 : 0xff18352d;
+        muted = dark ? 0xffbbd0c4 : 0xff586e64;
+        if (state != null) waitingForOverlayPermission = state.getBoolean("waiting_overlay");
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        if (Build.VERSION.SDK_INT >= 30) {
+            body.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                view.setPadding(dp(20) + bars.left, dp(12) + bars.top, dp(20) + bars.right, dp(20) + bars.bottom);
+                return insets;
+            });
+        } else {
+            body.setPadding(dp(20), dp(12), dp(20), dp(20));
+        }
+        scroll.addView(body);
+        setContentView(scroll);
+
+        TextView heading = label("设置", 25, ink);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+        body.addView(heading);
+        addButton(body, "返回自选", this::finish);
+
+        section(body, "悬浮卡片");
+        floatingSwitch = addSwitch(body, "显示悬浮卡片", FloatingCardService.isRunning());
+        floatingSwitch.setOnCheckedChangeListener((button, visible) -> {
+            if (updatingSwitch) return;
+            if (visible) enableOverlay();
+            else stopService(new Intent(this, FloatingCardService.class));
+        });
+        body.addView(label("将首位自选显示在其他应用上方。", 13, muted));
+
+        Switch lock = addSwitch(body, "固定位置", options.getBoolean(DisplayOptions.LOCKED, false));
+        lock.setOnCheckedChangeListener((button, locked) ->
+                options.edit().putBoolean(DisplayOptions.LOCKED, locked).apply());
+        TextView opacityLabel = label("不透明度  " + DisplayOptions.opacity(this) + "%", 14, ink);
+        body.addView(opacityLabel);
+        SeekBar opacity = new SeekBar(this);
+        opacity.setMax(60);
+        opacity.setProgress(DisplayOptions.opacity(this) - 40);
+        opacity.setContentDescription("悬浮卡片不透明度");
+        opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int amount, boolean fromUser) {
+                int percent = amount + 40;
+                opacityLabel.setText("不透明度  " + percent + "%");
+                if (fromUser) options.edit().putInt(DisplayOptions.OPACITY, percent).apply();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        body.addView(opacity);
+
+        section(body, "行情外观");
+        addButton(body, "外观  ·  " + modeLabel(), this::chooseAppearance);
+        Switch red = addSwitch(body, "红涨绿跌", options.getBoolean(DisplayOptions.RED_UP, false));
+        red.setOnCheckedChangeListener((button, value) -> {
+            options.edit().putBoolean(DisplayOptions.RED_UP, value).apply();
+            WatchWidget.renderAll(this);
+        });
+
+        section(body, "桌面小组件");
+        addButton(body, "添加桌面小组件", () -> WidgetSetup.show(this));
+        section(body, "软件更新");
+        body.addView(label("当前版本  " + AndroidUpdates.versionName(this), 13, muted));
+        addButton(body, "检查更新", () -> AndroidUpdates.check(this, true));
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (waitingForOverlayPermission) {
+            waitingForOverlayPermission = false;
+            if (Settings.canDrawOverlays(this)) {
+                startCard();
+                return;
+            }
+            toast("未允许悬浮显示");
+        }
+        reflectOverlay();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("waiting_overlay", waitingForOverlayPermission);
+        super.onSaveInstanceState(state);
+    }
+
+    private void enableOverlay() {
+        if (Settings.canDrawOverlays(this)) {
+            startCard();
+            return;
+        }
+        setOverlayChecked(false);
+        new AlertDialog.Builder(this).setTitle("允许显示悬浮卡片")
+                .setMessage("在系统设置中选择 Nosce Island，允许在其他应用上层显示，然后返回。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("打开系统设置", (dialog, button) -> {
+                    waitingForOverlayPermission = true;
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:" + getPackageName())));
+                    } catch (ActivityNotFoundException error) {
+                        waitingForOverlayPermission = false;
+                        toast("请在系统设置中为 Nosce Island 开启悬浮窗权限");
+                    }
+                }).show();
+    }
+
+    private void startCard() {
+        try {
+            startForegroundService(new Intent(this, FloatingCardService.class));
+            setOverlayChecked(true);
+            floatingSwitch.postDelayed(this::reflectOverlay, 800);
+        } catch (IllegalStateException | SecurityException error) {
+            setOverlayChecked(false);
+            toast("无法开启悬浮卡片，请检查悬浮窗权限");
+        }
+    }
+
+    private void reflectOverlay() { setOverlayChecked(FloatingCardService.isRunning()); }
+    private void setOverlayChecked(boolean value) {
+        updatingSwitch = true;
+        floatingSwitch.setChecked(value);
+        updatingSwitch = false;
+    }
+
+    private String modeLabel() {
+        String value = options.getString(DisplayOptions.APPEARANCE, "system");
+        return "light".equals(value) ? "浅色" : "dark".equals(value) ? "深色" : "跟随系统";
+    }
+
+    private void chooseAppearance() {
+        String[] choices = {"跟随系统", "浅色", "深色"};
+        String[] values = {"system", "light", "dark"};
+        String current = options.getString(DisplayOptions.APPEARANCE, "system");
+        int checked = "light".equals(current) ? 1 : "dark".equals(current) ? 2 : 0;
+        new AlertDialog.Builder(this).setTitle("外观")
+                .setSingleChoiceItems(choices, checked, (dialog, index) -> {
+                    options.edit().putString(DisplayOptions.APPEARANCE, values[index]).apply();
+                    dialog.dismiss();
+                    recreate();
+                }).setNegativeButton("取消", null).show();
+    }
+
+    private Switch addSwitch(LinearLayout parent, String title, boolean value) {
+        Switch control = new Switch(this);
+        control.setText(title);
+        control.setTextColor(ink);
+        control.setMinHeight(dp(48));
+        control.setChecked(value);
+        parent.addView(control, new LinearLayout.LayoutParams(-1, -2));
+        return control;
+    }
+
+    private void addButton(LinearLayout parent, String title, Runnable action) {
+        Button button = new Button(this);
+        button.setText(title);
+        button.setAllCaps(false);
+        button.setOnClickListener(view -> action.run());
+        parent.addView(button, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void section(LinearLayout parent, String title) {
+        TextView label = label(title, 16, ink);
+        label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        if (Build.VERSION.SDK_INT >= 28) label.setAccessibilityHeading(true);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(18);
+        parent.addView(label, params);
+    }
+
+    private TextView label(String value, int size, int color) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        return view;
+    }
+    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+    private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_SHORT).show(); }
+}

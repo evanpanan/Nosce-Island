@@ -2,8 +2,7 @@ package com.cooper.nosceisland;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.appwidget.AppWidgetManager;
-import android.content.ComponentName;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -38,14 +37,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    private static final int PAPER = 0xfff3f5ef;
-    private static final int INK = 0xff18352d;
-    private static final int MUTED = 0xff586e64;
-    private static final int GREEN = 0xff20674f;
-    private static final int RED = 0xffa9504f;
-    private static final int CARD = 0xfffcfdf9;
-    private static final int LINE = 0xffd8e3d8;
-    private static final int SUBTLE = 0xffe5eee6;
+    private boolean dark;
+    private int paper, ink, muted, cardColor, line, subtle;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService quoteWorker = Executors.newSingleThreadExecutor();
@@ -70,7 +63,15 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
 
     @Override public void onCreate(Bundle state) {
+        dark = DisplayOptions.dark(this);
+        setTheme(dark ? R.style.IslandDarkTheme : R.style.IslandTheme);
         super.onCreate(state);
+        paper = dark ? 0xff15281f : 0xfff3f5ef;
+        ink = dark ? 0xffedf7f0 : 0xff18352d;
+        muted = dark ? 0xffbdcfc3 : 0xff586e64;
+        cardColor = dark ? 0xff20382c : 0xfffcfdf9;
+        line = dark ? 0xff365445 : 0xffd8e3d8;
+        subtle = dark ? 0xff2c4a3b : 0xffe5eee6;
         data = new MarketData(this);
         catalog = data.cachedDirectory();
         watchlist = data.watchlist();
@@ -81,6 +82,17 @@ public final class MainActivity extends Activity {
         }
         redraw();
         refreshDirectory();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (dark != DisplayOptions.dark(this)) recreate();
+        else if (!market) redraw();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) AndroidUpdates.check(this, false);
     }
 
     @Override protected void onStart() {
@@ -109,7 +121,7 @@ public final class MainActivity extends Activity {
 
     private void prepareView() {
         LinearLayout root = stack();
-        root.setBackgroundColor(PAPER);
+        root.setBackgroundColor(paper);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -121,8 +133,8 @@ public final class MainActivity extends Activity {
         });
         if (Build.VERSION.SDK_INT < 30) root.setPadding(dp(20), dp(10), dp(20), 0);
         if (Build.VERSION.SDK_INT < 35) {
-            getWindow().setStatusBarColor(PAPER);
-            getWindow().setNavigationBarColor(PAPER);
+            getWindow().setStatusBarColor(paper);
+            getWindow().setNavigationBarColor(paper);
         }
         setContentView(root);
         root.setFocusableInTouchMode(true);
@@ -133,7 +145,7 @@ public final class MainActivity extends Activity {
         brand.setImageResource(R.drawable.island_mark);
         brand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         header.addView(brand, new LinearLayout.LayoutParams(dp(38), dp(38)));
-        TextView title = text("Nosce Island", 22, INK, true);
+        TextView title = text("Nosce Island", 22, ink, true);
         LinearLayout.LayoutParams titleLayout = new LinearLayout.LayoutParams(0, -2, 1);
         titleLayout.leftMargin = dp(8);
         header.addView(title, titleLayout);
@@ -142,8 +154,12 @@ public final class MainActivity extends Activity {
             else refreshQuotes();
         });
         header.addView(refresh);
+        TextView settings = button("设置", false, () -> startActivity(new Intent(this, SettingsActivity.class)));
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(-2, -2);
+        settingsParams.leftMargin = dp(6);
+        header.addView(settings, settingsParams);
         root.addView(header);
-        label(root, "Hyperliquid · 合约标记价", 13, MUTED, 4);
+        label(root, "Hyperliquid · 合约标记价", 13, muted, 4);
 
         LinearLayout tabs = row();
         watchTab = button("自选", true, () -> switchScreen(false));
@@ -157,13 +173,13 @@ public final class MainActivity extends Activity {
         search = new EditText(this);
         search.setSingleLine(true);
         search.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        search.setTextColor(INK);
-        search.setHintTextColor(MUTED);
+        search.setTextColor(ink);
+        search.setHintTextColor(muted);
         search.setHint("搜索代码，例如 CRCL");
         search.setContentDescription("搜索代码");
         search.setPadding(dp(13), 0, dp(13), 0);
         search.setMinHeight(dp(48));
-        search.setBackground(surface(CARD, 11, LINE));
+        search.setBackground(surface(cardColor, 11, line));
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
@@ -173,7 +189,7 @@ public final class MainActivity extends Activity {
         });
         add(root, search, 12);
 
-        count = text("", 12, MUTED, false);
+        count = text("", 12, muted, false);
         add(root, count, 11);
         scroll = new ScrollView(this);
         scroll.setFillViewport(false);
@@ -183,7 +199,7 @@ public final class MainActivity extends Activity {
         scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        help = button("添加桌面小组件", false, this::pinWidget);
+        help = button("添加桌面小组件", false, () -> WidgetSetup.show(this));
         LinearLayout.LayoutParams footer = new LinearLayout.LayoutParams(-1, -2);
         footer.bottomMargin = dp(10);
         root.addView(help, footer);
@@ -225,8 +241,8 @@ public final class MainActivity extends Activity {
             }
             count.setText(busyDirectory ? "正在更新市场目录…" : directoryFailed
                     ? "目录暂未更新 · 可点刷新" : found + " 个结果");
-            if (found == 0 && !busyDirectory) label(list, "没有匹配的市场", 15, MUTED, 12);
-            if (found > 60) label(list, "输入代码可缩小结果范围", 12, MUTED, 6);
+            if (found == 0 && !busyDirectory) label(list, "没有匹配的市场", 15, muted, 12);
+            if (found > 60) label(list, "输入代码可缩小结果范围", 12, muted, 6);
         } else {
             count.setText("我的自选  " + watchlist.size() + " / " + MarketData.WATCH_LIMIT);
             Map<String, MarketData.Quote> quotes = data.cachedQuotes(watchlist);
@@ -239,17 +255,17 @@ public final class MainActivity extends Activity {
         MarketData.Asset asset = new MarketData.Asset(id);
         LinearLayout card = stack();
         card.setPadding(dp(13), dp(9), dp(10), dp(9));
-        card.setBackground(surface(CARD, 14, LINE));
+        card.setBackground(surface(cardColor, 14, line));
 
         LinearLayout content = row();
         LinearLayout labels = stack();
-        label(labels, asset.symbol, 18, INK, 0).setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        label(labels, asset.label(), 12, MUTED, 3);
+        label(labels, asset.symbol, 18, ink, 0).setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        label(labels, asset.label(), 12, muted, 3);
         content.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         if (!market) {
             LinearLayout price = stack();
             price.setGravity(Gravity.END);
-            int color = quote == null || quote.change == null ? INK : quote.change < 0 ? RED : GREEN;
+            int color = DisplayOptions.quoteColor(this, quote, dark, ink);
             label(price, quote == null ? "—" : quote.priceLabel(), 19, color, 0).setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             if (quote != null && quote.change != null) label(price, quote.changeLabel(), 12, color, 2);
             content.addView(price);
@@ -266,7 +282,7 @@ public final class MainActivity extends Activity {
             String status = quote != null && quote.stale() ? "数据暂未更新"
                     : updated.contains(id) ? "已更新"
                     : attempted.contains(id) ? "正在重试" : "正在连接";
-            label(card, quote == null ? status : status + " · 收到 " + quote.timeLabel(), 11, MUTED, 5);
+            label(card, quote == null ? status : status + " · 收到 " + quote.timeLabel(), 11, muted, 5);
         }
         add(list, card, 7);
     }
@@ -305,14 +321,6 @@ public final class MainActivity extends Activity {
         WatchWidget.renderAll(this);
         redraw();
         refreshQuotes();
-    }
-
-    private void pinWidget() {
-        AppWidgetManager manager = getSystemService(AppWidgetManager.class);
-        if (!manager.isRequestPinAppWidgetSupported() ||
-                !manager.requestPinAppWidget(new ComponentName(this, WatchWidget.class), null, null)) {
-            toast("长按桌面 → 小组件 → Nosce Island");
-        }
     }
 
     private void refreshDirectory() {
@@ -399,7 +407,7 @@ public final class MainActivity extends Activity {
         return text;
     }
     private TextView button(String value, boolean filled, Runnable action) {
-        TextView button = text(value, 14, INK, true);
+        TextView button = text(value, 14, ink, true);
         button.setGravity(Gravity.CENTER);
         button.setPadding(dp(11), dp(4), dp(11), dp(4));
         button.setMinHeight(dp(44));
@@ -410,8 +418,8 @@ public final class MainActivity extends Activity {
         return button;
     }
     private void styleButton(TextView button, boolean filled) {
-        GradientDrawable fill = surface(filled ? INK : SUBTLE, 10, filled ? INK : LINE);
-        button.setTextColor(filled ? Color.WHITE : INK);
+        GradientDrawable fill = surface(filled ? ink : subtle, 10, filled ? ink : line);
+        button.setTextColor(filled ? (dark ? paper : Color.WHITE) : ink);
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3038866f), fill, null));
     }
     private GradientDrawable surface(int color, int radius, int outline) {

@@ -6,15 +6,28 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
 import android.widget.RemoteViews;
+import android.widget.Toast;
 
 import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class WatchWidget extends AppWidgetProvider {
+    static final String PIN_CONFIRMED = "com.cooper.nosceisland.WIDGET_ADDED";
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+
+    @Override public void onReceive(Context context, Intent intent) {
+        if (PIN_CONFIRMED.equals(intent.getAction())) {
+            renderAll(context);
+            AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            if (manager.getAppWidgetIds(new ComponentName(context, WatchWidget.class)).length > 0) {
+                Toast.makeText(context, "桌面小组件已添加", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+        super.onReceive(context, intent);
+    }
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         Context app = context.getApplicationContext();
@@ -44,8 +57,7 @@ public final class WatchWidget extends AppWidgetProvider {
         view.setTextViewText(R.id.widget_price, quote == null ? "—" : quote.priceLabel());
         view.setTextViewText(R.id.widget_status, quote == null ? "等待行情"
                 : "快照 · " + quote.timeLabel());
-        view.setTextColor(R.id.widget_price, quote != null && quote.change != null && quote.change < 0
-                ? Color.rgb(244, 170, 169) : Color.rgb(173, 226, 200));
+        view.setTextColor(R.id.widget_price, DisplayOptions.quoteColor(context, quote, true, 0xffade2c8));
         view.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 0,
                 new Intent(context, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         manager.updateAppWidget(widgetIds, view);

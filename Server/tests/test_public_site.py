@@ -1,4 +1,5 @@
 from dataclasses import replace
+from hashlib import sha256
 from fastapi.testclient import TestClient
 from nosce.main import create_app
 from nosce.database import Store
@@ -31,6 +32,13 @@ def test_public_home_assets_and_live_downloads_are_separate_from_admin(tmp_path)
         assert apk.headers['content-type'] == 'application/vnd.android.package-archive'
         assert 'attachment' in apk.headers['content-disposition']
         assert apk.content.startswith(b'PK')
+        manifest = client.get('/site-assets/android-release.json')
+        assert manifest.status_code == 200
+        assert manifest.headers['Cache-Control'] == 'no-store'
+        assert manifest.json() == {
+            'version': '0.1.0-beta.1', 'version_code': 1,
+            'path': f'/site-assets/{name}', 'sha256': sha256(apk.content).hexdigest()
+        }
         assert client.get('/site-assets/config.py').status_code == 404
         assert client.get('/admin').status_code == 200
         assert client.get('/api/public/downloads').json() == dict(mac=mac_release(), ios=None, android=None, privacy=None, terms=None)
