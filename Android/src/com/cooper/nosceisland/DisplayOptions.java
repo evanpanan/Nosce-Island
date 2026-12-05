@@ -13,6 +13,8 @@ final class DisplayOptions {
     private static final String OVERLAY_ENABLED = "overlay_enabled";
     static final String RAIL_X = "rail_x";
     static final String RAIL_Y = "rail_y";
+    static final String CAPSULE_X = "capsule_x";
+    static final String CAPSULE_Y = "capsule_y";
 
     enum OverlayStyle {
         RAIL("侧边窄条"), CAPSULE("顶部行情胶囊");
@@ -62,9 +64,13 @@ final class DisplayOptions {
     }
 
     static int quoteColor(Context context, MarketData.Quote quote, boolean dark, int neutral) {
-        if (quote == null || quote.change == null || quote.change == 0) return neutral;
+        return changeColor(context, quote == null ? null : quote.change, dark, neutral);
+    }
+
+    static int changeColor(Context context, Double change, boolean dark, int neutral) {
+        if (change == null || change == 0) return neutral;
         boolean upIsRed = settings(context).getBoolean(RED_UP, false);
-        boolean red = upIsRed == (quote.change > 0);
+        boolean red = upIsRed == (change > 0);
         if (red) return dark ? 0xfff3aaa9 : 0xffa9504f;
         return dark ? 0xffade2c8 : 0xff20674f;
     }

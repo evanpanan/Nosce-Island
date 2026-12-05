@@ -48,8 +48,6 @@ public final class TrendActivity extends Activity {
     private ProgressBar progress;
     private View badge;
     private Plot plot;
-    private int systemTop;
-    private int systemRight;
 
     static Intent intent(Context context, String id) {
         return new Intent(context, TrendActivity.class).putExtra(ASSET, id);
@@ -83,22 +81,7 @@ public final class TrendActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (column == null) return;
-        FloatingCardService.appVisible(true, this::applyOverlaySpace);
-        FloatingCardService.restoreFromActivity(this);
-        applyOverlaySpace();
-    }
-
-    @Override protected void onPause() {
-        FloatingCardService.appVisible(false, null);
-        super.onPause();
-    }
-
-    private void applyOverlaySpace() {
-        int top = ui.dp(FloatingCardService.appTopClearance());
-        int side = ui.dp(FloatingCardService.appSideClearance());
-        column.setPadding(column.getPaddingLeft(), ui.dp(12) + systemTop + top,
-                ui.dp(16) + systemRight + side, column.getPaddingBottom());
+        if (column != null) FloatingCardService.restoreFromActivity(this);
     }
 
     private ScrollView content() {
@@ -111,10 +94,8 @@ public final class TrendActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30) {
             column.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                systemTop = bars.top;
-                systemRight = bars.right;
-                view.setPadding(ui.dp(16) + bars.left, 0, ui.dp(16) + bars.right, ui.dp(20) + bars.bottom);
-                applyOverlaySpace();
+                view.setPadding(ui.dp(16) + bars.left, ui.dp(12) + bars.top,
+                        ui.dp(16) + bars.right, ui.dp(20) + bars.bottom);
                 return insets;
             });
         }

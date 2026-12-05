@@ -1,7 +1,7 @@
 package com.cooper.nosceisland;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
@@ -41,6 +42,14 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private static final int REMOVE_WIDTH = 72;
+    private static final String SHOW_SETTINGS = "show_settings";
+
+    private enum Screen { WATCHLIST, MARKET, SETTINGS }
+
+    static Intent settingsIntent(Context context) {
+        return new Intent(context, MainActivity.class).putExtra(SHOW_SETTINGS, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    }
     private IslandUi ui;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -53,14 +62,14 @@ public final class MainActivity extends Activity {
     private MarketData data;
     private List<MarketData.Asset> catalog = Collections.emptyList();
     private List<String> watchlist;
-    private boolean market;
+    private Screen screen = Screen.WATCHLIST;
     private boolean active;
     private boolean busyQuotes;
     private boolean queuedRefresh;
     private boolean busyDirectory;
     private boolean directoryFailed;
-    private LinearLayout watchTab, marketTab, filters, searchBar;
-    private TextView title, count, refresh, info, addAsset, clearSearch, overlayButton;
+    private LinearLayout watchTab, marketTab, settingsTab, filters, searchBar;
+    private TextView title, count, refresh, clearSearch, overlayButton;
     private final Map<String, QuoteCard> quoteCards = new LinkedHashMap<>();
     private final Map<String, List<Double>> sessionPrices = new LinkedHashMap<>();
     private final Map<String, Long> sessionTimes = new LinkedHashMap<>();
@@ -68,9 +77,8 @@ public final class MainActivity extends Activity {
     private EditText search;
     private LinearLayout root;
     private LinearLayout list;
-    private int systemTop;
-    private int systemRight;
     private ScrollView scroll;
+    private SettingsPanel settingsPanel;
     private WatchlistGestures gestures;
 
     @Override public void onCreate(Bundle state) {
@@ -80,36 +88,49 @@ public final class MainActivity extends Activity {
         data = new MarketData(this);
         catalog = data.cachedDirectory();
         watchlist = data.watchlist();
-        prepareView();
         if (state != null) {
-            market = state.getBoolean("market");
+            screen = Screen.valueOf(state.getString("screen", state.getBoolean("market") ? "MARKET" : "WATCHLIST"));
             venueFilter = state.getString("venue", "全部");
-            search.setText(state.getString("query", ""));
         }
+        if (getIntent().getBooleanExtra(SHOW_SETTINGS, false)) {
+            screen = Screen.SETTINGS;
+            getIntent().removeExtra(SHOW_SETTINGS);
+        }
+        prepareView(state);
+        if (state != null) search.setText(state.getString("query", ""));
         redraw();
         refreshDirectory();
     }
 
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent.getBooleanExtra(SHOW_SETTINGS, false)) {
+            intent.removeExtra(SHOW_SETTINGS);
+            switchScreen(Screen.SETTINGS);
+        }
+        setIntent(intent);
+    }
+
     @Override protected void onResume() {
         super.onResume();
-        FloatingCardService.appVisible(true, this::applyOverlaySpace);
-        FloatingCardService.restoreFromActivity(this);
-        applyOverlaySpace();
-        if (ui.dark != DisplayOptions.dark(this)) recreate();
-        else if (!market) refreshQuoteViews();
+        if (ui.dark != DisplayOptions.dark(this)) {
+            recreate();
+            return;
+        }
+        FloatingCardService.setVisibilityListener(this::refreshOverlayControls);
+        if (!settingsPanel.handlePermissionReturn()) FloatingCardService.restoreFromActivity(this);
+        refreshOverlayControls();
+        if (screen == Screen.WATCHLIST) refreshQuoteViews();
     }
 
     @Override protected void onPause() {
-        FloatingCardService.appVisible(false, null);
+        FloatingCardService.setVisibilityListener(null);
         super.onPause();
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (focused) {
-            applyOverlaySpace();
-            AndroidUpdates.focus(this, true);
-        }
+        if (focused) AndroidUpdates.focus(this, screen != Screen.SETTINGS);
     }
 
     @Override protected void onStart() {
@@ -137,23 +158,22 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
-        state.putBoolean("market", market);
+        state.putString("screen", screen.name());
+        settingsPanel.saveState(state);
         state.putString("query", search.getText().toString());
         state.putString("venue", venueFilter);
         super.onSaveInstanceState(state);
     }
 
-    private void prepareView() {
+    private void prepareView(Bundle state) {
         root = ui.column();
         root.setBackgroundColor(ui.paper);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
-                systemTop = bars.top;
-                systemRight = bars.right;
-                view.setPadding(ui.dp(16) + bars.left, 0, ui.dp(16) + bars.right, Math.max(bars.bottom, ime.bottom));
-                applyOverlaySpace();
+                view.setPadding(ui.dp(16) + bars.left, ui.dp(9) + bars.top,
+                        ui.dp(16) + bars.right, Math.max(bars.bottom, ime.bottom));
             }
             return insets;
         });
@@ -171,14 +191,6 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
 
-        info = ui.button("ⓘ", 22, this::showQuoteInfo);
-        info.setContentDescription("行情与更新说明");
-        heading.addView(info);
-        addAsset = ui.button("+", 24, () -> switchScreen(true));
-        addAsset.setContentDescription("添加自选");
-        LinearLayout.LayoutParams addPosition = new LinearLayout.LayoutParams(-2, -2);
-        addPosition.leftMargin = ui.dp(5);
-        heading.addView(addAsset, addPosition);
         refresh = ui.button("↻", 24, this::refreshDirectory);
         refresh.setContentDescription("刷新市场");
         heading.addView(refresh);
@@ -215,7 +227,7 @@ public final class MainActivity extends Activity {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
                 clearSearch.setVisibility(value.length() == 0 ? View.GONE : View.VISIBLE);
-                if (market) renderList(true);
+                if (screen == Screen.MARKET) renderList(true);
             }
             @Override public void afterTextChanged(Editable value) { }
         });
@@ -240,19 +252,22 @@ public final class MainActivity extends Activity {
         scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);
         list = ui.column();
-        gestures = new WatchlistGestures(list, ui.dp(REMOVE_WIDTH), this::moveAsset, this::toggle);
+        gestures = new WatchlistGestures(list, scroll, ui, ui.dp(REMOVE_WIDTH), this::moveAsset, this::toggle,
+                this::refreshQuoteViews);
         list.setPadding(0, ui.dp(3), 0, ui.dp(12));
         scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        settingsPanel = new SettingsPanel(this, ui, state);
+        root.addView(settingsPanel, new LinearLayout.LayoutParams(-1, 0, 1));
 
         overlayButton = ui.button("", 16, this::toggleOverlay);
         ui.add(root, overlayButton, 8);
         LinearLayout nav = ui.row();
         nav.setPadding(0, ui.dp(3), 0, ui.dp(3));
         nav.setBackground(ui.background(ui.surface, 28, ui.border));
-        watchTab = navItem(nav, IslandUi.TabIcon.WATCHLIST, "自选", () -> switchScreen(false));
-        marketTab = navItem(nav, IslandUi.TabIcon.MARKET, "市场", () -> switchScreen(true));
-        navItem(nav, IslandUi.TabIcon.SETTINGS, "设置", this::openSettings);
+        watchTab = navItem(nav, IslandUi.TabIcon.WATCHLIST, "自选", () -> switchScreen(Screen.WATCHLIST));
+        marketTab = navItem(nav, IslandUi.TabIcon.MARKET, "市场", () -> switchScreen(Screen.MARKET));
+        settingsTab = navItem(nav, IslandUi.TabIcon.SETTINGS, "设置", () -> switchScreen(Screen.SETTINGS));
         LinearLayout.LayoutParams navPosition = new LinearLayout.LayoutParams(-1, -2);
         navPosition.setMargins(ui.dp(24), ui.dp(8), ui.dp(24), ui.dp(6));
         root.addView(nav, navPosition);
@@ -292,27 +307,19 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void showQuoteInfo() {
-        new AlertDialog.Builder(this).setTitle("行情与更新")
-                .setMessage("自选显示合约标记价，涨跌为近 24 小时。走势使用历史成交收盘价。")
-                .setPositiveButton("完成", null)
-                .setNeutralButton("刷新行情", (dialog, button) -> refreshQuotes())
-                .show();
-    }
-
     private void toggleOverlay() {
         if (FloatingCardService.isRunning()) {
             FloatingCardService.disable(this);
-        } else if (android.provider.Settings.canDrawOverlays(this)) {
-            DisplayOptions.setOverlayEnabled(this, true);
-            if (!FloatingCardService.startFromActivity(this)) {
-                DisplayOptions.setOverlayEnabled(this, false);
-                toast("无法开启悬浮卡片，请检查悬浮窗权限");
-            }
         } else {
-            startActivity(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.ASK_OVERLAY, true));
+            if (!Settings.canDrawOverlays(this)) switchScreen(Screen.SETTINGS);
+            settingsPanel.enableOverlay();
         }
+        refreshOverlayControls();
+    }
+
+    private void refreshOverlayControls() {
         updateOverlayButton();
+        settingsPanel.reflectOverlay();
     }
 
     private void updateOverlayButton() {
@@ -325,54 +332,44 @@ public final class MainActivity extends Activity {
         overlayButton.setBackground(ui.interactive(running ? ui.tint : ui.accent, 22, Color.TRANSPARENT));
     }
 
-    private void openSettings() {
-        hideKeyboard();
-        startActivity(new Intent(this, SettingsActivity.class));
-    }
-
     private void hideKeyboard() {
         ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(), 0);
         search.clearFocus();
     }
 
-    private void applyOverlaySpace() {
-        int top = ui.dp(FloatingCardService.appTopClearance());
-        int side = ui.dp(FloatingCardService.appSideClearance());
-        root.setPadding(root.getPaddingLeft(), systemTop + ui.dp(9) + top,
-                ui.dp(16) + systemRight + side, root.getPaddingBottom());
-        updateOverlayButton();
-    }
-
-    private void switchScreen(boolean showMarket) {
-        if (market == showMarket) return;
+    private void switchScreen(Screen next) {
+        if (screen == next) return;
         gestures.close();
-        market = showMarket;
-        if (!market) hideKeyboard();
+        if (next != Screen.MARKET) hideKeyboard();
+        screen = next;
         redraw();
-        scroll.scrollTo(0, 0);
+        if (next != Screen.SETTINGS) scroll.scrollTo(0, 0);
     }
 
     private void redraw() {
-        styleTab(watchTab, !market);
+        boolean market = screen == Screen.MARKET;
+        boolean settings = screen == Screen.SETTINGS;
+        styleTab(watchTab, screen == Screen.WATCHLIST);
         styleTab(marketTab, market);
-        title.setText(market ? "市场" : "自选");
-        info.setVisibility(market ? View.GONE : View.VISIBLE);
-        addAsset.setVisibility(market ? View.GONE : View.VISIBLE);
+        styleTab(settingsTab, settings);
+        title.setText(settings ? "设置" : market ? "市场" : "自选");
         refresh.setVisibility(market ? View.VISIBLE : View.GONE);
-        overlayButton.setVisibility(market ? View.GONE : View.VISIBLE);
+        overlayButton.setVisibility(screen == Screen.WATCHLIST ? View.VISIBLE : View.GONE);
         updateOverlayButton();
         searchBar.setVisibility(market ? View.VISIBLE : View.GONE);
         clearSearch.setVisibility(search.length() == 0 ? View.GONE : View.VISIBLE);
         filters.setVisibility(market ? View.VISIBLE : View.GONE);
+        count.setVisibility(settings ? View.GONE : View.VISIBLE);
+        scroll.setVisibility(settings ? View.GONE : View.VISIBLE);
+        settingsPanel.setVisibility(settings ? View.VISIBLE : View.GONE);
         styleFilters();
         updateRefreshButton();
-        renderList(false);
+        if (!settings) renderList(false);
     }
 
     private void updateRefreshButton() {
-        boolean busy = market ? busyDirectory : busyQuotes;
-        refresh.setEnabled(!busy);
-        refresh.setAlpha(busy ? .55f : 1f);
+        refresh.setEnabled(!busyDirectory);
+        refresh.setAlpha(busyDirectory ? .55f : 1f);
     }
 
     private void renderList(boolean resetScroll) {
@@ -380,7 +377,7 @@ public final class MainActivity extends Activity {
         int offset = resetScroll ? 0 : scroll.getScrollY();
         list.removeAllViews();
         quoteCards.clear();
-        if (market) {
+        if (screen == Screen.MARKET) {
             renderMarket();
         } else {
             count.setText("我的自选  " + watchlist.size() + " / " + MarketData.WATCH_LIMIT);
@@ -523,7 +520,7 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshQuoteViews() {
-        if (quoteCards.isEmpty()) return;
+        if (quoteCards.isEmpty() || gestures.dragging()) return;
         Map<String, MarketData.Quote> quotes = data.cachedQuotes(watchlist);
         for (Map.Entry<String, QuoteCard> entry : quoteCards.entrySet()) {
             String id = entry.getKey();
@@ -641,7 +638,7 @@ public final class MainActivity extends Activity {
         if (busyDirectory || isDestroyed()) return;
         busyDirectory = true;
         directoryFailed = false;
-        if (market) redraw();
+        if (screen == Screen.MARKET) redraw();
         directoryWorker.execute(() -> {
             List<MarketData.Asset> found;
             try { found = data.refreshDirectory(); }
@@ -652,7 +649,7 @@ public final class MainActivity extends Activity {
                 busyDirectory = false;
                 directoryFailed = result == null;
                 if (result != null) catalog = result;
-                if (market) redraw();
+                if (screen == Screen.MARKET) redraw();
             });
         });
     }
@@ -677,7 +674,7 @@ public final class MainActivity extends Activity {
                 updated.removeAll(request);
                 updated.addAll(completed);
                 collectSessionSamples(completed);
-                if (!market) refreshQuoteViews();
+                if (screen == Screen.WATCHLIST) refreshQuoteViews();
                 updateRefreshButton();
                 if (!active) return;
                 if (queuedRefresh) {

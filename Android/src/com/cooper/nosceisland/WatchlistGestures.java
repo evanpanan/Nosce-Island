@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.ScrollView;
 
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -17,26 +18,38 @@ final class WatchlistGestures {
     private static final int MOVE_DOWN = View.generateViewId();
     private static final int REMOVE = View.generateViewId();
     private final ViewGroup rows;
+    private final ScrollView viewport;
     private final int slop;
     private final int actionWidth;
+    private final int scrollEdge;
+    private final int scrollStep;
     private final BiConsumer<String, String> move;
     private final Consumer<String> remove;
+    private final Runnable finished;
+    private final Runnable autoScroll = this::advanceScroll;
     private Row dragged;
-    private Row hovered;
+    private Row previewed;
     private Row drop;
+    private float pointerInViewport;
     private String revealed;
     private boolean touching;
 
-    WatchlistGestures(ViewGroup rows, int actionWidth, BiConsumer<String, String> move, Consumer<String> remove) {
+    WatchlistGestures(ViewGroup rows, ScrollView viewport, IslandUi ui, int actionWidth,
+            BiConsumer<String, String> move, Consumer<String> remove, Runnable finished) {
         this.rows = rows;
+        this.viewport = viewport;
         this.actionWidth = actionWidth;
+        scrollEdge = ui.dp(44);
+        scrollStep = ui.dp(8);
         this.move = move;
         this.remove = remove;
+        this.finished = finished;
         slop = ViewConfiguration.get(rows.getContext()).getScaledTouchSlop();
         rows.setOnDragListener((view, event) -> handleDrag(event));
     }
 
     boolean interacting() { return touching || dragged != null; }
+    boolean dragging() { return dragged != null; }
 
     void attach(View wrapper, View card, View delete, String id, boolean canRemove) {
         Row row = new Row(id, wrapper, card, delete, canRemove);
@@ -107,38 +120,101 @@ final class WatchlistGestures {
     }
 
     private Row targetAt(float y) {
-        Row last = null;
-        for (int index = 0; index < rows.getChildCount(); index++) {
-            Row child = rowAt(index);
-            if (child == null) continue;
-            last = child;
-            if (y < child.wrapper.getBottom()) break;
+        int index = rows.indexOfChild(dragged.wrapper);
+        Row target = dragged;
+        for (int previous = index - 1; previous >= 0; previous--) {
+            Row candidate = rowAt(previous);
+            if (candidate == null || y >= center(candidate)) break;
+            target = candidate;
         }
-        return last;
+        for (int next = index + 1; next < rows.getChildCount(); next++) {
+            Row candidate = rowAt(next);
+            if (candidate == null || y <= center(candidate)) break;
+            target = candidate;
+        }
+        return target;
     }
 
-    private void highlight(Row next) {
-        if (hovered == next) return;
-        if (hovered != null) hovered.wrapper.setAlpha(1);
-        hovered = next;
-        if (hovered != null && hovered != dragged) hovered.wrapper.setAlpha(0.65f);
+    private int center(Row row) { return row.wrapper.getTop() + row.wrapper.getHeight() / 2; }
+
+    private void preview(Row target) {
+        if (previewed == target) return;
+        previewed = target;
+        int sourceIndex = rows.indexOfChild(dragged.wrapper);
+        int targetIndex = target == null ? sourceIndex : rows.indexOfChild(target.wrapper);
+        int extent = dragged.wrapper.getHeight();
+        ViewGroup.LayoutParams layout = dragged.wrapper.getLayoutParams();
+        if (layout instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) layout;
+            extent += margins.topMargin + margins.bottomMargin;
+        }
+        for (int index = 0; index < rows.getChildCount(); index++) {
+            Row row = rowAt(index);
+            if (row == null) continue;
+            int offset = 0;
+            if (row == dragged && target != null) {
+                offset = targetIndex > sourceIndex ? target.wrapper.getBottom() - row.wrapper.getBottom()
+                        : target.wrapper.getTop() - row.wrapper.getTop();
+            } else if (index > sourceIndex && index <= targetIndex) {
+                offset = -extent;
+            } else if (index >= targetIndex && index < sourceIndex) {
+                offset = extent;
+            }
+            row.wrapper.setTranslationY(offset);
+        }
+        dragged.wrapper.setAlpha(target == null ? 1f : .24f);
+    }
+
+    private void followDrag(float y) {
+        pointerInViewport = y + rows.getTop() - viewport.getScrollY();
+        preview(targetAt(y));
+        viewport.removeCallbacks(autoScroll);
+        scheduleScroll();
+    }
+
+    private int scrollDirection() {
+        if (pointerInViewport < scrollEdge) return -1;
+        if (pointerInViewport > viewport.getHeight() - scrollEdge) return 1;
+        return 0;
+    }
+
+    private void scheduleScroll() {
+        int direction = scrollDirection();
+        if (direction != 0 && viewport.canScrollVertically(direction)) viewport.postOnAnimation(autoScroll);
+    }
+
+    private void advanceScroll() {
+        if (dragged == null || previewed == null) return;
+        int direction = scrollDirection();
+        if (direction == 0 || !viewport.canScrollVertically(direction)) return;
+        viewport.scrollBy(0, direction * scrollStep);
+        preview(targetAt(pointerInViewport + viewport.getScrollY() - rows.getTop()));
+        scheduleScroll();
     }
 
     private boolean handleDrag(DragEvent event) {
         if (dragged == null || event.getLocalState() != dragged) return false;
         switch (event.getAction()) {
-            case DragEvent.ACTION_DRAG_STARTED: return true;
-            case DragEvent.ACTION_DRAG_LOCATION: highlight(targetAt(event.getY())); return true;
-            case DragEvent.ACTION_DRAG_EXITED: highlight(null); return true;
-            case DragEvent.ACTION_DROP: drop = targetAt(event.getY()); return drop != null;
+            case DragEvent.ACTION_DRAG_STARTED: preview(dragged); return true;
+            case DragEvent.ACTION_DRAG_LOCATION: followDrag(event.getY()); return true;
+            case DragEvent.ACTION_DRAG_EXITED:
+                viewport.removeCallbacks(autoScroll);
+                preview(null);
+                return true;
+            case DragEvent.ACTION_DROP:
+                viewport.removeCallbacks(autoScroll);
+                drop = targetAt(event.getY());
+                return true;
             case DragEvent.ACTION_DRAG_ENDED:
                 Row source = dragged;
                 Row target = drop;
-                highlight(null);
+                viewport.removeCallbacks(autoScroll);
+                preview(null);
                 dragged = null;
                 drop = null;
                 touching = false;
                 if (event.getResult() && target != null && target != source) move.accept(source.id, target.id);
+                else finished.run();
                 return true;
             default: return true;
         }

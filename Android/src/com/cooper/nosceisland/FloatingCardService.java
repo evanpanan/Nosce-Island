@@ -31,6 +31,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -50,7 +51,6 @@ public final class FloatingCardService extends Service {
     private static final int SURFACE = 0xff17382e;
     private static volatile boolean running;
     private static FloatingCardService activeService;
-    private static boolean appVisible;
     private static Runnable visibilityChanged;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -61,6 +61,7 @@ public final class FloatingCardService extends Service {
     private WindowManager.LayoutParams params;
     private LinearLayout card;
     private final List<QuoteRow> rows = new ArrayList<>();
+    private final Map<String, OverlayPriceMovement> movements = new HashMap<>();
     private DisplayOptions.OverlayStyle style;
     private MarketData data;
     private SharedPreferences options;
@@ -101,21 +102,8 @@ public final class FloatingCardService extends Service {
         context.stopService(new Intent(context, FloatingCardService.class));
     }
 
-    static int appTopClearance() {
-        return activeService != null && activeService.card != null && activeService.isCapsule()
-                ? CAPSULE_HEIGHT + 2 * SETTINGS_MARGIN : 0;
-    }
-
-    static int appSideClearance() {
-        return activeService != null && activeService.card != null && !activeService.isCapsule()
-                ? RAIL_WIDTH + SETTINGS_MARGIN : 0;
-    }
-
-    static void appVisible(boolean visible, Runnable listener) {
+    static void setVisibilityListener(Runnable listener) {
         visibilityChanged = listener;
-        if (appVisible == visible) return;
-        appVisible = visible;
-        if (activeService != null && activeService.card != null) activeService.reposition();
     }
 
     @Override public void onCreate() {
@@ -161,7 +149,7 @@ public final class FloatingCardService extends Service {
         notifications.createNotificationChannel(new NotificationChannel(CHANNEL, "悬浮卡片",
                 NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this, 1,
-                new Intent(this, SettingsActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                MainActivity.settingsIntent(this),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         PendingIntent close = PendingIntent.getService(this, 2,
                 new Intent(this, FloatingCardService.class).setAction(STOP),
@@ -198,7 +186,7 @@ public final class FloatingCardService extends Service {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT);
         params.setTitle("Nosce Island · " + style.label);
-        params.gravity = capsule ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.TOP | Gravity.LEFT;
+        params.gravity = Gravity.TOP | Gravity.LEFT;
         placeCard();
         try {
             manager.addView(surface, params);
@@ -235,7 +223,6 @@ public final class FloatingCardService extends Service {
             row.view.addView(row.amount, new LinearLayout.LayoutParams(-1, dp(18)));
             row.view.addView(row.change, new LinearLayout.LayoutParams(-1, dp(15)));
             row.view.addView(row.title, new LinearLayout.LayoutParams(-1, dp(13)));
-            row.view.setOnTouchListener(new RailDrag());
             surface.addView(row.view, new LinearLayout.LayoutParams(-1, dp(RAIL_ROW_HEIGHT)));
             rows.add(row);
         }
@@ -261,6 +248,7 @@ public final class FloatingCardService extends Service {
             view.setGravity(Gravity.CENTER);
             view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             view.setOnClickListener(item -> openTrend(id));
+            view.setOnTouchListener(new OverlayDrag());
             title = text(capsule ? 11 : 10, PALE, true);
             amount = text(capsule ? 14 : 13, INK, true);
             change = text(capsule ? 12 : 11, PALE, false);
@@ -279,14 +267,14 @@ public final class FloatingCardService extends Service {
         }
     }
 
-    private final class RailDrag implements View.OnTouchListener {
+    private final class OverlayDrag implements View.OnTouchListener {
         private final int slop = ViewConfiguration.get(FloatingCardService.this).getScaledTouchSlop();
         private float startX, startY;
         private int originalX, originalY;
         private boolean moved;
 
         @Override public boolean onTouch(View view, MotionEvent event) {
-            if (appVisible || options.getBoolean(DisplayOptions.LOCKED, false)) return false;
+            if (options.getBoolean(DisplayOptions.LOCKED, false)) return false;
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     startX = event.getRawX();
@@ -318,8 +306,10 @@ public final class FloatingCardService extends Service {
         }
 
         private void savePosition() {
-            options.edit().putInt(DisplayOptions.RAIL_X, params.x)
-                    .putInt(DisplayOptions.RAIL_Y, params.y).apply();
+            options.edit()
+                    .putInt(isCapsule() ? DisplayOptions.CAPSULE_X : DisplayOptions.RAIL_X, params.x)
+                    .putInt(isCapsule() ? DisplayOptions.CAPSULE_Y : DisplayOptions.RAIL_Y, params.y)
+                    .apply();
         }
     }
 
@@ -332,9 +322,14 @@ public final class FloatingCardService extends Service {
             String delta = quote == null ? "—" : quote.percentageLabel();
             row.change.setText(delta);
             boolean stale = quote != null && quote.stale();
-            int color = stale ? PALE : DisplayOptions.quoteColor(this, quote, true, INK);
-            row.amount.setTextColor(color);
-            row.change.setTextColor(color);
+            Double amountChange = quote == null ? null : quote.change;
+            if (quote != null) {
+                int direction = movements.computeIfAbsent(row.id, id -> new OverlayPriceMovement())
+                        .update(quote.price, quote.receivedAt);
+                if (direction != 0) amountChange = (double) direction;
+            }
+            row.amount.setTextColor(stale ? PALE : DisplayOptions.changeColor(this, amountChange, true, INK));
+            row.change.setTextColor(stale ? PALE : DisplayOptions.quoteColor(this, quote, true, INK));
             String price = quote == null ? "—" : quote.priceLabel(row.id);
             row.view.setContentDescription(row.id + "，" + price + "，" + delta
                     + (stale ? "，数据暂未更新" : "") + "，查看走势");
@@ -345,6 +340,7 @@ public final class FloatingCardService extends Service {
         List<String> current = data.watchlist();
         if (current.equals(watchlist)) return;
         watchlist = current;
+        movements.keySet().retainAll(watchlist);
         if (card == null) return;
         if (style != requestedStyle()) {
             showCard();
@@ -398,15 +394,15 @@ public final class FloatingCardService extends Service {
     }
 
     private void placeCard() {
+        int right = screenSize()[0] - params.width;
         if (isCapsule()) {
-            params.x = 0;
-            params.y = dp(SETTINGS_MARGIN);
+            params.x = options.getInt(DisplayOptions.CAPSULE_X, right / 2);
+            params.y = options.getInt(DisplayOptions.CAPSULE_Y, dp(SETTINGS_MARGIN));
         } else {
-            int right = screenSize()[0] - params.width - dp(SETTINGS_MARGIN);
-            params.x = appVisible ? right : options.getInt(DisplayOptions.RAIL_X, right);
-            params.y = appVisible ? dp(SETTINGS_MARGIN) : options.getInt(DisplayOptions.RAIL_Y, dp(84));
-            clamp(params, params.height);
+            params.x = options.getInt(DisplayOptions.RAIL_X, right - dp(SETTINGS_MARGIN));
+            params.y = options.getInt(DisplayOptions.RAIL_Y, dp(84));
         }
+        clamp(params, params.height);
     }
 
     private void syncWindow() {
@@ -414,7 +410,7 @@ public final class FloatingCardService extends Service {
         params.alpha = DisplayOptions.opacity(this) / 100f;
         params.width = overlayWidth();
         params.height = overlayHeight();
-        if (!isCapsule()) clamp(params, params.height);
+        clamp(params, params.height);
         try {
             manager.updateViewLayout(card, params);
         } catch (SecurityException | IllegalArgumentException error) {
