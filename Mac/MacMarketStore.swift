@@ -136,13 +136,24 @@ func tr(_ chinese: String, _ english: String) -> String {
             defer { self.loadingCatalog = false }
             var merged = Dictionary(self.catalog.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
             var received = false
-            if let meta = try? await PublicMarketFeed.info(["type":"meta"], as: HLMeta.self) {
-                for asset in meta.universe where asset.isDelisted != true {
-                    let item = PublicMarketFeed.hlInstrument(asset.name, dex: ""); merged[item.id] = item
-                }; received = true
-            }
+            let hyperliquidCatalog = try? await PublicMarketFeed.hlCatalog()
             guard !Task.isCancelled else { return }
-            self.publishCatalog(merged)
+            if let hyperliquidCatalog {
+                merged = merged.filter { !$0.key.hasPrefix("hl:") }
+                for item in hyperliquidCatalog { merged[item.id] = item }
+                received = true
+                self.publishCatalog(merged)
+            } else {
+                // Recover the default venue and Trade.xyz individually if the aggregate request fails.
+                for dex in ["", "xyz"] {
+                    let items = try? await PublicMarketFeed.hlCatalog(dex: dex)
+                    guard !Task.isCancelled else { return }
+                    guard let items else { continue }
+                    for item in items { merged[item.id] = item }
+                    received = true
+                    self.publishCatalog(merged)
+                }
+            }
             if let data = try? await PublicMarketFeed.get("/fapi/v1/exchangeInfo"), let exchange = try? JSONDecoder().decode(PublicMarketFeed.BinanceExchange.self, from: data) {
                 for asset in exchange.symbols { if let item = asset.instrument { merged[item.id] = item } }; received = true
             }
@@ -150,7 +161,9 @@ func tr(_ chinese: String, _ english: String) -> String {
             self.publishCatalog(merged)
             do {
                 let (items, _) = try await self.api.catalog()
-                for item in items { merged[item.id] = item }
+                for item in items where hyperliquidCatalog == nil || !item.id.hasPrefix("hl:") {
+                    merged[item.id] = item
+                }
                 switch self.api.stockStatus {
                 case "restricted": self.stockNotice = tr("这台 Mac 尚未获得美股个人测试权限。请在设置中复制用户编号并在后台授权。", "This Mac is not authorized for personal US testing. Copy its user ID in Settings and authorize it in admin.")
                 case "not_configured": self.stockNotice = tr("美股个人测试尚未配置。", "Personal US stock testing is not configured.")
@@ -166,8 +179,8 @@ func tr(_ chinese: String, _ english: String) -> String {
         }
     }
     private func publishCatalog(_ values: [String: Instrument]) {
-        catalogRevision += 1
         catalog = values.values.sorted { $0.symbol == $1.symbol ? $0.id < $1.id : $0.symbol < $1.symbol }
+        catalogRevision += 1
         if let data = try? JSONEncoder().encode(catalog) { UserDefaults.standard.set(data, forKey: "mac.catalog") }
     }
     private func accept(_ quote: IslandQuote, allowed: Set<String>) {
