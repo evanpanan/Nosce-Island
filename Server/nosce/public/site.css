@@ -75,3 +75,11 @@
 
 @media(max-width:760px){.mac-float{top:17%}}
 @media(max-width:360px){.mac-float{top:28px}.mac-float-footer,.mac-dock{display:none}}
+
+/* The hero needs one action and the product itself. */
+.hero-stage{min-height:0;padding:48px 28px 28px}
+.hero-stage .phone-motion{margin-top:0}
+.hero-stage .asset-switch{margin-top:24px}
+.hero-stage .demo-note{margin-top:14px}
+.hero-actions{gap:0}
+@media(max-width:760px){.hero-stage{min-height:0;padding:32px 16px 24px}.hero-stage .asset-switch{margin-top:20px}}

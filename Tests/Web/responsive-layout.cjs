@@ -8,7 +8,7 @@ const macRelease={version,minimum_macos:'14.0',architectures:['arm64','x86_64'],
 for(const width of [320,360,375,390,402,430,768,1024,1440]){
  const page=await browser.newPage({viewport:{width,height:900},isMobile:width<761,hasTouch:width<761});
  await page.route('**/*',route=>{let p=new URL(route.request().url()).pathname;if(p==='/site-assets/mac-release.json')return route.fulfill({json:macRelease});if(p==='/api/public/downloads')return route.fulfill({json:{mac:macRelease}});if(p.startsWith('/api/'))return route.fulfill({json:{}});let file=path.join(__dirname,'../../Server/nosce/public',p==='/'?'index.html':p.replace('/site-assets/',''));if(!fs.existsSync(file))return route.abort();return route.fulfill({path:file});});
- await page.goto('http://nosce.test');await page.locator('[data-feed-mode=demo]').click();
+ await page.goto('http://nosce.test');
  for(const size of ['small','medium','large']){
  await page.locator('button[data-size='+size+']').click();await page.waitForTimeout(550);
  const bounds=await page.evaluate(()=>{const card=document.querySelector('.market-widget'),stage=document.querySelector('.widget-stage');const c=card.getBoundingClientRect(),s=stage.getBoundingClientRect();return {left:c.left,right:c.right,top:c.top,bottom:c.bottom,sl:s.left,sr:s.right,st:s.top,sb:s.bottom,overflow:card.scrollWidth-card.clientWidth}});
