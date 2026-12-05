@@ -11,7 +11,7 @@ ASSETS = {'site.css': 'text/css', 'site.js': 'text/javascript', 'hero-texture.js
 ASSETS.update({f'asset-{symbol}.svg': 'image/svg+xml' for symbol in ('btc', 'eth', 'sol', 'bnb', 'xrp', 'doge', 'ada', 'avax', 'link', 'usdt', 'usdc', 'aapl', 'tsla', 'msft', 'googl', 'amzn', 'meta', 'nvda')})
 ASSETS['asset-xmax.png'] = 'image/png'
 ASSETS['mac-release.json'] = 'application/json'
-for published in ('0.1.0-beta.1', '0.1.0-beta.4'):
+for published in ('0.1.0-beta.1', '0.1.0-beta.4', '0.1.0-beta.14'):
     ASSETS[f'Nosce-Island-Android-{published}.apk'] = 'application/vnd.android.package-archive'
 ANDROID_RELEASE = android_release()
 if ANDROID_RELEASE:

@@ -1,3 +1,5 @@
 <resources>
     <string name="widget_description">Instantánea del primer activo de la lista</string>
+    <string name="refresh_quotes">Actualizar cotizaciones</string>
+    <string name="refreshing_quotes">Actualizando cotizaciones…</string>
 </resources>

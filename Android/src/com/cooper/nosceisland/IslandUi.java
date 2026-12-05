@@ -149,7 +149,7 @@ final class IslandUi {
                 super.onDraw(canvas);
                 canvas.save();
                 canvas.scale(getWidth() / 24f, getHeight() / 24f);
-                paint.setColor(accent);
+                paint.setColor(isSelected() ? ink : accent);
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(1.65f);
                 paint.setStrokeCap(Paint.Cap.ROUND);

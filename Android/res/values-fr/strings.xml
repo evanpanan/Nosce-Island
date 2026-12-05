@@ -1,3 +1,5 @@
 <resources>
     <string name="widget_description">Instantané du premier actif suivi</string>
+    <string name="refresh_quotes">Actualiser les cours</string>
+    <string name="refreshing_quotes">Actualisation des cours…</string>
 </resources>

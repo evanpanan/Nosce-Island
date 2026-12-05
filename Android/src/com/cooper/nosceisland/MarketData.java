@@ -137,9 +137,11 @@ final class MarketData {
         Map<String, Asset> assets = new LinkedHashMap<>();
         List<Asset> cached = cachedDirectory();
         IOException primaryFailure = null;
+        boolean refreshed = false;
         try {
             JSONArray metas = new JSONArray(request(new JSONObject().put("type", "allPerpMetas")));
             for (int i = 0; i < metas.length(); i++) addAssets(assets, metas.getJSONObject(i), "");
+            refreshed = !assets.isEmpty();
         } catch (IOException | JSONException error) {
             primaryFailure = new IOException("Hyperliquid directory unavailable", error);
             for (Asset entry : cached) if (!isBinance(entry.id)) assets.put(entry.id, entry);
@@ -147,6 +149,7 @@ final class MarketData {
                 try {
                     JSONObject meta = new JSONObject(request(new JSONObject().put("type", "meta").put("dex", venue)));
                     addAssets(assets, meta, venue);
+                    refreshed |= meta.getJSONArray("universe").length() > 0;
                 } catch (IOException | JSONException ignored) {
                     // Leave each venue's cached assets available if its individual request fails.
                 }
@@ -166,12 +169,13 @@ final class MarketData {
                 String id = "bn:" + symbol;
                 assets.put(id, new Asset(id));
             }
+            refreshed |= list.length() > 0;
         } catch (IOException | JSONException ignored) {
             for (Asset entry : cached) if (isBinance(entry.id)) assets.put(entry.id, entry);
         }
-        if (assets.isEmpty()) {
+        if (!refreshed || assets.isEmpty()) {
             if (primaryFailure != null) throw primaryFailure;
-            throw new IOException("Empty public market directory");
+            throw new IOException("No updated public market directory");
         }
 
         List<Asset> sorted = new ArrayList<>(assets.values());

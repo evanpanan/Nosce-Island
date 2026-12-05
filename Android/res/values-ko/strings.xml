@@ -1,3 +1,5 @@
 <resources>
     <string name="widget_description">첫 관심 자산의 시세 스냅샷</string>
+    <string name="refresh_quotes">시세 새로고침</string>
+    <string name="refreshing_quotes">시세 새로고침 중…</string>
 </resources>

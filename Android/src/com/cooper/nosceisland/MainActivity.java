@@ -73,6 +73,7 @@ public final class MainActivity extends Activity {
     private boolean busyQuotes;
     private boolean queuedRefresh;
     private boolean busyDirectory;
+    private boolean watchRefreshQueued, watchRefreshRunning, marketRefreshRequested;
     private boolean directoryFailed;
     private LinearLayout watchTab, marketTab, settingsTab, filters, searchBar;
     private TextView title, count, refresh, clearSearch, overlayButton;
@@ -84,6 +85,9 @@ public final class MainActivity extends Activity {
     private LinearLayout root;
     private LinearLayout list;
     private ScrollView scroll;
+    private FrostedTabBar bottomTabs;
+    private PullToRefresh pull;
+    private Context localized;
     private SettingsPanel settingsPanel;
     private WatchlistGestures gestures;
     private LinearLayout undoBar;
@@ -94,6 +98,9 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         ui = new IslandUi(this);
+        android.content.res.Configuration language = new android.content.res.Configuration(getResources().getConfiguration());
+        language.setLocale(IslandLanguage.locale(this));
+        localized = createConfigurationContext(language);
         setTheme(ui.dark ? R.style.IslandDarkTheme : R.style.IslandTheme);
         super.onCreate(state);
         data = new MarketData(this);
@@ -209,7 +216,7 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
 
-        refresh = ui.button("↻", 24, this::refreshDirectory);
+        refresh = ui.button("↻", 24, () -> pull.begin());
         refresh.setContentDescription(IslandLanguage.text(this, "刷新市场"));
         heading.addView(refresh);
         ui.add(root, heading, 6);
@@ -258,6 +265,7 @@ public final class MainActivity extends Activity {
                 styleFilters();
                 renderList(true);
             });
+            filter.setTag(source);
             LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(-2, -2);
             spacing.rightMargin = ui.dp(6);
             filters.addView(filter, spacing);
@@ -268,13 +276,17 @@ public final class MainActivity extends Activity {
 
         scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
+        scroll.setFillViewport(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setVerticalScrollBarEnabled(false);
         list = ui.column();
         gestures = new WatchlistGestures(list, scroll, ui, this::moveAsset, this::removeFromWatchlist,
                 this::refreshQuoteViews);
         list.setPadding(0, ui.dp(3), 0, ui.dp(12));
         scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        pull = new PullToRefresh(this, scroll, ui, this::requestVisibleRefresh);
+        updatePullPage();
+        root.addView(pull, new LinearLayout.LayoutParams(-1, 0, 1));
         settingsPanel = new SettingsPanel(this, ui, state);
         root.addView(settingsPanel, new LinearLayout.LayoutParams(-1, 0, 1));
 
@@ -289,15 +301,13 @@ public final class MainActivity extends Activity {
         undoBar.addView(undoMessage, new LinearLayout.LayoutParams(0, -2, 1));
         undoBar.addView(ui.button(IslandLanguage.text(this, "撤销"), 14, this::undoRemove));
         ui.add(root, undoBar, 6);
-        LinearLayout nav = ui.row();
-        nav.setPadding(0, ui.dp(3), 0, ui.dp(3));
-        nav.setBackground(ui.background(ui.surface, 28, ui.border));
-        watchTab = navItem(nav, IslandUi.TabIcon.WATCHLIST, IslandLanguage.text(this, "自选"), () -> switchScreen(Screen.WATCHLIST));
-        marketTab = navItem(nav, IslandUi.TabIcon.MARKET, IslandLanguage.text(this, "市场"), () -> switchScreen(Screen.MARKET));
-        settingsTab = navItem(nav, IslandUi.TabIcon.SETTINGS, IslandLanguage.text(this, "设置"), () -> switchScreen(Screen.SETTINGS));
+        bottomTabs = new FrostedTabBar(this, ui);
+        watchTab = navItem(bottomTabs, IslandUi.TabIcon.WATCHLIST, IslandLanguage.text(this, "自选"), () -> switchScreen(Screen.WATCHLIST));
+        marketTab = navItem(bottomTabs, IslandUi.TabIcon.MARKET, IslandLanguage.text(this, "市场"), () -> switchScreen(Screen.MARKET));
+        settingsTab = navItem(bottomTabs, IslandUi.TabIcon.SETTINGS, IslandLanguage.text(this, "设置"), () -> switchScreen(Screen.SETTINGS));
         LinearLayout.LayoutParams navPosition = new LinearLayout.LayoutParams(-1, -2);
         navPosition.setMargins(ui.dp(24), ui.dp(8), ui.dp(24), ui.dp(6));
-        root.addView(nav, navPosition);
+        root.addView(bottomTabs, navPosition);
     }
 
     private LinearLayout navItem(LinearLayout parent, IslandUi.TabIcon icon, String label, Runnable action) {
@@ -305,6 +315,7 @@ public final class MainActivity extends Activity {
         tab.setGravity(Gravity.CENTER);
         tab.setMinimumHeight(ui.dp(54));
         tab.setContentDescription(label);
+        tab.setBackground(ui.interactive(Color.TRANSPARENT, 24, Color.TRANSPARENT));
         tab.setFocusable(true);
         tab.setOnClickListener(view -> action.run());
         tab.addView(ui.tabIcon(icon), new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)));
@@ -312,21 +323,15 @@ public final class MainActivity extends Activity {
         caption.setGravity(Gravity.CENTER);
         tab.addView(caption, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(0, -2, 1);
-        position.setMargins(ui.dp(5), 0, ui.dp(5), 0);
+        position.setMargins(ui.dp(3), 0, ui.dp(3), 0);
         parent.addView(tab, position);
-        styleTab(tab, false);
         return tab;
-    }
-
-    private void styleTab(LinearLayout tab, boolean selected) {
-        tab.setSelected(selected);
-        tab.setBackground(ui.interactive(selected ? ui.tint : Color.TRANSPARENT, 24, Color.TRANSPARENT));
     }
 
     private void styleFilters() {
         for (int index = 0; index < filters.getChildCount(); index++) {
             TextView item = (TextView) filters.getChildAt(index);
-            boolean selected = item.getText().toString().equals(venueFilter);
+            boolean selected = venueFilter.equals(item.getTag());
             item.setSelected(selected);
             item.setTextColor(selected ? ui.accent : ui.secondary);
             item.setBackground(ui.interactive(selected ? ui.tint : Color.TRANSPARENT, 20,
@@ -369,6 +374,7 @@ public final class MainActivity extends Activity {
         gestures.close();
         if (next != Screen.MARKET) hideKeyboard();
         screen = next;
+        updatePullPage();
         redraw();
         if (next != Screen.SETTINGS) scroll.scrollTo(0, 0);
     }
@@ -376,9 +382,10 @@ public final class MainActivity extends Activity {
     private void redraw() {
         boolean market = screen == Screen.MARKET;
         boolean settings = screen == Screen.SETTINGS;
-        styleTab(watchTab, screen == Screen.WATCHLIST);
-        styleTab(marketTab, market);
-        styleTab(settingsTab, settings);
+        watchTab.setSelected(screen == Screen.WATCHLIST);
+        marketTab.setSelected(market);
+        settingsTab.setSelected(settings);
+        bottomTabs.select(screen.ordinal());
         title.setText(settings ? IslandLanguage.text(this, "设置") : market ? IslandLanguage.text(this, "市场") : IslandLanguage.text(this, "自选"));
         refresh.setVisibility(market ? View.VISIBLE : View.GONE);
         overlayButton.setVisibility(screen == Screen.WATCHLIST ? View.VISIBLE : View.GONE);
@@ -387,7 +394,7 @@ public final class MainActivity extends Activity {
         clearSearch.setVisibility(search.length() == 0 ? View.GONE : View.VISIBLE);
         filters.setVisibility(market ? View.VISIBLE : View.GONE);
         count.setVisibility(settings ? View.GONE : View.VISIBLE);
-        scroll.setVisibility(settings ? View.GONE : View.VISIBLE);
+        pull.setVisibility(settings ? View.GONE : View.VISIBLE);
         settingsPanel.setVisibility(settings ? View.VISIBLE : View.GONE);
         styleFilters();
         updateRefreshButton();
@@ -395,8 +402,8 @@ public final class MainActivity extends Activity {
     }
 
     private void updateRefreshButton() {
-        refresh.setEnabled(!busyDirectory);
-        refresh.setAlpha(busyDirectory ? .55f : 1f);
+        refresh.setEnabled(!marketRefreshRequested);
+        refresh.setAlpha(marketRefreshRequested ? .55f : 1f);
     }
 
     private void renderList(boolean resetScroll) {
@@ -691,6 +698,25 @@ public final class MainActivity extends Activity {
         refreshQuotes();
     }
 
+    private void updatePullPage() {
+        boolean market = screen == Screen.MARKET;
+        pull.setLabels(market ? IslandLanguage.text(this, "刷新市场") : localized.getString(R.string.refresh_quotes),
+                market ? IslandLanguage.text(this, "正在更新市场目录…") : localized.getString(R.string.refreshing_quotes));
+        pull.showPage(market ? marketRefreshRequested
+                : screen == Screen.WATCHLIST && (watchRefreshRunning || watchRefreshQueued));
+    }
+
+    private void requestVisibleRefresh() {
+        if (screen == Screen.MARKET) {
+            marketRefreshRequested = true;
+            updateRefreshButton();
+            refreshDirectory();
+        } else if (screen == Screen.WATCHLIST) {
+            watchRefreshQueued = true;
+            refreshQuotes();
+        }
+    }
+
     private void refreshDirectory() {
         if (busyDirectory || isDestroyed()) return;
         busyDirectory = true;
@@ -706,7 +732,12 @@ public final class MainActivity extends Activity {
                 busyDirectory = false;
                 directoryFailed = result == null;
                 if (result != null) catalog = result;
-                if (screen == Screen.MARKET) redraw();
+                boolean manual = marketRefreshRequested;
+                marketRefreshRequested = false;
+                if (screen == Screen.MARKET) {
+                    redraw();
+                    if (manual) pull.finish(!directoryFailed);
+                }
             });
         });
     }
@@ -718,8 +749,11 @@ public final class MainActivity extends Activity {
             queuedRefresh = true;
             return;
         }
+        queuedRefresh = false;
         busyQuotes = true;
-        updateRefreshButton();
+        boolean manual = watchRefreshQueued;
+        watchRefreshQueued = false;
+        watchRefreshRunning = manual;
         List<String> request = new ArrayList<>(watchlist);
         quoteWorker.execute(() -> {
             Set<String> completed = data.refreshQuotes(request);
@@ -731,11 +765,13 @@ public final class MainActivity extends Activity {
                 updated.removeAll(request);
                 updated.addAll(completed);
                 collectSessionSamples(completed);
-                if (screen == Screen.WATCHLIST) refreshQuoteViews();
-                updateRefreshButton();
+                watchRefreshRunning = false;
+                if (screen == Screen.WATCHLIST) {
+                    refreshQuoteViews();
+                    if (manual) pull.finish(request.isEmpty() || !completed.isEmpty());
+                }
                 if (!active) return;
                 if (queuedRefresh) {
-                    queuedRefresh = false;
                     refreshQuotes();
                 } else {
                     handler.postDelayed(tick, 8_000);
