@@ -1,7 +1,7 @@
 const {chromium}=require('playwright');
 const fs=require('fs'),path=require('path'),assert=require('assert');
 (async()=>{
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
 const version='0.9.0-beta.1',releaseRoot='https://github.com/evanpanan/Nosce-Island/releases/download/mac-v'+version+'/';
 const macRelease={version,minimum_macos:'14.0',architectures:['arm64','x86_64'],channel:'beta',notarized:false,url:releaseRoot+'Nosce-Island-'+version+'-mac-universal.dmg',zip_url:releaseRoot+'Nosce-Island-'+version+'-mac-universal.zip',checksums_url:releaseRoot+'SHA256SUMS.txt',sha256:'a'.repeat(64)};
 
@@ -21,8 +21,26 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
  assert((await page.locator('.mac-compatibility').innerText()).includes('Intel'));
  const desktopBounds=await page.locator('.mac-screen').evaluate(e=>({left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right}));
  assert(desktopBounds.left>=0&&desktopBounds.right<=width,JSON.stringify({width,desktopBounds}));
+ await page.locator('.mac-screen').scrollIntoViewIfNeeded();
+ await page.evaluate(()=>{for(const [symbol,price] of [['BTC',44000],['ETH',1400]])liveQuotes[symbol]={symbol,price,change:1.2,receivedAt:Date.now()};renderMarket();});
+ assert((await page.locator('.mac-float [data-list-price="BTC"]').textContent())==='$44,000.00');
+ await page.evaluate(()=>{liveQuotes.BTC.price=44001;renderMarket();});
+ assert((await page.locator('.mac-float [data-list-price="BTC"]').textContent())==='$44,001.00');
+ const card=page.locator('.mac-float');
+ await page.locator('.mac-menu-quote').click();assert(await page.locator('.mac-menu-panel').isVisible());
+ await page.locator('.mac-menu-app').click();assert(await page.locator('.mac-menu-panel').isHidden());
+ await card.focus();await page.keyboard.press('ArrowRight');
+ const moved=await card.evaluate(e=>e.style.getPropertyValue('--card-x'));assert(moved==='8px');
+ await page.locator('[data-mac-lock]').click();await card.focus();await page.keyboard.press('ArrowRight');
+ assert((await card.evaluate(e=>e.style.getPropertyValue('--card-x')))===moved);
+ await page.locator('[data-mac-lock]').click();
+ await page.locator('[data-mac-pin]').click();assert((await page.locator('[data-mac-pin]').getAttribute('aria-pressed'))==='false');
+ const cardBounds=await card.evaluate(e=>{const c=e.getBoundingClientRect(),s=e.closest('.mac-screen').getBoundingClientRect();return{c:[c.left,c.top,c.right,c.bottom],s:[s.left,s.top,s.right,s.bottom]};});
+ assert(cardBounds.c[0]>=cardBounds.s[0]&&cardBounds.c[1]>=cardBounds.s[1]&&cardBounds.c[2]<=cardBounds.s[2]&&cardBounds.c[3]<=cardBounds.s[3],JSON.stringify({width,cardBounds}));
+ if(width===1440){await page.screenshot({path:'/tmp/nosce-mac-desktop.png',fullPage:true});}
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Page overflows at '+width);
  console.log(width+': widgets, Island logos and Universal Mac download fit');await page.close();
 }
 await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});
+

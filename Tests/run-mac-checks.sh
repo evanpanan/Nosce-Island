@@ -5,3 +5,6 @@ task_bin="$(mktemp -d)"
 trap 'rm -rf "$task_bin"' EXIT
 swiftc Mac/MacWatchlist.swift Tests/Mac/WatchlistChecks.swift -o "$task_bin/mac-checks"
 "$task_bin/mac-checks"
+swiftc Mac/MacUpdateRelease.swift Tests/Mac/UpdateChecks.swift -o "$task_bin/update-checks"
+"$task_bin/update-checks"
+

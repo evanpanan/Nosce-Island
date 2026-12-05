@@ -55,6 +55,7 @@ struct MacQuoteRow: View {
 }
 
 struct MacMainView: View {
+    @EnvironmentObject private var updates: MacUpdateStore
     @ObservedObject var store: MacMarketStore
     @Environment(\.openSettings) private var openSettings
     @State private var search = ""
@@ -69,7 +70,9 @@ struct MacMainView: View {
         }
     }
     var body: some View {
-        HSplitView {
+        VStack(spacing: 0) {
+            MacUpdateBanner()
+            HSplitView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text(tr("我的自选", "Watchlist")).font(.title2.weight(.semibold))
@@ -156,6 +159,7 @@ struct MacMainView: View {
                     Text(tr("价格来自实时数据源", "Prices from live sources")).font(.caption2).foregroundStyle(.secondary)
                 }.padding(16)
             }.frame(minWidth: 310, idealWidth: 380)
+            }
         }.tint(MarketPalette.accent)
             .onAppear { filterMarkets(); store.openWatchlist = { openWindow(id: "watchlist"); NSApp.activate(ignoringOtherApps: true) } }
             .onChange(of: search) { _, _ in filterMarkets() }
@@ -166,6 +170,7 @@ struct MacMainView: View {
 }
 
 struct MacMenuView: View {
+    @EnvironmentObject private var updates: MacUpdateStore
     @ObservedObject var store: MacMarketStore
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
@@ -175,6 +180,7 @@ struct MacMenuView: View {
             Divider()
             ScrollView { VStack(spacing: 0) { ForEach(store.activeItems) { item in MacQuoteRow(store: store, item: item, compact: true) } } }
                 .frame(height: min(CGFloat(store.activeItems.count) * 68, 360))
+            MacUpdateBanner()
             Divider()
             Toggle(tr("悬浮卡片", "Floating card"), isOn: $store.floatingVisible)
             HStack {
@@ -213,6 +219,7 @@ struct MacFloatingView: View {
 }
 
 struct MacSettingsView: View {
+    @EnvironmentObject private var updates: MacUpdateStore
     @ObservedObject var store: MacMarketStore
     var body: some View {
         Form {
@@ -243,6 +250,11 @@ struct MacSettingsView: View {
                 Text(tr("后台需授权这台 Mac 的编号。IEX 个人测试资格与 Pro 分开。", "Authorize this Mac's ID in the admin console. Personal IEX testing is separate from Pro.")).font(.caption).foregroundStyle(.secondary)
                 Button(tr("重新检查", "Check again")) { Task { await store.commerce.refresh(); store.reloadCatalog() } }
             }
+            Section(tr("软件更新", "Software Update")) {
+                MacUpdateBanner()
+                Button(updates.checking ? tr("正在检查…", "Checking…") : tr("检查更新…", "Check for Updates…")) { Task { await updates.check(manual: true) } }.disabled(updates.checking)
+                if let notice = updates.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
+            }
             Section { Text("Nosce Island · Mac " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")).font(.caption).foregroundStyle(.secondary) }
         }.formStyle(.grouped).frame(width: 480, height: 650).onAppear { store.refreshLoginStatus() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.refreshLoginStatus() }
@@ -269,5 +281,20 @@ struct MacMembershipView: View {
                 if commerce.profile?.pro == true { Link(tr("管理订阅", "Manage subscription"), destination: URL(string: "https://apps.apple.com/account/subscriptions")!) }
             }.font(.caption)
         }.padding(28).frame(width: 440).task { await commerce.refresh() }
+    }
+}
+
+
+struct MacUpdateBanner: View {
+    @EnvironmentObject private var updates: MacUpdateStore
+    var body: some View {
+        if let release = updates.available {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.down.circle.fill").foregroundStyle(MarketPalette.accent)
+                Text(tr("新版本 ", "Update ") + release.version).font(.callout.weight(.medium))
+                Spacer(minLength: 4)
+                Button(tr("下载更新", "Download")) { updates.download() }.buttonStyle(.borderedProminent).controlSize(.small)
+            }.padding(12).background(MarketPalette.accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+        }
     }
 }

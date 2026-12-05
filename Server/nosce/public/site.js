@@ -50,6 +50,7 @@ $('year').textContent=String(new Date().getFullYear());
 
 // A single public connection feeds every surface on the website, not the iOS widgets.
 let feedState='connecting',marketRenderTimer=null;
+let macCurrent='BTC';
 const liveQuotes={},histories={BTC:[],ETH:[],SOL:[]};
 const currency=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2});
 const timeLabel=value=>new Date(value).toLocaleTimeString('zh-CN',{hour12:false});
@@ -63,7 +64,8 @@ function renderMarket(){
  document.querySelectorAll('[data-island-logo]').forEach(item=>item.setAttribute('src','/site-assets/asset-'+current.toLowerCase()+'.svg'));
  document.querySelectorAll('[data-price]').forEach(item=>{item.textContent=quote?currency.format(quote.price):'—';item.classList.toggle('down',!!quote&&quote.change<0);});
  $('island-change').textContent=quote?formatChange(quote.change):'—';$('island-change').classList.toggle('down',!!quote&&quote.change<0);
- document.querySelectorAll('[data-widget-price],[data-list-price],[data-widget-change],[data-list-change]').forEach(item=>{const symbol=item.dataset.widgetPrice||item.dataset.listPrice||item.dataset.widgetChange||item.dataset.listChange,q=quotes[symbol],isPrice=item.hasAttribute('data-widget-price')||item.hasAttribute('data-list-price');item.textContent=q?(isPrice?currency.format(q.price):formatChange(q.change)):'—';item.classList.toggle('down',!!q&&q.change<0);if(item.hasAttribute('data-list-price')){const parent=item.closest('.quote-value');parent.classList.toggle('negative',!!q&&q.change<0);parent.classList.toggle('positive',!q||q.change>=0);}});
+ document.querySelectorAll('[data-widget-price],[data-list-price],[data-widget-change],[data-list-change]').forEach(item=>{const symbol=item.dataset.widgetPrice||item.dataset.listPrice||item.dataset.widgetChange||item.dataset.listChange,q=quotes[symbol],isPrice=item.hasAttribute('data-widget-price')||item.hasAttribute('data-list-price');const text=q?(isPrice?currency.format(q.price):formatChange(q.change)):'—';if(item.closest('.mac-screen')&&item.textContent!==text&&q&&isPrice){item.classList.remove('quote-tick');void item.offsetWidth;item.classList.add('quote-tick');}item.textContent=text;item.classList.toggle('down',!!q&&q.change<0);if(item.hasAttribute('data-list-price')){const parent=item.closest('.quote-value');parent.classList.toggle('negative',!!q&&q.change<0);parent.classList.toggle('positive',!q||q.change>=0);}});
+ renderMacQuote();
  const islandGraph=$('island-chart').querySelector('path');islandGraph.setAttribute('d',chartPath(modeHistory[current],44));
  document.querySelectorAll('.widget-asset').forEach(item=>{const symbol=item.querySelector('[data-widget-price]').dataset.widgetPrice,path=item.querySelector('.sparkline path');if(path)path.setAttribute('d',chartPath(modeHistory[symbol],48));});
  const fresh=quote&&now-quote.receivedAt<15000;
@@ -130,3 +132,40 @@ window.addEventListener('pagehide',resetAllPointerTilts);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)resetAllPointerTilts();});
 document.addEventListener('keydown',event=>{if(event.key==='Tab'||event.key==='Escape')resetAllPointerTilts();});
 document.querySelectorAll('.size-switch button').forEach(button=>button.addEventListener('click',resetAllPointerTilts));
+
+
+// The Mac demo uses the same live feed as the other surfaces; interactions stay local.
+function renderMacQuote(){
+ const quote=liveQuotes[macCurrent],price=document.querySelector('[data-mac-price]');
+ const text=quote?currency.format(quote.price):'—';
+ if(price.textContent!==text&&quote){price.classList.remove('quote-tick');void price.offsetWidth;price.classList.add('quote-tick');}
+ price.textContent=text;price.classList.toggle('down',!!quote&&quote.change<0);
+ document.querySelector('[data-mac-symbol]').textContent=macCurrent;
+ document.querySelector('[data-mac-logo]').src='/site-assets/asset-'+macCurrent.toLowerCase()+'.svg';
+ const fresh=quote&&Date.now()-quote.receivedAt<15000;
+ $('mac-feed-state').textContent=fresh?'Hyperliquid · '+timeLabel(quote.receivedAt):quote?'连接中断':'连接中';
+}
+(()=>{
+ const screen=document.querySelector('.mac-screen'),card=screen.querySelector('.mac-float'),menu=screen.querySelector('.mac-menu-quote'),panel=screen.querySelector('.mac-menu-panel'),lock=screen.querySelector('[data-mac-lock]'),pin=screen.querySelector('[data-mac-pin]');
+ let visible=false,rotationTimer=null,drag=null,x=0,y=0,locked=false;
+ function sync(){clearInterval(rotationTimer);rotationTimer=null;screen.classList.toggle('demo-running',visible&&!document.hidden&&rotationAllowed.matches);if(!visible||document.hidden||!rotationAllowed.matches)return;rotationTimer=setInterval(()=>{const symbols=['BTC','ETH'];macCurrent=symbols[(symbols.indexOf(macCurrent)+1)%symbols.length];renderMacQuote();},6000);}
+ if('IntersectionObserver' in window)new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;sync();},{threshold:.25}).observe(screen);else{visible=true;sync();}
+ document.addEventListener('visibilitychange',sync);rotationAllowed.addEventListener('change',sync);window.addEventListener('pagehide',()=>{clearInterval(rotationTimer);screen.classList.remove('demo-running');});window.addEventListener('pageshow',sync);
+ menu.addEventListener('click',()=>{panel.hidden=!panel.hidden;menu.setAttribute('aria-expanded',String(!panel.hidden));});
+ document.addEventListener('pointerdown',event=>{if(!panel.hidden&&!panel.contains(event.target)&&!menu.contains(event.target)){panel.hidden=true;menu.setAttribute('aria-expanded','false');}});
+ pin.addEventListener('click',()=>{const value=pin.getAttribute('aria-pressed')!=='true';pin.setAttribute('aria-pressed',String(value));card.classList.toggle('not-pinned',!value);});
+ lock.addEventListener('click',()=>{locked=!locked;lock.setAttribute('aria-pressed',String(locked));card.classList.toggle('is-locked',locked);card.classList.add('was-moved');});
+ function move(dx,dy){
+  const cr=card.getBoundingClientRect(),sr=screen.getBoundingClientRect();
+  x+=Math.max(sr.left+4-cr.left,Math.min(sr.right-4-cr.right,dx));
+  y+=Math.max(sr.top+30-cr.top,Math.min(sr.bottom-4-cr.bottom,dy));
+  card.style.setProperty('--card-x',x+'px');card.style.setProperty('--card-y',y+'px');
+ }
+ card.addEventListener('pointerdown',event=>{if(locked||event.button!==0||event.target.closest('button'))return;card.classList.add('was-moved','is-dragging');drag={id:event.pointerId,x:event.clientX,y:event.clientY};card.setPointerCapture(event.pointerId);});
+ card.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;move(event.clientX-drag.x,event.clientY-drag.y);drag.x=event.clientX;drag.y=event.clientY;});
+ function end(){drag=null;card.classList.remove('is-dragging');}
+ card.addEventListener('pointerup',end);card.addEventListener('pointercancel',end);card.addEventListener('lostpointercapture',end);
+ card.addEventListener('keydown',event=>{if(event.target!==card||locked)return;const d={ArrowLeft:[-8,0],ArrowRight:[8,0],ArrowUp:[0,-8],ArrowDown:[0,8]}[event.key];if(d){event.preventDefault();card.classList.add('was-moved');move(...d);}});
+ screen.addEventListener('keydown',event=>{if(event.key==='Escape'){panel.hidden=true;menu.setAttribute('aria-expanded','false');}});
+ window.addEventListener('resize',()=>{x=0;y=0;card.style.removeProperty('--card-x');card.style.removeProperty('--card-y');});
+})();

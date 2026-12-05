@@ -4,25 +4,28 @@ import AppKit
 @main struct NosceIslandMacApp: App {
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var delegate
     @StateObject private var store = MacMarketStore()
+    @StateObject private var updates = MacUpdateStore()
     var body: some Scene {
         WindowGroup("Nosce Island", id: "watchlist") {
-            MacMainView(store: store).preferredColorScheme(store.colorScheme)
-                .frame(minWidth: 680, minHeight: 480).task { delegate.store = store; store.start() }
+            MacMainView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme)
+                .frame(minWidth: 680, minHeight: 480).task { delegate.store = store; store.start(); updates.start() }
         }.defaultSize(width: 840, height: 590)
-            .commands { CommandGroup(after: .windowArrangement) {
+            .commands { CommandGroup(after: .appInfo) {
+                Button(tr("检查更新…", "Check for Updates…")) { Task { await updates.check(manual: true) } }.disabled(updates.checking)
+            }; CommandGroup(after: .windowArrangement) {
                 Button(tr("显示／隐藏悬浮卡片", "Toggle floating card")) { store.floatingVisible.toggle() }.keyboardShortcut("f", modifiers: [.command, .shift])
             } }
-        MenuBarExtra { MacMenuView(store: store).preferredColorScheme(store.colorScheme).task { delegate.store = store; store.start() } } label: {
+        MenuBarExtra { MacMenuView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme).task { delegate.store = store; store.start(); updates.start() } } label: {
             // MenuBarExtra bridges a native title and icon, not an arbitrary HStack.
             // Keep symbol and price in one Text so the price cannot be dropped.
             Label {
-                Text(menuText).monospacedDigit().fixedSize()
+                Text(menuText + (updates.available == nil ? "" : " ↑")).monospacedDigit().fixedSize()
             } icon: {
                 Image(nsImage: menuIcon)
             }.labelStyle(.titleAndIcon)
-                .accessibilityLabel(menuText).task { delegate.store = store; store.start() }
+                .accessibilityLabel(menuText).task { delegate.store = store; store.start(); updates.start() }
         }.menuBarExtraStyle(.window)
-        Settings { MacSettingsView(store: store).preferredColorScheme(store.colorScheme) }
+        Settings { MacSettingsView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme) }
     }
     private var menuIcon: NSImage {
         if let name = MacAssetLogo(item: store.primary).assetName,
@@ -86,4 +89,78 @@ import AppKit
         panel?.orderFrontRegardless()
     }
     func windowWillClose(_ notification: Notification) { store?.floatingVisible = false }
+}
+
+
+// Checks public CDN metadata only; no user identity or database is required.
+@MainActor final class MacUpdateStore: ObservableObject {
+    @Published private(set) var available: MacUpdateRelease?
+    @Published private(set) var checking = false
+    @Published private(set) var notice: String?
+    private var timer: Timer?
+    private var activation: NSObjectProtocol?
+    private var lastCheck: Date?
+    private let interval: TimeInterval = 6 * 60 * 60
+
+    func start() {
+        guard timer == nil else { return }
+        Task { await check() }
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.check() }
+        }
+        activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, Date().timeIntervalSince(self.lastCheck ?? .distantPast) >= self.interval else { return }
+                await self.check()
+            }
+        }
+    }
+
+    func check(manual: Bool = false) async {
+        guard !checking else { return }
+        checking = true
+        defer { checking = false }
+        do {
+            var request = URLRequest(url: URL(string: "https://island.nosce.xyz/site-assets/mac-release.json")!)
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.timeoutInterval = 15
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let response = response as? HTTPURLResponse, response.statusCode == 200, data.count < 65536 else { throw URLError(.badServerResponse) }
+            let release = try JSONDecoder().decode(MacUpdateRelease.self, from: data)
+            guard release.downloadURL != nil else { throw URLError(.badServerResponse) }
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
+            let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
+            let newer = release.isNewer(than: version, build: build)
+            let supported = release.supports(ProcessInfo.processInfo.operatingSystemVersion)
+            available = newer && supported ? release : nil
+            notice = newer && !supported
+                ? tr("新版需要 macOS ", "The update requires macOS ") + release.minimum_macos
+                : newer ? nil : tr("已是最新版本", "You're up to date")
+            lastCheck = Date()
+        } catch {
+            // Keep an already discovered update visible during a transient outage.
+            notice = tr("暂时无法检查更新，请稍后重试。", "Couldn't check for updates. Try again later.")
+        }
+        if manual { showResult() }
+    }
+
+    func download() {
+        guard let url = available?.downloadURL else { return }
+        if !NSWorkspace.shared.open(url) { notice = tr("无法打开下载链接。", "Couldn't open the download link.") }
+    }
+
+    private func showResult() {
+        let alert = NSAlert()
+        if let release = available {
+            alert.messageText = tr("发现新版本 ", "Update available: ") + release.version
+            alert.informativeText = tr("下载后替换「应用程序」中的 Nosce Island。", "Download and replace Nosce Island in Applications.")
+            alert.addButton(withTitle: tr("下载更新", "Download Update"))
+            alert.addButton(withTitle: tr("稍后", "Later"))
+        } else {
+            alert.messageText = notice ?? tr("已是最新版本", "You're up to date")
+            alert.addButton(withTitle: tr("好", "OK"))
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn, available != nil { download() }
+    }
 }

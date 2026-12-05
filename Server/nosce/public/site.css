@@ -83,3 +83,21 @@
 .hero-stage .demo-note{margin-top:14px}
 .hero-actions{gap:0}
 @media(max-width:760px){.hero-stage{min-height:0;padding:32px 16px 24px}.hero-stage .asset-switch{margin-top:20px}}
+
+
+/* Native Mac panel proportions and restrained, visible interaction. */
+.mac-menu-quote{border:0;background:transparent;color:var(--ink);display:flex;align-items:center;font:inherit;padding:3px 5px;border-radius:5px;white-space:nowrap}
+.mac-menu-quote:hover,.mac-menu-quote[aria-expanded=true]{background:#ffffff55}
+.mac-menu-quote strong{font-size:11px;color:var(--green);font-variant-numeric:tabular-nums}
+.mac-float{padding:24px 15px 12px;transform:translate(calc(-50% + var(--card-x,0px)),var(--card-y,0px));background:#edf3e9d9;backdrop-filter:blur(24px);cursor:grab;touch-action:none;user-select:none;transition:box-shadow .3s}
+.mac-window-bar{position:absolute;left:12px;top:9px;display:flex;gap:4px}.mac-window-bar i{width:6px;height:6px;border-radius:50%;background:#ff6058}.mac-window-bar i:nth-child(2){background:#ffbd2e}.mac-window-bar i:nth-child(3){background:#28c840}
+.mac-float-head{align-items:center;padding-bottom:7px}.mac-float-head>span{display:flex;align-items:center;gap:5px;font-size:9px;font-weight:600;color:var(--ink)}.mac-float-head>span svg{width:15px;height:15px;color:var(--green)}
+.mac-card-tools{display:flex;gap:5px}.mac-card-tools button{border:0;background:transparent;border-radius:4px;display:grid;place-items:center;padding:3px;color:var(--muted)}.mac-card-tools button:hover{background:#ffffff80}.mac-card-tools button[aria-pressed=true]{color:var(--green);background:#2b806612}.mac-card-tools svg{width:12px;height:12px}
+.mac-demo-row{border:0;padding:9px 0;gap:9px}.mac-row-name{display:grid;gap:3px}.mac-row-name small{font-size:9px;color:var(--muted);font-weight:400}.mac-demo-row .quote-value{margin-left:auto}.mac-demo-row .quote-value strong{font-size:15px}.mac-demo-row .quote-value small{font-size:10px}.mac-float-footer{padding-top:7px;font-size:8px;gap:5px;white-space:nowrap}
+.mac-menu-panel{position:absolute;right:8px;top:32px;z-index:5;width:200px;padding:12px;border:1px solid #fff9;border-radius:12px;background:#edf3e9f2;backdrop-filter:blur(20px);box-shadow:0 12px 25px #173a2a40}.mac-menu-panel[hidden]{display:none}.mac-menu-heading{font-size:10px;font-weight:600;padding-bottom:8px;border-bottom:1px solid var(--line)}.mac-menu-panel .mac-demo-row{font-size:11px}.mac-menu-panel .mac-demo-row img{width:20px;height:20px}.mac-menu-panel .mac-demo-row .quote-value strong{font-size:12px}.mac-menu-bottom{border-top:1px solid var(--line);padding-top:8px;display:flex;justify-content:space-between;font-size:9px;color:var(--muted)}
+.mac-float.not-pinned{box-shadow:0 8px 20px -12px #173a2a60}.mac-float.is-locked{cursor:default}.mac-float.is-dragging{cursor:grabbing;box-shadow:0 24px 40px -12px #173a2a70}
+@keyframes mac-card-position{0%,100%{translate:0 0}35%,65%{translate:8px -5px}}
+@keyframes mac-quote-tick{0%{opacity:.45;filter:blur(.4px)}100%{opacity:1;filter:blur(0)}}
+@media(prefers-reduced-motion:no-preference){.demo-running .mac-float:not(.was-moved){animation:mac-card-position 12s ease-in-out infinite}.mac-float:hover,.mac-float:focus-within{animation-play-state:paused!important}.mac-screen .quote-tick{animation:mac-quote-tick .6s ease-out}}
+@media(max-width:760px){.mac-float{padding:17px 9px 7px;top:17%;width:72%}.mac-window-bar{top:6px;left:9px;gap:3px}.mac-window-bar i{width:4px;height:4px}.mac-float-head{padding-bottom:2px}.mac-float-head>span{font-size:7px;gap:3px}.mac-float-head>span svg{width:11px;height:11px}.mac-card-tools{gap:3px}.mac-card-tools button{padding:2px}.mac-card-tools svg{width:10px;height:10px}.mac-demo-row{padding:5px 0;font-size:10px;gap:6px}.mac-row-name{gap:1px}.mac-row-name small{font-size:7px}.mac-demo-row .quote-value strong{font-size:11px}.mac-demo-row .quote-value small{font-size:8px}.mac-float-footer{font-size:7px;padding-top:4px}.mac-menu-panel{top:26px;width:170px;padding:9px}.mac-menu-quote strong{font-size:9px}}
+@media(max-width:360px){.mac-float{top:28px}.mac-row-name small{display:none}}
