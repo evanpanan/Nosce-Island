@@ -6,8 +6,9 @@ const version='0.9.0-beta.1',releaseRoot='https://github.com/evanpanan/Nosce-Isl
 const macRelease={version,minimum_macos:'14.0',architectures:['arm64','x86_64'],channel:'beta',notarized:false,url:releaseRoot+'Nosce-Island-'+version+'-mac-universal.dmg',zip_url:releaseRoot+'Nosce-Island-'+version+'-mac-universal.zip',checksums_url:releaseRoot+'SHA256SUMS.txt',sha256:'a'.repeat(64)};
 
 for(const width of [320,360,375,390,402,430,768,1024,1440]){
- const page=await browser.newPage({viewport:{width,height:900},isMobile:width<761,hasTouch:width<761});
- await page.route('**/*',route=>{let p=new URL(route.request().url()).pathname;if(p==='/site-assets/mac-release.json')return route.fulfill({json:macRelease});if(p==='/api/public/downloads')return route.fulfill({json:{mac:macRelease}});if(p.startsWith('/api/'))return route.fulfill({json:{}});let file=path.join(__dirname,'../../Server/nosce/public',p==='/'?'index.html':p.replace('/site-assets/',''));if(!fs.existsSync(file))return route.abort();return route.fulfill({path:file});});
+ const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce',isMobile:width<761,hasTouch:width<761});
+ const serve=route=>{let p=new URL(route.request().url()).pathname;if(p==='/site-assets/mac-release.json')return route.fulfill({json:macRelease});if(p==='/api/public/downloads')return route.fulfill({json:{mac:macRelease}});if(p.startsWith('/api/'))return route.fulfill({json:{}});let file=path.join(__dirname,'../../Server/nosce/public',p==='/'?'index.html':p.replace('/site-assets/',''));if(!fs.existsSync(file))return route.abort();return route.fulfill({path:file});};
+ await page.route('**/*',serve);
  await page.goto('http://nosce.test');
  for(const size of ['small','medium','large']){
  await page.locator('button[data-size='+size+']').click();await page.waitForTimeout(550);
@@ -24,20 +25,44 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
  await page.locator('.mac-screen').scrollIntoViewIfNeeded();
  await page.evaluate(()=>{for(const [symbol,price] of [['BTC',44000],['ETH',1400]])liveQuotes[symbol]={symbol,price,change:1.2,receivedAt:Date.now()};renderMarket();});
  assert((await page.locator('.mac-float [data-list-price="BTC"]').textContent())==='$44,000.00');
- await page.evaluate(()=>{liveQuotes.BTC.price=44001;renderMarket();});
+ await page.evaluate(()=>{liveQuotes.BTC.price=44001;liveQuotes.BTC.change=-.4;renderMarket();});
  assert((await page.locator('.mac-float [data-list-price="BTC"]').textContent())==='$44,001.00');
+ assert(await page.locator('[data-mac-price]').evaluate(e=>e.classList.contains('down')&&getComputedStyle(e).color===getComputedStyle(document.querySelector('.mac-float [data-list-price=BTC]')).color));
  const card=page.locator('.mac-float');
  await page.locator('.mac-menu-quote').click();assert(await page.locator('.mac-menu-panel').isVisible());
  await page.locator('.mac-menu-app').click();assert(await page.locator('.mac-menu-panel').isHidden());
  await card.focus();await page.keyboard.press('ArrowRight');
  const moved=await card.evaluate(e=>e.style.getPropertyValue('--card-x'));assert(moved==='8px');
+ assert(await page.locator('.mac-replay').isHidden());
  await page.locator('[data-mac-lock]').click();await card.focus();await page.keyboard.press('ArrowRight');
  assert((await card.evaluate(e=>e.style.getPropertyValue('--card-x')))===moved);
  await page.locator('[data-mac-lock]').click();
  await page.locator('[data-mac-pin]').click();assert((await page.locator('[data-mac-pin]').getAttribute('aria-pressed'))==='false');
  const cardBounds=await card.evaluate(e=>{const c=e.getBoundingClientRect(),s=e.closest('.mac-screen').getBoundingClientRect();return{c:[c.left,c.top,c.right,c.bottom],s:[s.left,s.top,s.right,s.bottom]};});
  assert(cardBounds.c[0]>=cardBounds.s[0]&&cardBounds.c[1]>=cardBounds.s[1]&&cardBounds.c[2]<=cardBounds.s[2]&&cardBounds.c[3]<=cardBounds.s[3],JSON.stringify({width,cardBounds}));
- if(width===1440){await page.screenshot({path:'/tmp/nosce-mac-desktop.png',fullPage:true});}
+ await card.locator('.mac-window-close').click();assert(await card.isHidden());
+ await page.locator('.mac-dock-island').click();assert(await card.isVisible());
+ if(width===1440){
+  await page.locator('.mac-menu-quote').click();
+  await page.locator('.mac-menu-panel [data-mac-toggle]').click();assert(await card.isHidden());
+  await page.locator('.mac-menu-panel [data-mac-toggle]').click();assert(await card.isVisible());
+  await page.keyboard.press('Escape');
+  const start=await card.boundingBox();
+  await page.mouse.move(start.x+25,start.y+6);
+  await page.mouse.down();
+  await page.mouse.move(start.x-25,start.y+20,{steps:5});
+  await page.mouse.up();
+  assert((await card.boundingBox()).x<start.x-35);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.locator('.mac-replay').click();
+  await page.waitForFunction(()=>document.querySelector('.mac-screen').dataset.step==='menu');
+  assert(await page.locator('.mac-menu-panel').isVisible());
+  await page.waitForFunction(()=>document.querySelector('[data-mac-lock]').getAttribute('aria-pressed')==='true');
+  assert(parseFloat(await card.evaluate(e=>e.style.getPropertyValue('--card-x')))<0);
+  await page.locator('.mac-replay').click();
+  assert(await page.locator('.mac-screen').evaluate(e=>!e.classList.contains('demo-running')));
+  if(process.env.MAC_DEMO_SCREENSHOT)await page.locator('#mac').screenshot({path:process.env.MAC_DEMO_SCREENSHOT});
+ }
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Page overflows at '+width);
  console.log(width+': widgets, Island logos and Universal Mac download fit');await page.close();
 }

@@ -29,6 +29,7 @@ struct MacQuoteRow: View {
     @ObservedObject var store: MacMarketStore
     let item: Instrument
     var compact = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         let quote = store.quotes[item.id]
         HStack(alignment: .center, spacing: 12) {
@@ -41,6 +42,8 @@ struct MacQuoteRow: View {
             VStack(alignment: .trailing, spacing: 5) {
                 Text(quote?.formattedPrice ?? "—").font(compact ? .body.monospacedDigit().weight(.semibold) : .title3.monospacedDigit().weight(.semibold))
                     .foregroundStyle(store.color(quote?.change)).lineLimit(1).minimumScaleFactor(0.65)
+                    .contentTransition(.numericText())
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: quote?.formattedPrice)
                 if let quote, let _ = quote.change {
                     Text(quote.formattedChange).font(.caption.monospacedDigit()).foregroundStyle(store.color(quote.change))
                 }
@@ -55,7 +58,6 @@ struct MacQuoteRow: View {
 }
 
 struct MacMainView: View {
-    @EnvironmentObject private var updates: MacUpdateStore
     @ObservedObject var store: MacMarketStore
     @Environment(\.openSettings) private var openSettings
     @State private var search = ""
@@ -170,7 +172,6 @@ struct MacMainView: View {
 }
 
 struct MacMenuView: View {
-    @EnvironmentObject private var updates: MacUpdateStore
     @ObservedObject var store: MacMarketStore
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
@@ -251,7 +252,7 @@ struct MacSettingsView: View {
                 Button(tr("重新检查", "Check again")) { Task { await store.commerce.refresh(); store.reloadCatalog() } }
             }
             Section(tr("软件更新", "Software Update")) {
-                MacUpdateBanner()
+                MacUpdateBanner(alwaysVisible: true)
                 Button(updates.checking ? tr("正在检查…", "Checking…") : tr("检查更新…", "Check for Updates…")) { Task { await updates.check(manual: true) } }.disabled(updates.checking)
                 if let notice = updates.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
             }
@@ -287,12 +288,17 @@ struct MacMembershipView: View {
 
 struct MacUpdateBanner: View {
     @EnvironmentObject private var updates: MacUpdateStore
+    var alwaysVisible = false
+
     var body: some View {
-        if let release = updates.available {
+        if let release = updates.available, alwaysVisible || updates.shouldShowBanner {
             HStack(spacing: 10) {
                 Image(systemName: "arrow.down.circle.fill").foregroundStyle(MarketPalette.accent)
                 Text(tr("新版本 ", "Update ") + release.version).font(.callout.weight(.medium))
                 Spacer(minLength: 4)
+                if !alwaysVisible {
+                    Button(tr("稍后", "Later")) { updates.deferUpdate() }.buttonStyle(.borderless).controlSize(.small)
+                }
                 Button(tr("下载更新", "Download")) { updates.download() }.buttonStyle(.borderedProminent).controlSize(.small)
             }.padding(12).background(MarketPalette.accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
         }

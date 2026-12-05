@@ -22,6 +22,27 @@ import Foundation
         check(next.supports(OperatingSystemVersion(majorVersion: 14, minorVersion: 0, patchVersion: 0)))
         check(!next.supports(OperatingSystemVersion(majorVersion: 13, minorVersion: 6, patchVersion: 0)))
         check(try !release(minimum: "14.a.0").supports(OperatingSystemVersion(majorVersion: 15, minorVersion: 0, patchVersion: 0)))
+        func published(_ beta: String, draft: Bool = false, prerelease: Bool = true,
+                       digest: String? = "sha256:" + String(repeating: "a", count: 64),
+                       state: String = "uploaded", size: Int = 100) -> [String: Any] {
+            let version = "0.9.2-beta." + beta
+            let tag = "mac-v" + version
+            let name = "Nosce-Island-\(version)-mac-universal.dmg"
+            var asset: [String: Any] = [
+                "name": name, "state": state, "size": size,
+                "browser_download_url": "https://github.com/evanpanan/Nosce-Island/releases/download/\(tag)/\(name)"
+            ]
+            if let digest { asset["digest"] = digest }
+            return ["tag_name": tag, "draft": draft, "prerelease": prerelease, "assets": [asset]]
+        }
+        let response = try JSONSerialization.data(withJSONObject: [
+            published("2"), published("20", draft: true), published("10"),
+            published("21", prerelease: false), published("22", digest: nil),
+            published("23", state: "new"), published("24", size: 0)
+        ])
+        let betas = try MacUpdateRelease.publishedBetas(in: response)
+        check(betas.map(\.version) == ["0.9.2-beta.10", "0.9.2-beta.2"])
+        check(!next.isNewer(than: "0.bad.9.1", build: "1"))
         print("Mac update version, compatibility and download validation passed")
     }
 }

@@ -64,7 +64,7 @@ function renderMarket(){
  document.querySelectorAll('[data-island-logo]').forEach(item=>item.setAttribute('src','/site-assets/asset-'+current.toLowerCase()+'.svg'));
  document.querySelectorAll('[data-price]').forEach(item=>{item.textContent=quote?currency.format(quote.price):'—';item.classList.toggle('down',!!quote&&quote.change<0);});
  $('island-change').textContent=quote?formatChange(quote.change):'—';$('island-change').classList.toggle('down',!!quote&&quote.change<0);
- document.querySelectorAll('[data-widget-price],[data-list-price],[data-widget-change],[data-list-change]').forEach(item=>{const symbol=item.dataset.widgetPrice||item.dataset.listPrice||item.dataset.widgetChange||item.dataset.listChange,q=quotes[symbol],isPrice=item.hasAttribute('data-widget-price')||item.hasAttribute('data-list-price');const text=q?(isPrice?currency.format(q.price):formatChange(q.change)):'—';if(item.closest('.mac-screen')&&item.textContent!==text&&q&&isPrice){item.classList.remove('quote-tick');void item.offsetWidth;item.classList.add('quote-tick');}item.textContent=text;item.classList.toggle('down',!!q&&q.change<0);if(item.hasAttribute('data-list-price')){const parent=item.closest('.quote-value');parent.classList.toggle('negative',!!q&&q.change<0);parent.classList.toggle('positive',!q||q.change>=0);}});
+ document.querySelectorAll('[data-widget-price],[data-list-price],[data-widget-change],[data-list-change]').forEach(item=>{const symbol=item.dataset.widgetPrice||item.dataset.listPrice||item.dataset.widgetChange||item.dataset.listChange,q=quotes[symbol],isPrice=item.hasAttribute('data-widget-price')||item.hasAttribute('data-list-price');const text=q?(isPrice?currency.format(q.price):formatChange(q.change)):'—';if(item.closest('.mac-screen')&&item.textContent!==text&&q&&isPrice){animateMacPrice(item);}item.textContent=text;item.classList.toggle('down',!!q&&q.change<0);if(item.hasAttribute('data-list-price')){const parent=item.closest('.quote-value');parent.classList.toggle('negative',!!q&&q.change<0);parent.classList.toggle('positive',!q||q.change>=0);}});
  renderMacQuote();
  const islandGraph=$('island-chart').querySelector('path');islandGraph.setAttribute('d',chartPath(modeHistory[current],44));
  document.querySelectorAll('.widget-asset').forEach(item=>{const symbol=item.querySelector('[data-widget-price]').dataset.widgetPrice,path=item.querySelector('.sparkline path');if(path)path.setAttribute('d',chartPath(modeHistory[symbol],48));});
@@ -135,10 +135,15 @@ document.querySelectorAll('.size-switch button').forEach(button=>button.addEvent
 
 
 // The Mac demo uses the same live feed as the other surfaces; interactions stay local.
+function animateMacPrice(element) {
+ if (!rotationAllowed.matches || !element.closest('.demo-running')) return;
+ for (const animation of element.getAnimations()) animation.cancel();
+ element.animate([{ opacity: .55, transform: 'translateY(2px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 280, easing: 'ease-out' });
+}
 function renderMacQuote(){
  const quote=liveQuotes[macCurrent],price=document.querySelector('[data-mac-price]');
  const text=quote?currency.format(quote.price):'—';
- if(price.textContent!==text&&quote){price.classList.remove('quote-tick');void price.offsetWidth;price.classList.add('quote-tick');}
+ if(price.textContent!==text&&quote){animateMacPrice(price);}
  price.textContent=text;price.classList.toggle('down',!!quote&&quote.change<0);
  document.querySelector('[data-mac-symbol]').textContent=macCurrent;
  document.querySelector('[data-mac-logo]').src='/site-assets/asset-'+macCurrent.toLowerCase()+'.svg';
@@ -146,26 +151,138 @@ function renderMacQuote(){
  $('mac-feed-state').textContent=fresh?'Hyperliquid · '+timeLabel(quote.receivedAt):quote?'连接中断':'连接中';
 }
 (()=>{
- const screen=document.querySelector('.mac-screen'),card=screen.querySelector('.mac-float'),menu=screen.querySelector('.mac-menu-quote'),panel=screen.querySelector('.mac-menu-panel'),lock=screen.querySelector('[data-mac-lock]'),pin=screen.querySelector('[data-mac-pin]');
- let visible=false,rotationTimer=null,drag=null,x=0,y=0,locked=false;
- function sync(){clearInterval(rotationTimer);rotationTimer=null;screen.classList.toggle('demo-running',visible&&!document.hidden&&rotationAllowed.matches);if(!visible||document.hidden||!rotationAllowed.matches)return;rotationTimer=setInterval(()=>{const symbols=['BTC','ETH'];macCurrent=symbols[(symbols.indexOf(macCurrent)+1)%symbols.length];renderMacQuote();},6000);}
- if('IntersectionObserver' in window)new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;sync();},{threshold:.25}).observe(screen);else{visible=true;sync();}
- document.addEventListener('visibilitychange',sync);rotationAllowed.addEventListener('change',sync);window.addEventListener('pagehide',()=>{clearInterval(rotationTimer);screen.classList.remove('demo-running');});window.addEventListener('pageshow',sync);
- menu.addEventListener('click',()=>{panel.hidden=!panel.hidden;menu.setAttribute('aria-expanded',String(!panel.hidden));});
- document.addEventListener('pointerdown',event=>{if(!panel.hidden&&!panel.contains(event.target)&&!menu.contains(event.target)){panel.hidden=true;menu.setAttribute('aria-expanded','false');}});
- pin.addEventListener('click',()=>{const value=pin.getAttribute('aria-pressed')!=='true';pin.setAttribute('aria-pressed',String(value));card.classList.toggle('not-pinned',!value);});
- lock.addEventListener('click',()=>{locked=!locked;lock.setAttribute('aria-pressed',String(locked));card.classList.toggle('is-locked',locked);card.classList.add('was-moved');});
- function move(dx,dy){
-  const cr=card.getBoundingClientRect(),sr=screen.getBoundingClientRect();
-  x+=Math.max(sr.left+4-cr.left,Math.min(sr.right-4-cr.right,dx));
-  y+=Math.max(sr.top+30-cr.top,Math.min(sr.bottom-4-cr.bottom,dy));
-  card.style.setProperty('--card-x',x+'px');card.style.setProperty('--card-y',y+'px');
+ const screen = document.querySelector('.mac-screen');
+ const card = $('mac-floating-card');
+ const menu = screen.querySelector('.mac-menu-quote');
+ const panel = $('mac-menu-panel');
+ const lock = screen.querySelector('[data-mac-lock]');
+ const pin = screen.querySelector('[data-mac-pin]');
+ const toggles = screen.querySelectorAll('[data-mac-toggle]');
+ const dock = screen.querySelector('.mac-dock-island');
+ const replay = document.querySelector('.mac-replay');
+ let visible = false, paused = false, timer = null, step = 0;
+ let drag = null, x = 0, y = 0;
+
+ function showMenu(open) {
+  panel.hidden = !open;
+  menu.setAttribute('aria-expanded', String(open));
  }
- card.addEventListener('pointerdown',event=>{if(locked||event.button!==0||event.target.closest('button'))return;card.classList.add('was-moved','is-dragging');drag={id:event.pointerId,x:event.clientX,y:event.clientY};card.setPointerCapture(event.pointerId);});
- card.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;move(event.clientX-drag.x,event.clientY-drag.y);drag.x=event.clientX;drag.y=event.clientY;});
- function end(){drag=null;card.classList.remove('is-dragging');}
- card.addEventListener('pointerup',end);card.addEventListener('pointercancel',end);card.addEventListener('lostpointercapture',end);
- card.addEventListener('keydown',event=>{if(event.target!==card||locked)return;const d={ArrowLeft:[-8,0],ArrowRight:[8,0],ArrowUp:[0,-8],ArrowDown:[0,8]}[event.key];if(d){event.preventDefault();card.classList.add('was-moved');move(...d);}});
- screen.addEventListener('keydown',event=>{if(event.key==='Escape'){panel.hidden=true;menu.setAttribute('aria-expanded','false');}});
- window.addEventListener('resize',()=>{x=0;y=0;card.style.removeProperty('--card-x');card.style.removeProperty('--card-y');});
+ function showCard(open) {
+  card.hidden = !open;
+  if (open) move(x, y);
+  for (const toggle of toggles) toggle.setAttribute('aria-pressed', String(open));
+ }
+ function setLocked(locked) {
+  lock.setAttribute('aria-pressed', String(locked));
+  card.classList.toggle('is-locked', locked);
+ }
+ function move(nextX, nextY) {
+  if (card.hidden) return;
+  const margin = 4;
+  const minX = (card.offsetWidth - screen.clientWidth) / 2 + margin;
+  const minY = menu.closest('.mac-menubar').offsetHeight - card.offsetTop + margin;
+  const maxY = screen.clientHeight - card.offsetTop - card.offsetHeight - margin;
+  x = Math.max(minX, Math.min(-minX, nextX));
+  y = Math.max(Math.min(minY, maxY), Math.min(maxY, nextY));
+  card.style.setProperty('--card-x', x + 'px');
+  card.style.setProperty('--card-y', y + 'px');
+ }
+
+ // Demonstrate the same controls that visitors can use inside the Mac.
+ const actions = [
+  [1700, 'menu', () => showMenu(true)],
+  [2100, 'menu', () => showMenu(false)],
+  [1100, 'drag', () => move(-Math.min(40, screen.clientWidth * .08), 12)],
+  [1100, 'lock', () => setLocked(true)],
+  [2300, 'menu', () => { macCurrent = macCurrent === 'BTC' ? 'ETH' : 'BTC'; renderMacQuote(); }],
+  [2600, 'drag', () => { setLocked(false); move(0, 0); }],
+ ];
+ function sync() {
+  clearTimeout(timer);
+  replay.hidden = !rotationAllowed.matches;
+  const label = paused ? '播放自动演示' : '暂停自动演示';
+  replay.setAttribute('aria-label', label);
+  replay.title = label;
+  replay.firstElementChild.textContent = paused ? '▶' : 'Ⅱ';
+  const playing = visible && !document.hidden && rotationAllowed.matches && !paused;
+  screen.classList.toggle('demo-running', playing);
+  if (!playing) return;
+  const [delay, phase, action] = actions[step];
+  timer = setTimeout(() => {
+   screen.dataset.step = phase;
+   action();
+   step = (step + 1) % actions.length;
+   sync();
+  }, delay);
+ }
+ function pause() {
+  if (paused) return;
+  paused = true;
+  sync();
+ }
+ replay.addEventListener('click', () => {
+  if (paused) {
+   showMenu(false);
+   showCard(true);
+   setLocked(false);
+   setPinned(true);
+   move(0, 0);
+   step = 0;
+   delete screen.dataset.step;
+  }
+  paused = !paused;
+  sync();
+ });
+ if ('IntersectionObserver' in window) {
+  new IntersectionObserver(entries => { visible = entries[0].isIntersecting; sync(); }, { threshold: .5 }).observe(screen);
+ } else { visible = true; sync(); }
+ document.addEventListener('visibilitychange', sync);
+ rotationAllowed.addEventListener('change', sync);
+ window.addEventListener('pagehide', () => { clearTimeout(timer); screen.classList.remove('demo-running'); });
+ window.addEventListener('pageshow', sync);
+
+ screen.addEventListener('pointerdown', pause);
+ screen.addEventListener('keydown', pause);
+ screen.addEventListener('focusin', event => { if (event.target.matches(':focus-visible')) pause(); });
+ menu.addEventListener('click', () => showMenu(panel.hidden));
+ document.addEventListener('pointerdown', event => {
+  if (!panel.hidden && !panel.contains(event.target) && !menu.contains(event.target)) {
+   if (screen.contains(event.target)) pause();
+   showMenu(false);
+  }
+ });
+ for (const toggle of toggles) toggle.addEventListener('click', () => showCard(card.hidden));
+ card.querySelector('.mac-window-close').addEventListener('click', () => { showCard(false); dock.focus(); });
+ function setPinned(pinned) {
+  pin.setAttribute('aria-pressed', String(pinned));
+  card.classList.toggle('not-pinned', !pinned);
+ }
+ pin.addEventListener('click', () => setPinned(pin.getAttribute('aria-pressed') !== 'true'));
+ lock.addEventListener('click', () => setLocked(!card.classList.contains('is-locked')));
+ card.addEventListener('pointerdown', event => {
+  if (card.classList.contains('is-locked') || event.button !== 0 || event.target.closest('button')) return;
+  card.classList.add('is-dragging');
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  card.setPointerCapture(event.pointerId);
+ });
+ card.addEventListener('pointermove', event => {
+  if (!drag || drag.id !== event.pointerId) return;
+  move(x + event.clientX - drag.x, y + event.clientY - drag.y);
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+ });
+ for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  card.addEventListener(event, () => { drag = null; card.classList.remove('is-dragging'); });
+ }
+ card.addEventListener('keydown', event => {
+  if (event.target !== card || card.classList.contains('is-locked')) return;
+  const delta = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[event.key];
+  if (!delta) return;
+  event.preventDefault();
+  move(x + delta[0], y + delta[1]);
+ });
+ screen.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !panel.hidden) { showMenu(false); menu.focus(); }
+ });
+ window.addEventListener('resize', () => move(x, y));
 })();

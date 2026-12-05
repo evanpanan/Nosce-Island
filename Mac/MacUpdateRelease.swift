@@ -26,8 +26,9 @@ struct MacUpdateRelease: Decodable {
 
     func isNewer(than installed: String, build: String) -> Bool {
         guard let candidate = components else { return false }
+        guard installed.range(of: "^[0-9]+\\.[0-9]+\\.[0-9]+$", options: .regularExpression) != nil else { return false }
         let base = installed.split(separator: ".").compactMap { Int($0) }
-        guard base.count == 3, let number = Int(build) else { return false }
+        guard base.count == 3, let number = Int(build), number >= 0 else { return false }
         return (base + [number]).lexicographicallyPrecedes(candidate)
     }
 
@@ -37,5 +38,40 @@ struct MacUpdateRelease: Decodable {
         guard (2...3).contains(parts.count) else { return false }
         let minimum = parts + Array(repeating: 0, count: 3 - parts.count)
         return ![system.majorVersion, system.minorVersion, system.patchVersion].lexicographicallyPrecedes(minimum)
+    }
+
+    // Releases from the verified Universal packaging workflow use macOS 14.0
+    // and put both architectures in a single image. The workflow checks both.
+    static func publishedBetas(in data: Data) throws -> [Self] {
+        let releases = try JSONDecoder().decode([GitHubRelease].self, from: data)
+        return releases.compactMap { release -> Self? in
+            guard release.prerelease, !release.draft, release.tag_name.hasPrefix("mac-v") else { return nil }
+            let version = String(release.tag_name.dropFirst("mac-v".count))
+            let imageName = "Nosce-Island-\(version)-mac-universal.dmg"
+            guard let image = release.assets.first(where: { $0.name == imageName && $0.state == "uploaded" && $0.size > 0 }),
+                  let digest = image.digest, digest.hasPrefix("sha256:")
+            else { return nil }
+            let candidate = Self(version: version, minimum_macos: "14.0", architectures: ["arm64", "x86_64"],
+                                 url: image.browser_download_url, sha256: String(digest.dropFirst("sha256:".count)))
+            return candidate.downloadURL == nil ? nil : candidate
+        }.sorted { first, second in
+            guard let lhs = first.components, let rhs = second.components else { return false }
+            return rhs.lexicographicallyPrecedes(lhs)
+        }
+    }
+
+    private struct GitHubRelease: Decodable {
+        struct Asset: Decodable {
+            let name: String
+            let state: String
+            let size: Int
+            let browser_download_url: String
+            let digest: String?
+        }
+
+        let tag_name: String
+        let draft: Bool
+        let prerelease: Bool
+        let assets: [Asset]
     }
 }
