@@ -23,9 +23,12 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
  assert.equal(await page.locator('footer #terms-link').count(),0);
  if(width===430){
   await page.waitForFunction(()=>document.querySelector('#ios-hero-status a')?.href.includes('testflight.apple.com'));
+  assert(await page.locator('#ios-hero-status a').isVisible());
   assert.equal(await page.locator('footer #privacy-link').getAttribute('href'),'https://example.com/privacy');
  }else{
-  assert.match(await page.locator('#ios-hero-status').textContent(),/iOS 尚未开放/);
+  assert(await page.locator('#ios-hero-status').isHidden());
+  assert.equal(await page.locator('#ios-hero-status').textContent(),'');
+  assert.equal(await page.locator('#ios-download').getAttribute('aria-disabled'),'true');
   assert.equal(await page.locator('footer #privacy-link').count(),0);
  }
  for(const size of ['small','medium','large']){
