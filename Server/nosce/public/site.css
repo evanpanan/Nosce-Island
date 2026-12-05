@@ -181,6 +181,11 @@
 .mac-screen [data-quote-outdated] .quote-value,.mac-menu-quote[data-health="outdated"] strong{opacity:.75}
 .mac-menu-feed{font-size:9px;color:var(--muted);margin:7px 0 0;font-variant-numeric:tabular-nums}
 .island-expanded .market-health{white-space:nowrap}
+@media(min-width:761px){
+ .phone-section{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-areas:"demo copy"}
+ .phone-section .hero-stage{grid-area:demo;min-width:0}
+ .phone-section .hero-copy{grid-area:copy}
+}
 @media(max-width:760px){
  .mac-section{gap:25px;padding-block:38px 50px}
  .phone-section{gap:14px;padding-top:22px}
