@@ -46,7 +46,7 @@ final class SettingsPanel extends ScrollView {
         });
         DisplayOptions.OverlayStyle overlayStyle = DisplayOptions.overlayStyle(activity);
         divider(floating);
-        TextView styleValue = ui.text(styleLabel(overlayStyle), 13, ui.secondary, false);
+        TextView styleValue = ui.text(overlayStyle.label, 13, ui.secondary, false);
         addAction(floating, "悬浮样式", styleValue, () -> chooseOverlayStyle(styleValue));
         divider(floating);
         Switch lock = addSwitch(floating, "固定位置", options.getBoolean(DisplayOptions.LOCKED, false));
@@ -148,18 +148,14 @@ final class SettingsPanel extends ScrollView {
 
     private void chooseOverlayStyle(TextView styleValue) {
         DisplayOptions.OverlayStyle[] styles = DisplayOptions.OverlayStyle.values();
-        String[] labels = {styleLabel(styles[0]), styleLabel(styles[1])};
+        String[] labels = {styles[0].label, styles[1].label};
         new AlertDialog.Builder(activity).setTitle("悬浮样式")
                 .setSingleChoiceItems(labels, DisplayOptions.overlayStyle(activity).ordinal(), (dialog, index) -> {
                     DisplayOptions.OverlayStyle selected = styles[index];
                     options.edit().putString(DisplayOptions.OVERLAY_STYLE, selected.name()).apply();
-                    styleValue.setText(styleLabel(selected));
+                    styleValue.setText(selected.label);
                     dialog.dismiss();
                 }).setNegativeButton("取消", null).show();
-    }
-
-    private String styleLabel(DisplayOptions.OverlayStyle style) {
-        return style == DisplayOptions.OverlayStyle.CAPSULE ? "顶部胶囊（单资产）" : style.label;
     }
 
     private String modeLabel() {

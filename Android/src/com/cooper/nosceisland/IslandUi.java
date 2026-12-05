@@ -6,11 +6,14 @@ import android.graphics.Color;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -86,21 +89,55 @@ final class IslandUi {
         return button;
     }
 
-    TextView coin(String symbol, int size) {
-        String value;
-        int fill;
-        switch (symbol) {
-            case "BTC": value = "₿"; fill = 0xffab520b; break;
-            case "ETH": value = "◆"; fill = 0xff535fba; break;
-            case "SOL": value = "≋"; fill = 0xff4e3a79; break;
-            default: value = symbol.substring(0, Math.min(symbol.length(), 2)); fill = 0xff37725d;
+    View coin(String symbol, int size) {
+        int logo = logoResource(symbol);
+        View badge;
+        if (logo != 0) {
+            ImageView image = new ImageView(context);
+            image.setImageResource(logo);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            image.setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View view, Outline outline) {
+                    outline.setOval(0, 0, view.getWidth(), view.getHeight());
+                }
+            });
+            image.setClipToOutline(true);
+            badge = image;
+        } else {
+            String initials = symbol.substring(0, Math.min(symbol.length(), 2));
+            TextView fallback = text(initials, size <= 36 ? 13 : 16, Color.WHITE, true);
+            fallback.setGravity(Gravity.CENTER);
+            fallback.setBackground(background(0xff37725d, size, Color.TRANSPARENT));
+            badge = fallback;
         }
-        TextView coin = text(value, size <= 36 ? 13 : 16, Color.WHITE, true);
-        coin.setGravity(Gravity.CENTER);
-        coin.setBackground(background(fill, size, Color.TRANSPARENT));
-        coin.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        coin.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
-        return coin;
+        badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        badge.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        return badge;
+    }
+
+    private int logoResource(String symbol) {
+        switch (symbol) {
+            case "AAPL": return R.drawable.asset_aapl;
+            case "ADA": return R.drawable.asset_ada;
+            case "AMZN": return R.drawable.asset_amzn;
+            case "AVAX": return R.drawable.asset_avax;
+            case "BNB": return R.drawable.asset_bnb;
+            case "BTC": return R.drawable.asset_btc;
+            case "DOGE": return R.drawable.asset_doge;
+            case "ETH": return R.drawable.asset_eth;
+            case "GOOGL": return R.drawable.asset_googl;
+            case "LINK": return R.drawable.asset_link;
+            case "META": return R.drawable.asset_meta;
+            case "MSFT": return R.drawable.asset_msft;
+            case "NVDA": return R.drawable.asset_nvda;
+            case "SOL": return R.drawable.asset_sol;
+            case "TSLA": return R.drawable.asset_tsla;
+            case "USDC": return R.drawable.asset_usdc;
+            case "USDT": return R.drawable.asset_usdt;
+            case "XMAX": return R.drawable.asset_xmax;
+            case "XRP": return R.drawable.asset_xrp;
+            default: return 0;
+        }
     }
 
     View tabIcon(TabIcon icon) {

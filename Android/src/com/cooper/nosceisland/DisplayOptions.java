@@ -13,11 +13,11 @@ final class DisplayOptions {
     private static final String OVERLAY_ENABLED = "overlay_enabled";
     static final String RAIL_X = "rail_x";
     static final String RAIL_Y = "rail_y";
-    static final String CAPSULE_X = "capsule_x";
-    static final String CAPSULE_Y = "capsule_y";
+    static final String ISLAND_OFFSET_X = "island_offset_x";
+    static final String ISLAND_OFFSET_Y = "island_offset_y";
 
     enum OverlayStyle {
-        RAIL("侧边窄条"), CAPSULE("顶部行情胶囊");
+        RAIL("侧边窄条"), CAPSULE("灵动岛");
 
         final String label;
 
@@ -33,10 +33,6 @@ final class DisplayOptions {
     static OverlayStyle overlayStyle(Context context) {
         String value = settings(context).getString(OVERLAY_STYLE, OverlayStyle.RAIL.name());
         return OverlayStyle.CAPSULE.name().equals(value) ? OverlayStyle.CAPSULE : OverlayStyle.RAIL;
-    }
-
-    static OverlayStyle overlayStyle(Context context, int assetCount) {
-        return assetCount > 1 ? OverlayStyle.RAIL : overlayStyle(context);
     }
 
     static boolean overlayEnabled(Context context) {
@@ -71,7 +67,7 @@ final class DisplayOptions {
         if (change == null || change == 0) return neutral;
         boolean upIsRed = settings(context).getBoolean(RED_UP, false);
         boolean red = upIsRed == (change > 0);
-        if (red) return dark ? 0xfff3aaa9 : 0xffa9504f;
-        return dark ? 0xffade2c8 : 0xff20674f;
+        if (red) return dark ? 0xffff777e : 0xffa7474b;
+        return dark ? 0xff45cf88 : 0xff23775c;
     }
 }

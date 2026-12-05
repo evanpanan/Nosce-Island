@@ -11,6 +11,8 @@ import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
 import android.graphics.PixelFormat;
+import android.graphics.Point;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -20,6 +22,8 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.TypedValue;
+import android.view.Display;
+import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -27,6 +31,7 @@ import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -44,7 +49,10 @@ public final class FloatingCardService extends Service {
     private static final int RAIL_WIDTH = 60;
     private static final int RAIL_ROW_HEIGHT = 52;
     private static final int RAIL_PADDING = 3;
-    private static final int CAPSULE_HEIGHT = 44;
+    private static final int CAPSULE_HEIGHT = 40;
+    private static final int CAPSULE_WIDTH = 198;
+    private static final long ROTATION_DELAY = 6_000;
+    private static final int ISLAND_SURFACE = 0xff0b1812;
     private static final int SETTINGS_MARGIN = 6;
     private static final int PALE = 0xffc6dad0;
     private static final int INK = 0xfff0fff6;
@@ -56,6 +64,11 @@ public final class FloatingCardService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Runnable quotePoll = this::poll;
+    private final Runnable capsuleRotation = this::rotateCapsule;
+    private final Rect camera = new Rect();
+    private int statusBarHeight;
+    private int screenWidth, screenHeight;
+    private int islandAnchorX, islandAnchorY;
 
     private WindowManager manager;
     private WindowManager.LayoutParams params;
@@ -66,6 +79,8 @@ public final class FloatingCardService extends Service {
     private MarketData data;
     private SharedPreferences options;
     private List<String> watchlist;
+    private String capsuleAsset;
+    private boolean touchingCapsule;
     private boolean polling;
     private boolean closed;
 
@@ -162,7 +177,7 @@ public final class FloatingCardService extends Service {
     }
 
     private DisplayOptions.OverlayStyle requestedStyle() {
-        return DisplayOptions.overlayStyle(this, watchlist.size());
+        return DisplayOptions.overlayStyle(this);
     }
 
     private void showCard() {
@@ -176,10 +191,11 @@ public final class FloatingCardService extends Service {
         LinearLayout surface = new LinearLayout(this);
         surface.setOrientation(LinearLayout.VERTICAL);
         surface.setGravity(Gravity.CENTER);
-        surface.setPadding(dp(capsule ? 9 : RAIL_PADDING), dp(capsule ? 0 : RAIL_PADDING),
-                dp(capsule ? 9 : RAIL_PADDING), dp(capsule ? 0 : RAIL_PADDING));
-        surface.setBackground(rounded(SURFACE, capsule ? 22 : 8));
+        int inset = capsule ? 0 : dp(RAIL_PADDING);
+        surface.setPadding(inset, inset, inset, inset);
+        surface.setBackground(rounded(capsule ? ISLAND_SURFACE : SURFACE, capsule ? 24 : 8));
         fillRows(surface);
+        readDisplay();
 
         params = new WindowManager.LayoutParams(overlayWidth(), overlayHeight(),
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -187,13 +203,24 @@ public final class FloatingCardService extends Service {
                 PixelFormat.TRANSLUCENT);
         params.setTitle("Nosce Island · " + style.label);
         params.gravity = Gravity.TOP | Gravity.LEFT;
+        if (capsule) {
+            params.flags |= WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+            if (Build.VERSION.SDK_INT >= 30) {
+                params.setFitInsetsTypes(0);
+                params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            } else if (Build.VERSION.SDK_INT >= 28) {
+                params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            }
+        }
         placeCard();
+        layoutIslandLabels();
         try {
             manager.addView(surface, params);
             card = surface;
             running = true;
             if (visibilityChanged != null) visibilityChanged.run();
             render();
+            scheduleRotation();
         } catch (SecurityException | WindowManager.BadTokenException error) {
             stopSelf();
         }
@@ -203,11 +230,17 @@ public final class FloatingCardService extends Service {
         rows.clear();
         surface.removeAllViews();
         if (isCapsule()) {
-            QuoteRow row = new QuoteRow(watchlist.get(0));
-            row.view.setOrientation(LinearLayout.HORIZONTAL);
-            addSegment(row.view, row.title, 21);
-            addSegment(row.view, row.amount, 48);
-            addSegment(row.view, row.change, 31);
+            if (!watchlist.contains(capsuleAsset)) capsuleAsset = watchlist.get(0);
+            QuoteRow row = new QuoteRow(capsuleAsset);
+            row.islandContent = new FrameLayout(this);
+            row.islandFigures = new LinearLayout(this);
+            row.islandFigures.setOrientation(LinearLayout.VERTICAL);
+            row.islandFigures.setGravity(Gravity.CENTER);
+            row.islandFigures.addView(row.amount, new LinearLayout.LayoutParams(-1, dp(17)));
+            row.islandFigures.addView(row.change, new LinearLayout.LayoutParams(-1, dp(12)));
+            row.islandContent.addView(row.title, new FrameLayout.LayoutParams(-1, -1));
+            row.islandContent.addView(row.islandFigures, new FrameLayout.LayoutParams(-1, -1));
+            row.view.addView(row.islandContent, new LinearLayout.LayoutParams(-1, -1));
             surface.addView(row.view, new LinearLayout.LayoutParams(-1, -1));
             rows.add(row);
             return;
@@ -229,31 +262,52 @@ public final class FloatingCardService extends Service {
     }
 
     private final class QuoteRow {
-        final String id;
+        String id;
         final LinearLayout view;
         final TextView title, amount, change;
+        FrameLayout islandContent;
+        LinearLayout islandFigures;
 
         QuoteRow(String id) {
-            this.id = id;
-            MarketData.Asset asset = new MarketData.Asset(id);
             boolean capsule = isCapsule();
-            String symbol = asset.symbol;
+            view = new LinearLayout(FloatingCardService.this);
+            view.setGravity(Gravity.CENTER);
+            view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            view.setOnClickListener(item -> openTrend(this.id));
+            view.setOnTouchListener(new OverlayDrag());
+            title = text(capsule ? 12 : 10, PALE, true);
+            amount = text(capsule ? 14 : 13, INK, true);
+            change = text(11, PALE, false);
+            bindAsset(id);
+        }
+
+        void bindAsset(String assetId) {
+            id = assetId;
+            String symbol = new MarketData.Asset(id).symbol;
             for (String other : watchlist) {
                 if (!id.equals(other) && symbol.equals(new MarketData.Asset(other).symbol)) {
                     symbol = id;
                     break;
                 }
             }
-            view = new LinearLayout(FloatingCardService.this);
-            view.setGravity(Gravity.CENTER);
-            view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            view.setOnClickListener(item -> openTrend(id));
-            view.setOnTouchListener(new OverlayDrag());
-            title = text(capsule ? 11 : 10, PALE, true);
-            amount = text(capsule ? 14 : 13, INK, true);
-            change = text(capsule ? 12 : 11, PALE, false);
             title.setText(symbol);
         }
+    }
+
+    private void scheduleRotation() {
+        handler.removeCallbacks(capsuleRotation);
+        if (card != null && isCapsule() && watchlist.size() > 1 && !touchingCapsule) {
+            handler.postDelayed(capsuleRotation, ROTATION_DELAY);
+        }
+    }
+
+    private void rotateCapsule() {
+        if (card == null || !isCapsule() || touchingCapsule || watchlist.size() <= 1) return;
+        int index = watchlist.indexOf(capsuleAsset);
+        capsuleAsset = watchlist.get((index + 1) % watchlist.size());
+        rows.get(0).bindAsset(capsuleAsset);
+        render();
+        scheduleRotation();
     }
 
     private boolean isCapsule() { return style == DisplayOptions.OverlayStyle.CAPSULE; }
@@ -274,9 +328,12 @@ public final class FloatingCardService extends Service {
         private boolean moved;
 
         @Override public boolean onTouch(View view, MotionEvent event) {
-            if (options.getBoolean(DisplayOptions.LOCKED, false)) return false;
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    if (isCapsule()) {
+                        touchingCapsule = true;
+                        handler.removeCallbacks(capsuleRotation);
+                    }
                     startX = event.getRawX();
                     startY = event.getRawY();
                     originalX = params.x;
@@ -287,35 +344,51 @@ public final class FloatingCardService extends Service {
                     int dx = Math.round(event.getRawX() - startX);
                     int dy = Math.round(event.getRawY() - startY);
                     moved |= Math.abs(dx) > slop || Math.abs(dy) > slop;
-                    if (moved) {
+                    if (moved && !options.getBoolean(DisplayOptions.LOCKED, false)) {
                         params.x = originalX + dx;
                         params.y = originalY + dy;
                         syncWindow();
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
-                    if (!moved) return view.performClick();
-                    savePosition();
+                    if (!moved) view.performClick();
+                    else if (!options.getBoolean(DisplayOptions.LOCKED, false)) savePosition();
+                    endTouch();
                     return true;
                 case MotionEvent.ACTION_CANCEL:
-                    if (moved) savePosition();
+                    if (moved && !options.getBoolean(DisplayOptions.LOCKED, false)) savePosition();
+                    endTouch();
                     return true;
                 default:
                     return false;
             }
         }
 
+        private void endTouch() {
+            if (!isCapsule()) return;
+            touchingCapsule = false;
+            scheduleRotation();
+        }
+
         private void savePosition() {
-            options.edit()
-                    .putInt(isCapsule() ? DisplayOptions.CAPSULE_X : DisplayOptions.RAIL_X, params.x)
-                    .putInt(isCapsule() ? DisplayOptions.CAPSULE_Y : DisplayOptions.RAIL_Y, params.y)
-                    .apply();
+            if (isCapsule()) {
+                options.edit().putInt(DisplayOptions.ISLAND_OFFSET_X, params.x - islandAnchorX)
+                        .putInt(DisplayOptions.ISLAND_OFFSET_Y, params.y - islandAnchorY).apply();
+            } else {
+                options.edit().putInt(DisplayOptions.RAIL_X, params.x)
+                        .putInt(DisplayOptions.RAIL_Y, params.y).apply();
+            }
         }
     }
 
     private void render() {
         if (card == null) return;
         Map<String, MarketData.Quote> quotes = data.cachedQuotes(watchlist);
+        for (Map.Entry<String, MarketData.Quote> entry : quotes.entrySet()) {
+            MarketData.Quote quote = entry.getValue();
+            movements.computeIfAbsent(entry.getKey(), id -> new OverlayPriceMovement())
+                    .update(quote.price, quote.receivedAt);
+        }
         for (QuoteRow row : rows) {
             MarketData.Quote quote = quotes.get(row.id);
             row.amount.setText(quote == null ? "—" : quote.amountLabel());
@@ -323,11 +396,8 @@ public final class FloatingCardService extends Service {
             row.change.setText(delta);
             boolean stale = quote != null && quote.stale();
             Double amountChange = quote == null ? null : quote.change;
-            if (quote != null) {
-                int direction = movements.computeIfAbsent(row.id, id -> new OverlayPriceMovement())
-                        .update(quote.price, quote.receivedAt);
-                if (direction != 0) amountChange = (double) direction;
-            }
+            OverlayPriceMovement movement = movements.get(row.id);
+            if (movement != null && movement.direction() != 0) amountChange = (double) movement.direction();
             row.amount.setTextColor(stale ? PALE : DisplayOptions.changeColor(this, amountChange, true, INK));
             row.change.setTextColor(stale ? PALE : DisplayOptions.quoteColor(this, quote, true, INK));
             String price = quote == null ? "—" : quote.priceLabel(row.id);
@@ -339,16 +409,25 @@ public final class FloatingCardService extends Service {
     private void updateWatchlist() {
         List<String> current = data.watchlist();
         if (current.equals(watchlist)) return;
+        String next = current.get(0);
+        for (String asset : current) {
+            if (!watchlist.contains(asset)) {
+                next = asset;
+                break;
+            }
+        }
         watchlist = current;
+        capsuleAsset = next;
         movements.keySet().retainAll(watchlist);
         if (card == null) return;
-        if (style != requestedStyle()) {
-            showCard();
+        if (isCapsule()) {
+            rows.get(0).bindAsset(capsuleAsset);
+            scheduleRotation();
         } else {
             fillRows(card);
             syncWindow();
-            render();
         }
+        render();
         refreshSoon();
     }
 
@@ -388,29 +467,36 @@ public final class FloatingCardService extends Service {
 
     private void reposition() {
         if (card == null) return;
+        readDisplay();
         params.width = overlayWidth();
+        params.height = overlayHeight();
         placeCard();
         syncWindow();
     }
 
     private void placeCard() {
-        int right = screenSize()[0] - params.width;
+        int right = screenWidth - params.width;
         if (isCapsule()) {
-            params.x = options.getInt(DisplayOptions.CAPSULE_X, right / 2);
-            params.y = options.getInt(DisplayOptions.CAPSULE_Y, dp(SETTINGS_MARGIN));
+            islandAnchorX = camera.isEmpty() ? right / 2
+                    : Math.max(0, Math.min(right, camera.centerX() - params.width / 2));
+            // The system status bar is above app overlays and gets the touches there.
+            // Tuck the capsule immediately below the camera and keep its labels tappable.
+            islandAnchorY = Math.max(statusBarHeight, camera.bottom) + dp(2);
+            params.x = islandAnchorX + options.getInt(DisplayOptions.ISLAND_OFFSET_X, 0);
+            params.y = islandAnchorY + options.getInt(DisplayOptions.ISLAND_OFFSET_Y, 0);
         } else {
             params.x = options.getInt(DisplayOptions.RAIL_X, right - dp(SETTINGS_MARGIN));
             params.y = options.getInt(DisplayOptions.RAIL_Y, dp(84));
         }
-        clamp(params, params.height);
+        clamp();
     }
 
     private void syncWindow() {
         if (card == null) return;
         params.alpha = DisplayOptions.opacity(this) / 100f;
-        params.width = overlayWidth();
         params.height = overlayHeight();
-        clamp(params, params.height);
+        clamp();
+        layoutIslandLabels();
         try {
             manager.updateViewLayout(card, params);
         } catch (SecurityException | IllegalArgumentException error) {
@@ -418,27 +504,76 @@ public final class FloatingCardService extends Service {
         }
     }
 
-    private void clamp(WindowManager.LayoutParams position, int height) {
-        int[] size = screenSize();
-        position.x = Math.max(0, Math.min(size[0] - position.width, position.x));
-        position.y = Math.max(0, Math.min(size[1] - height, position.y));
+    private void clamp() {
+        params.x = Math.max(0, Math.min(screenWidth - params.width, params.x));
+        params.y = Math.max(0, Math.min(screenHeight - params.height, params.y));
     }
 
-    private int[] screenSize() {
+    private void layoutIslandLabels() {
+        if (!isCapsule() || rows.isEmpty()) return;
+        QuoteRow row = rows.get(0);
+        int left = dp(7), right = params.width - left;
+        if (Rect.intersects(camera, new Rect(params.x, params.y, params.x + params.width, params.y + params.height))) {
+            int before = Math.max(left, camera.left - params.x - dp(6));
+            int after = Math.min(right, camera.right - params.x + dp(6));
+            if (before - left >= dp(32) && right - after >= dp(52)) {
+                position(row.title, left, before);
+                position(row.islandFigures, after, right);
+                return;
+            }
+            if (before - left > right - after) right = before;
+            else left = after;
+        }
+        int divider = left + (right - left) * 2 / 5;
+        position(row.title, left, divider);
+        position(row.islandFigures, divider, right);
+    }
+
+    private void position(View view, int left, int right) {
+        FrameLayout.LayoutParams layout = (FrameLayout.LayoutParams) view.getLayoutParams();
+        int width = Math.max(0, right - left);
+        if (layout.leftMargin == left && layout.width == width) return;
+        layout.leftMargin = left;
+        layout.width = width;
+        view.setLayoutParams(layout);
+    }
+
+    private void readDisplay() {
+        camera.setEmpty();
+        int statusResource = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        statusBarHeight = statusResource == 0 ? dp(24) : getResources().getDimensionPixelSize(statusResource);
+        DisplayCutout cutout = null;
         if (Build.VERSION.SDK_INT >= 30) {
             WindowMetrics metrics = manager.getCurrentWindowMetrics();
-            android.graphics.Insets bars = metrics.getWindowInsets().getInsetsIgnoringVisibility(
-                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            return new int[]{metrics.getBounds().width() - bars.left - bars.right,
-                    metrics.getBounds().height() - bars.top - bars.bottom};
+            WindowInsets insets = metrics.getWindowInsets();
+            if (isCapsule()) {
+                statusBarHeight = insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top;
+                screenWidth = metrics.getBounds().width();
+                screenHeight = metrics.getBounds().height() - insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom;
+                cutout = insets.getDisplayCutout();
+            } else {
+                android.graphics.Insets bars = insets.getInsetsIgnoringVisibility(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                screenWidth = metrics.getBounds().width() - bars.left - bars.right;
+                screenHeight = metrics.getBounds().height() - bars.top - bars.bottom;
+            }
+        } else {
+            Display display = manager.getDefaultDisplay();
+            Point size = new Point();
+            if (isCapsule()) {
+                display.getRealSize(size);
+                if (Build.VERSION.SDK_INT >= 29) cutout = display.getCutout();
+            } else {
+                display.getSize(size);
+            }
+            screenWidth = size.x;
+            screenHeight = size.y;
         }
-        android.graphics.Point size = new android.graphics.Point();
-        manager.getDefaultDisplay().getSize(size);
-        return new int[]{size.x, size.y};
+        if (Build.VERSION.SDK_INT >= 29 && cutout != null) camera.set(cutout.getBoundingRectTop());
     }
 
     private int overlayWidth() {
-        return Math.max(1, Math.min(dp(isCapsule() ? 214 : RAIL_WIDTH), screenSize()[0] - dp(12)));
+        return Math.max(1, Math.min(dp(isCapsule() ? CAPSULE_WIDTH : RAIL_WIDTH), screenWidth - dp(12)));
     }
 
     private int overlayHeight() {
@@ -456,12 +591,6 @@ public final class FloatingCardService extends Service {
         return shape;
     }
 
-    private void addSegment(LinearLayout row, TextView child, int weight) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(28), weight);
-        params.setMarginEnd(dp(2));
-        row.addView(child, params);
-    }
-
     private TextView text(int size, int color, boolean bold) {
         TextView text = new TextView(this);
         text.setTextColor(color);
@@ -476,6 +605,8 @@ public final class FloatingCardService extends Service {
     }
 
     private void removeCard() {
+        handler.removeCallbacks(capsuleRotation);
+        touchingCapsule = false;
         if (card != null) {
             manager.removeView(card);
             card = null;
