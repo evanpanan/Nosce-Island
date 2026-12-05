@@ -65,11 +65,18 @@ public final class SettingsActivity extends Activity {
             if (visible) enableOverlay();
             else stopService(new Intent(this, FloatingCardService.class));
         });
-        body.addView(label("将首位自选显示在其他应用上方。", 13, muted));
+        DisplayOptions.OverlayStyle overlayStyle = DisplayOptions.overlayStyle(this);
+        Button styleButton = new Button(this);
+        styleButton.setAllCaps(false);
+        body.addView(styleButton, new LinearLayout.LayoutParams(-1, -2));
+        body.addView(label("离开设置后显示首位自选。点悬浮窗可返回这里。", 13, muted));
 
         Switch lock = addSwitch(body, "固定位置", options.getBoolean(DisplayOptions.LOCKED, false));
         lock.setOnCheckedChangeListener((button, locked) ->
                 options.edit().putBoolean(DisplayOptions.LOCKED, locked).apply());
+        styleButton.setText("悬浮样式  ·  " + overlayStyle.label);
+        lock.setEnabled(overlayStyle == DisplayOptions.OverlayStyle.RAIL);
+        styleButton.setOnClickListener(view -> chooseOverlayStyle(styleButton, lock));
         TextView opacityLabel = label("不透明度  " + DisplayOptions.opacity(this) + "%", 14, ink);
         body.addView(opacityLabel);
         SeekBar opacity = new SeekBar(this);
@@ -104,6 +111,7 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        FloatingCardService.settingsVisible(true);
         if (waitingForOverlayPermission) {
             waitingForOverlayPermission = false;
             if (Settings.canDrawOverlays(this)) {
@@ -113,6 +121,11 @@ public final class SettingsActivity extends Activity {
             toast("未允许悬浮显示");
         }
         reflectOverlay();
+    }
+
+    @Override protected void onPause() {
+        FloatingCardService.settingsVisible(false);
+        super.onPause();
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
@@ -172,6 +185,19 @@ public final class SettingsActivity extends Activity {
         updatingSwitch = true;
         floatingSwitch.setChecked(value);
         updatingSwitch = false;
+    }
+
+    private void chooseOverlayStyle(Button button, Switch lock) {
+        DisplayOptions.OverlayStyle[] styles = DisplayOptions.OverlayStyle.values();
+        String[] labels = {styles[0].label, styles[1].label};
+        new AlertDialog.Builder(this).setTitle("悬浮样式")
+                .setSingleChoiceItems(labels, DisplayOptions.overlayStyle(this).ordinal(), (dialog, index) -> {
+                    DisplayOptions.OverlayStyle selected = styles[index];
+                    options.edit().putString(DisplayOptions.OVERLAY_STYLE, selected.name()).apply();
+                    button.setText("悬浮样式  ·  " + selected.label);
+                    lock.setEnabled(selected == DisplayOptions.OverlayStyle.RAIL);
+                    dialog.dismiss();
+                }).setNegativeButton("取消", null).show();
     }
 
     private String modeLabel() {
