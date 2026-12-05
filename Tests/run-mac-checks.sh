@@ -8,3 +8,7 @@ swiftc Mac/MacWatchlist.swift Tests/Mac/WatchlistChecks.swift -o "$task_bin/mac-
 swiftc Mac/MacUpdateRelease.swift Tests/Mac/UpdateChecks.swift -o "$task_bin/update-checks"
 "$task_bin/update-checks"
 
+swiftc -target "$(uname -m)-apple-macosx14.0" \
+  App/NosceAPI.swift App/CommerceStore.swift Shared/HyperliquidWire.swift Shared/IslandQuote.swift \
+  Shared/WidgetSnapshot.swift Mac/MacWatchlist.swift Tests/Mac/CatalogChecks.swift -o "$task_bin/catalog-checks"
+"$task_bin/catalog-checks"

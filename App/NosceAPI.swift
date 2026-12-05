@@ -230,8 +230,8 @@ struct Instrument: Codable, Identifiable, Hashable {
         market = "Crypto"; currency = "USD"; provider = "hyperliquid"; exchange = ""; delaySeconds = 0
         region = "Global"; settlementCurrency = ""
     }
-    init(publicID: String, symbol: String, market: String, currency: String, provider: String, region: String = "Global", settlement: String = "") {
-        id = publicID; self.symbol = symbol; name = symbol; self.market = market
+    init(publicID: String, symbol: String, market: String, currency: String, provider: String, region: String = "Global", settlement: String = "", name: String? = nil) {
+        id = publicID; self.symbol = symbol; self.name = name ?? symbol; self.market = market
         self.currency = currency; self.provider = provider; self.region = region
         settlementCurrency = settlement; exchange = ""; delaySeconds = 0
     }
@@ -269,10 +269,31 @@ struct Instrument: Codable, Identifiable, Hashable {
     }
     static func hlInstrument(_ name: String, dex: String) -> Instrument {
         let coin = dex.isEmpty || name.contains(":") ? name : dex + ":" + name
-        // HIP-3 can include stocks, commodities and other contracts. Do not infer an exchange-stock listing.
-        return Instrument(publicID:"hl:" + coin,symbol:String(coin.split(separator:":").last ?? Substring(coin)),
-            market:dex.isEmpty ? "Crypto" : "Contracts",currency:"USD",provider:"hyperliquid")
+        let asset = HLInstrument(id: coin)
+        // HIP-3 includes equity-linked and other contracts. Keep its market namespace visible.
+        return Instrument(publicID: "hl:" + asset.id, symbol: asset.symbol,
+                          market: asset.crypto ? "Crypto" : "Contracts", currency: "USD",
+                          provider: "hyperliquid", name: asset.crypto ? nil : asset.id)
     }
+
+    static func hlCatalog(dex: String? = nil) async throws -> [Instrument] {
+        let markets: [HLMeta]
+        if let dex {
+            markets = [try await info(["type": "meta", "dex": dex], as: HLMeta.self)]
+        } else {
+            markets = try await info(["type": "allPerpMetas"], as: [HLMeta].self)
+        }
+        let instruments = hlInstruments(in: markets, dex: dex ?? "")
+        guard !instruments.isEmpty else { throw URLError(.badServerResponse) }
+        return instruments
+    }
+
+    static func hlInstruments(in markets: [HLMeta], dex: String = "") -> [Instrument] {
+        markets.flatMap { market in
+            market.universe.filter { $0.isDelisted != true }.map { hlInstrument($0.name, dex: dex) }
+        }
+    }
+
     struct BinanceExchange: Decodable {
         struct Asset: Decodable {
             let symbol: String; let baseAsset: String; let status: String; let contractType: String
