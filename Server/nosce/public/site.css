@@ -224,3 +224,40 @@
   .download-section .download-card{grid-row:span 5;grid-template-rows:subgrid}
  }
 }
+
+/* Decorative texture on the active platform hero. */
+.hero-texture-host {
+ position: relative;
+ isolation: isolate;
+}
+.hero-texture {
+ position: absolute;
+ z-index: -1;
+ inset: 0 auto 0 50%;
+ height: 100%;
+ transform: translateX(-50%);
+ pointer-events: none;
+}
+.hero-texture-control {
+ position: absolute;
+ z-index: 1;
+ inset-inline-start: 0;
+ bottom: 8px;
+ display: grid;
+ place-items: center;
+ width: 44px;
+ height: 44px;
+ padding: 0;
+ border: 1px solid var(--line);
+ border-radius: 50%;
+ background: var(--paper);
+ color: var(--ink);
+ font-size: 12px;
+ line-height: 1;
+}
+.hero-texture-control:hover { border-color: var(--green); }
+.hero-texture-control[hidden] { display: none; }
+.widgets-section.hero-texture-host .hero-texture-control {
+ inset-inline-start: max(20px, calc((100% - 1240px) / 2));
+}
+.widgets-section.hero-texture-host { padding-bottom: max(60px, 4vw); }
