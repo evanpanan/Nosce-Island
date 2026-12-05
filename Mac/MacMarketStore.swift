@@ -60,6 +60,10 @@ func tr(_ chinese: String, _ english: String) -> String {
         watchlist = MacWatchlist(UserDefaults.standard.stringArray(forKey: "mac.watchlist") ?? ["hl:BTC"])
         if let data = UserDefaults.standard.data(forKey: "mac.catalog"), let cached = try? JSONDecoder().decode([Instrument].self, from: data) { catalog = cached }
     }
+    func health(for id: String) -> QuoteHealth {
+        guard connected, !sleeping else { return .outdated }
+        return QuoteHealth(quote: quotes[id], at: now, reconnecting: errors[id] != nil)
+    }
     func instrument(_ id: String) -> Instrument { catalog.first { $0.id == id } ?? Instrument(id: id) }
     func start() {
         guard !started else { return }; started = true
@@ -206,7 +210,11 @@ func tr(_ chinese: String, _ english: String) -> String {
                     do {
                         let frame = try await self.api.stockQuotes(symbols: stockIDs)
                         try Task.checkCancellation()
-                        for quote in frame.quotes { self.accept(quote, allowed: Set(stockIDs)) }
+                        let allowed = Set(stockIDs)
+                        for quote in frame.quotes { self.accept(quote, allowed: allowed) }
+                        for id in allowed.subtracting(frame.quotes.map(\.id)) {
+                            self.errors[id] = tr("美股行情暂不可用", "US stock data unavailable")
+                        }
                         delay = max(15, frame.refreshAfterSeconds ?? 15)
                     } catch {
                         guard !Task.isCancelled else { return }

@@ -32,11 +32,21 @@ struct MacQuoteRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         let quote = store.quotes[item.id]
+        let health = store.health(for: item.id)
         HStack(alignment: .center, spacing: 12) {
             MacAssetLogo(item: item, size: compact ? 26 : 34)
             VStack(alignment: .leading, spacing: 5) {
                 Text(item.symbol).font(compact ? .headline : .title3.weight(.semibold)).lineLimit(1)
                 if !compact { Text(item.typeLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if store.activeIDs.contains(item.id) {
+                    Label(health.label, systemImage: health == .outdated ? "clock" : "circle.fill")
+                        .font(.caption2).foregroundStyle(health == .current ? MarketPalette.accent : Color.secondary)
+                        .lineLimit(1)
+                    if let quote {
+                        Text(quote.lastReceivedLabel).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                    }
+                }
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 5) {
@@ -45,12 +55,11 @@ struct MacQuoteRow: View {
                     .contentTransition(.numericText())
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: quote?.formattedPrice)
                 if let quote, let _ = quote.change {
-                    Text(quote.formattedChange).font(.caption.monospacedDigit()).foregroundStyle(store.color(quote.change))
+                    Text(quote.changeWithPeriod).font(.caption.monospacedDigit()).foregroundStyle(store.color(quote.change))
                 }
-                if let quote, quote.isStale(at: store.now) {
-                    Label(tr("旧快照", "Old snapshot"), systemImage: "clock").font(.caption2).foregroundStyle(.secondary)
-                } else if let error = store.errors[item.id] {
-                    Text(error).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                if compact, let quote {
+                    Text(quote.source + " · " + quote.basisLabel)
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
         }.padding(.vertical, compact ? 7 : 12).accessibilityElement(children: .combine)
@@ -88,9 +97,12 @@ struct MacMainView: View {
                                 MacQuoteRow(store: store, item: item)
                                 HStack {
                                     if let quote = store.quotes[item.id] {
-                                        Text(quote.source + " · " + quote.statusLabel).lineLimit(2)
+                                        Text([quote.source, quote.basisLabel, quote.statusLabel].joined(separator: " · ")).lineLimit(2)
                                         Spacer()
-                                        Text(quote.updatedAt, style: .time).monospacedDigit()
+                                        if quote.basis == "last" {
+                                            Text(tr("成交 ", "Trade ") + quote.updatedAt.formatted(date: .omitted, time: .shortened))
+                                                .monospacedDigit().lineLimit(1)
+                                        }
                                     } else { Text(item.exchange.isEmpty ? item.typeLabel : item.exchange) }
                                     Image(systemName: "line.3.horizontal").accessibilityLabel(tr("拖动排序", "Drag to reorder"))
                                 }.font(.caption2).foregroundStyle(.secondary)
@@ -180,7 +192,7 @@ struct MacMenuView: View {
             HStack { Text("Nosce Island").font(.headline); Spacer(); if store.isPro { Text("Pro").font(.caption).foregroundStyle(.secondary) } }
             Divider()
             ScrollView { VStack(spacing: 0) { ForEach(store.activeItems) { item in MacQuoteRow(store: store, item: item, compact: true) } } }
-                .frame(height: min(CGFloat(store.activeItems.count) * 68, 360))
+                .frame(height: min(CGFloat(store.activeItems.count) * 76, 360))
             MacUpdateBanner()
             Divider()
             Toggle(tr("悬浮卡片", "Floating card"), isOn: $store.floatingVisible)

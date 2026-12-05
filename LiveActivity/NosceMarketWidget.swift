@@ -95,8 +95,8 @@ struct MarketWidgetView: View {
                     Text(quote.formattedPrice).foregroundStyle(changeColor(quote)).font(.system(size: 23, weight: .semibold))
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                     HStack(spacing: 5) {
-                        Text(quote.formattedChange).foregroundStyle(changeColor(quote))
-                        Text(quote.basis == "mark" ? widgetText("合约", "PERP") : quote.source == "Alpaca · IEX" ? "IEX" : quote.currency).foregroundStyle(.secondary)
+                        Text(quote.changeWithPeriod).foregroundStyle(changeColor(quote))
+                        Text(sourceSummary(quote)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                     }.font(.caption2)
                     if quote.source == "Alpaca · IEX" {
                         Text(widgetText("最近成交 ", "Last trade ") + quote.updatedAt.formatted(date: .omitted, time: .shortened))
@@ -123,11 +123,11 @@ struct MarketWidgetView: View {
                 if quote.isStale(at: entry.date) {
                     Image(systemName: "clock").font(.system(size: 9))
                         .foregroundStyle(quote.source == "Alpaca · IEX" && entry.date.timeIntervalSince(quote.receivedAt) < 90 ? Color.secondary : Color.orange)
-                        .accessibilityLabel(widgetText("查看最近成交与检查时间", "Check trade and refresh times"))
+                        .accessibilityLabel(QuoteHealth.outdated.label + " · " + quote.lastReceivedLabel)
                 }
                 VStack(alignment: .trailing, spacing: 1) {
                     Text(quote.formattedPrice).foregroundStyle(changeColor(quote)).font(.system(size: 12, weight: .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-                    Text(quote.formattedChange).font(.system(size: 10)).monospacedDigit().foregroundStyle(changeColor(quote))
+                    Text(quote.changeWithPeriod).font(.system(size: 10)).monospacedDigit().foregroundStyle(changeColor(quote))
                 }
             } else { Text("—").font(.caption).foregroundStyle(.secondary) }
         }
@@ -136,11 +136,15 @@ struct MarketWidgetView: View {
     private var footer: some View {
         HStack(spacing: 3) {
             if let date = lastCheck {
-                let stale = items.contains { item in entry.snapshot.quote(for: item.id).map { entry.date.timeIntervalSince($0.receivedAt) >= 90 } ?? true }
-                Text(stale ? widgetText("上次检查", "Last checked") : widgetText("已检查", "Checked"))
+                let stale = items.contains { item in
+                    entry.snapshot.quote(for: item.id)?.isStale(at: entry.date) ?? true
+                }
+                Text(stale ? QuoteHealth.outdated.label : widgetText("快照已更新", "Snapshot updated"))
                     .foregroundStyle(stale ? .orange : .secondary)
-                Text(date, style: .time).foregroundStyle(.secondary)
-            } else { Text(widgetText("打开 App 连接行情", "Open app for quotes")).foregroundStyle(.secondary) }
+                Text(date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened))
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(Text(widgetText("最近收到 ", "Last received ") + date.formatted()))
+            } else { Text(QuoteHealth.outdated.label).foregroundStyle(.secondary) }
         }.font(.system(size: 9)).lineLimit(1).minimumScaleFactor(0.7)
     }
     private func rowNote(_ quote: IslandQuote?, currency: String) -> String {
@@ -148,7 +152,14 @@ struct MarketWidgetView: View {
         if quote.source == "Alpaca · IEX" {
             return "IEX · " + widgetText("成交 ", "Trade ") + quote.updatedAt.formatted(date: .omitted, time: .shortened)
         }
-        return quote.basis == "last" ? currency : widgetText("合约", "PERP")
+        return sourceSummary(quote)
+    }
+
+    private func sourceSummary(_ quote: IslandQuote) -> String {
+        if quote.source == "Alpaca · IEX" { return "IEX" }
+        if quote.basis == "last" { return quote.currency }
+        let source = quote.source == "Hyperliquid" ? "HL" : "Binance"
+        return source + " · " + widgetText("标记价", "Mark")
     }
     private func changeColor(_ quote: IslandQuote) -> Color {
         MarketPalette.price(quote.priceTone(redUp: entry.snapshot.redUp))

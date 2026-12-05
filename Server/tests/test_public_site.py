@@ -13,7 +13,10 @@ def test_public_home_assets_and_live_downloads_are_separate_from_admin(tmp_path)
     app = create_app(settings, injected_store=store, run_workers=False)
     with TestClient(app) as client:
         home = client.get('/')
-        assert home.status_code == 200 and '行情，' in home.text
+        assert home.status_code == 200 and '菜单栏里的' in home.text
+        assert home.text.index('id="mac"') < home.text.index('id="phone"')
+        assert 'iOS 尚未开放下载' in home.text
+        assert 'href="/admin"' not in home.text
         assert not home.history and 'Location' not in home.headers
         assert "script-src 'self'" in home.headers['Content-Security-Policy']
         assert "wss://api.hyperliquid.xyz" in home.headers['Content-Security-Policy']

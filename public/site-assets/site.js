@@ -1,5 +1,14 @@
 'use strict';
 const $=id=>document.getElementById(id);
+// Default to the downloadable desktop product. Only iPhone/iPod gets the phone first.
+if (/iPhone|iPod/i.test(navigator.userAgent)) {
+ const phone=$('phone'),mac=$('mac');
+ mac.before(phone);
+ for(const [id,tag] of [['hero-title','h1'],['mac-title','h2']]){
+  const previous=$(id),heading=document.createElement(tag);
+  heading.id=id;heading.append(...previous.childNodes);previous.replaceWith(heading);
+ }
+}
 const island=$('island');let pinned=false,hovered=false,focused=false,current='BTC';
 function renderIsland(){const expanded=pinned||hovered||focused;island.classList.toggle('is-open',expanded);island.setAttribute('aria-expanded',String(expanded));island.querySelector('.island-expanded').setAttribute('aria-hidden',String(!expanded));island.querySelector('.island-compact').setAttribute('aria-hidden',String(expanded));island.setAttribute('aria-label',`${expanded?'收起':'展开'} ${current} 灵动岛演示；点击${pinned?'取消固定':'固定'}`);}
 island.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'){hovered=true;renderIsland();}});
@@ -10,8 +19,7 @@ island.addEventListener('click',()=>{pinned=!pinned;if(!pinned){hovered=false;fo
 island.addEventListener('keydown',event=>{if(event.key==='Escape'){pinned=false;focused=false;hovered=false;renderIsland();}});
 function selectAsset(symbol){current=symbol;document.querySelectorAll('[data-asset]').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.asset===symbol)));renderMarket();renderIsland();}
 document.querySelectorAll('[data-asset]').forEach(button=>button.addEventListener('click',()=>{rotationPausedUntil=Date.now()+12000;selectAsset(button.dataset.asset);}));
-document.querySelectorAll('[data-size][type=button]').forEach(button=>button.addEventListener('click',()=>{const size=button.dataset.size;document.querySelectorAll('[data-size][type=button]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));const widget=document.querySelector('.market-widget');widget.dataset.size=size;widget.setAttribute('aria-label',({small:'小号',medium:'中号',large:'大号'}[size])+'小组件示例');}));
-document.querySelectorAll('[data-colors]').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('[data-colors]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));document.querySelector('.preferences-preview').classList.toggle('red-up',button.dataset.colors==='red-up');}));
+document.querySelectorAll('[data-size][type=button]').forEach(button=>button.addEventListener('click',()=>{const size=button.dataset.size;document.querySelectorAll('[data-size][type=button]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));const widget=document.querySelector('.market-widget');widget.dataset.size=size;widget.setAttribute('aria-label',({small:'小号',medium:'中号',large:'大号'}[size])+'小组件示例');renderMarket();}));
 // Quiet asset rotation while the phone is visible; manual selection takes priority.
 const rotationAllowed=matchMedia('(prefers-reduced-motion: no-preference)');
 let rotation=null,rotationVisible=false,rotationPausedUntil=0;
@@ -26,9 +34,32 @@ window.addEventListener('pagehide',()=>{clearInterval(rotation);rotation=null;})
 window.addEventListener('pageshow',syncRotation);
 if('IntersectionObserver' in window)new IntersectionObserver(entries=>{rotationVisible=entries[0].isIntersecting;syncRotation();},{threshold:.2}).observe($('experience'));
 // Section entrances happen once; there are no decorative animation loops.
-if('IntersectionObserver' in window&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const observer=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){entry.target.classList.add('visible');observer.unobserve(entry.target);}}},{threshold:.08});document.querySelectorAll('.island-story,.widget-copy,.preferences-copy,.download-heading,.faq>div:first-child').forEach(item=>{item.classList.add('reveal');observer.observe(item);});}
+if('IntersectionObserver' in window&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const observer=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){entry.target.classList.add('visible');observer.unobserve(entry.target);}}},{threshold:.08});document.querySelectorAll('.widget-copy,.download-heading,.faq>div:first-child').forEach(item=>{item.classList.add('reveal');observer.observe(item);});}
 function safeHTTPS(value){try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:null;}catch{return null;}}
-function applyDownload(platform,url){const valid=safeHTTPS(url);if(!valid)return;const link=$(platform+'-download');link.href=valid;link.target='_blank';link.rel='noopener noreferrer';link.removeAttribute('aria-disabled');link.textContent=platform==='ios'?(new URL(valid).hostname==='testflight.apple.com'?'加入 iOS TestFlight 测试 ↗':'获取 iOS 版本 ↗'):'获取 Android 版本 ↗';$(platform+'-status').textContent='可获取';$(platform+'-description').textContent=platform==='ios'?'灵动岛与桌面小组件。':'查看 Android 版本。';}
+function applyDownload(platform,value){
+ const url=safeHTTPS(value);
+ if(!url)return false;
+ const link=$(platform+'-download');
+ const isIOS=platform==='ios';
+ const label=isIOS?(new URL(url).hostname==='testflight.apple.com'?'加入 iOS TestFlight 测试 ↗':'获取 iOS 版本 ↗'):'获取 Android 版本 ↗';
+ link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.removeAttribute('aria-disabled');link.textContent=label;
+ $(platform+'-status').textContent='可获取';
+ $(platform+'-description').textContent=isIOS?'灵动岛与桌面小组件。':'查看 Android 版本。';
+ if(isIOS){
+  const entry=link.cloneNode(true);
+  entry.removeAttribute('id');
+  entry.className='button primary';
+  $('ios-hero-status').replaceChildren(entry);
+ }
+ return true;
+}
+function addLegalLink(key,label,value){
+ const url=safeHTTPS(value);
+ if(!url)return;
+ const link=document.createElement('a');
+ link.id=key+'-link';link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=label;
+ $('footer-links').prepend(link);
+}
 function applyMacDownload(release){
  if(!release||release.architectures?.join(',')!=='arm64,x86_64'||release.minimum_macos!=='14.0'||release.channel!=='beta'||release.notarized!==false)return false;
  const url=safeHTTPS(release.url),zip=safeHTTPS(release.zip_url),checksums=safeHTTPS(release.checksums_url);
@@ -45,7 +76,7 @@ function renderDownloadNote(){
 }
 // Mac releases are static public metadata: database outages must not hide downloads.
 (async()=>{try{const response=await fetch('/site-assets/mac-release.json',{signal:AbortSignal.timeout(8000),credentials:'omit',cache:'no-store'});if(!response.ok)throw new Error('Unavailable');macDownloadReady=applyMacDownload(await response.json());}catch{downloadStatusError=true;}renderDownloadNote();})();
-(async()=>{try{const response=await fetch('/api/public/downloads',{signal:AbortSignal.timeout(8000),credentials:'omit'});if(!response.ok)throw new Error('Unavailable');const data=await response.json();applyDownload('ios',data.ios);applyDownload('android',data.android);otherDownloadReady=!!(data.ios||data.android);for(const key of ['privacy','terms']){const url=safeHTTPS(data[key]);if(url){const link=$(key+'-link');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.hidden=false;}}}catch{downloadStatusError=true;}renderDownloadNote();})();
+(async()=>{try{const response=await fetch('/api/public/downloads',{signal:AbortSignal.timeout(8000),credentials:'omit'});if(!response.ok)throw new Error('Unavailable');const data=await response.json();const iosReady=applyDownload('ios',data.ios);const androidReady=applyDownload('android',data.android);otherDownloadReady=iosReady||androidReady;addLegalLink('terms','用户协议',data.terms);addLegalLink('privacy','隐私政策',data.privacy);}catch{downloadStatusError=true;}renderDownloadNote();})();
 $('year').textContent=String(new Date().getFullYear());
 
 // A single public connection feeds every surface on the website, not the iOS widgets.
@@ -53,28 +84,42 @@ let feedState='connecting',marketRenderTimer=null;
 let macCurrent='BTC';
 const liveQuotes={},histories={BTC:[],ETH:[],SOL:[]};
 const currency=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2});
-const timeLabel=value=>new Date(value).toLocaleTimeString('zh-CN',{hour12:false});
-const formatChange=value=>Number.isFinite(value)?(value>=0?'+':'')+value.toFixed(2)+'%':'—';
+const timeLabel=value=>{
+ const date=new Date(value);
+ const time=date.toLocaleTimeString('zh-CN',{hour12:false});
+ return date.toDateString()===new Date().toDateString()?time:date.toLocaleDateString('zh-CN')+' '+time;
+};
+const healthLabels={current:'正常更新',reconnecting:'正在重连',outdated:'数据暂未更新',connecting:'正在连接'};
+function showHealth(element,quotes,{time=false,source=false}={}){
+ const health=NoscePublicMarket.quoteHealth(quotes,Date.now(),feedState);
+ element.dataset.health=health.state;
+ const parts=[healthLabels[health.state]];
+ if(source)parts.unshift('Hyperliquid · 合约标记价');
+ if(time&&health.lastReceived!=null)parts.push('收到 '+timeLabel(health.lastReceived));
+ const label=parts.join(' · ');
+ if(element.textContent!==label)element.textContent=label;
+ return health;
+}
+const formatChange=value=>Number.isFinite(value)?'24h '+(value>=0?'+':'')+value.toFixed(2)+'%':'—';
 function chartPath(values,height){if(values.length<2)return '';const low=Math.min(...values),high=Math.max(...values),span=high-low;return values.map((value,index)=>`${index?'L':'M'}${(index*300/(values.length-1)).toFixed(2)} ${(span?height-4-(value-low)/span*(height-8):height/2).toFixed(2)}`).join(' ');}
 function recordHistory(quote){const values=histories[quote.symbol];values.push(quote.price);if(values.length>60)values.shift();}
 function scheduleMarketRender(){if(!marketRenderTimer)marketRenderTimer=setTimeout(()=>{marketRenderTimer=null;renderMarket();},700);}
 function renderMarket(){
- const quotes=liveQuotes,quote=quotes[current],now=Date.now(),modeHistory=histories;
+ const quotes=liveQuotes,quote=quotes[current],modeHistory=histories;
  document.querySelectorAll('[data-symbol]').forEach(item=>item.textContent=current);
  document.querySelectorAll('[data-island-logo]').forEach(item=>item.setAttribute('src','/site-assets/asset-'+current.toLowerCase()+'.svg'));
  document.querySelectorAll('[data-price]').forEach(item=>{item.textContent=quote?currency.format(quote.price):'—';item.classList.toggle('down',!!quote&&quote.change<0);});
  $('island-change').textContent=quote?formatChange(quote.change):'—';$('island-change').classList.toggle('down',!!quote&&quote.change<0);
- document.querySelectorAll('[data-widget-price],[data-list-price],[data-widget-change],[data-list-change]').forEach(item=>{const symbol=item.dataset.widgetPrice||item.dataset.listPrice||item.dataset.widgetChange||item.dataset.listChange,q=quotes[symbol],isPrice=item.hasAttribute('data-widget-price')||item.hasAttribute('data-list-price');const text=q?(isPrice?currency.format(q.price):formatChange(q.change)):'—';if(item.closest('.mac-screen')&&item.textContent!==text&&q&&isPrice){animateMacPrice(item);}item.textContent=text;item.classList.toggle('down',!!q&&q.change<0);if(item.hasAttribute('data-list-price')){const parent=item.closest('.quote-value');parent.classList.toggle('negative',!!q&&q.change<0);parent.classList.toggle('positive',!q||q.change>=0);}});
+ document.querySelectorAll('[data-widget-price],[data-list-price],[data-widget-change],[data-list-change]').forEach(item=>{const symbol=item.dataset.widgetPrice||item.dataset.listPrice||item.dataset.widgetChange||item.dataset.listChange,q=quotes[symbol],isPrice=item.hasAttribute('data-widget-price')||item.hasAttribute('data-list-price');const text=q?(isPrice?currency.format(q.price):formatChange(q.change)):'—';if(item.closest('.mac-screen')&&item.textContent!==text&&q&&isPrice){animateMacPrice(item);}item.textContent=text;item.classList.toggle('down',!!q&&q.change<0);if(item.hasAttribute('data-list-price')){const parent=item.closest('.quote-value');const row=parent.closest('.mac-demo-row');row?.toggleAttribute('data-quote-outdated',NoscePublicMarket.quoteHealth([q],Date.now(),feedState).state==='outdated');parent.classList.toggle('negative',!!q&&q.change<0);parent.classList.toggle('positive',!q||q.change>=0);}});
  renderMacQuote();
  const islandGraph=$('island-chart').querySelector('path');islandGraph.setAttribute('d',chartPath(modeHistory[current],44));
  document.querySelectorAll('.widget-asset').forEach(item=>{const symbol=item.querySelector('[data-widget-price]').dataset.widgetPrice,path=item.querySelector('.sparkline path');if(path)path.setAttribute('d',chartPath(modeHistory[symbol],48));});
- const fresh=quote&&now-quote.receivedAt<15000;
- $('island-source').textContent=fresh?'HL · 标记价':quote?'连接中断':'连接中';
- const values=Object.values(quotes),allFresh=['BTC','ETH','SOL'].every(symbol=>quotes[symbol]&&now-quotes[symbol].receivedAt<15000);
- $('widget-source').textContent=allFresh?'Hyperliquid':values.length?'部分行情未更新':'连接中';
- $('widget-received').textContent=values.length?'收到 '+timeLabel(Math.min(...values.map(item=>item.receivedAt))):'等待行情';
- $('list-source').textContent=allFresh?'Hyperliquid · 合约标记价格':'等待行情';
- $('feed-status').textContent=fresh?`Hyperliquid · 标记价 · ${timeLabel(quote.receivedAt)}`:quote?`连接中断 · 报价时间 ${timeLabel(quote.receivedAt)}`:(feedState==='connecting'?'正在连接 Hyperliquid…':'行情未连接');
+ showHealth($('island-source'),[quote]);
+ showHealth($('feed-status'),[quote],{time:true,source:true});
+ const size=document.querySelector('.market-widget').dataset.size;
+ const widgetQuotes=['BTC','ETH','SOL'].slice(0,({small:1,medium:2,large:3})[size]).map(symbol=>quotes[symbol]);
+ const health=showHealth($('widget-source'),widgetQuotes);
+ $('widget-received').textContent=health.lastReceived==null?'等待行情':'收到 '+timeLabel(health.lastReceived);
 }
 const publicFeed=new NoscePublicMarket.PublicMarketFeed(quote=>{liveQuotes[quote.symbol]=quote;recordHistory(quote);scheduleMarketRender();},state=>{feedState=state;scheduleMarketRender();});
 function runChosenFeed(){if(document.hidden)return;feedState='connecting';publicFeed.start();renderMarket();}
@@ -147,8 +192,11 @@ function renderMacQuote(){
  price.textContent=text;price.classList.toggle('down',!!quote&&quote.change<0);
  document.querySelector('[data-mac-symbol]').textContent=macCurrent;
  document.querySelector('[data-mac-logo]').src='/site-assets/asset-'+macCurrent.toLowerCase()+'.svg';
- const fresh=quote&&Date.now()-quote.receivedAt<15000;
- $('mac-feed-state').textContent=fresh?'Hyperliquid · '+timeLabel(quote.receivedAt):quote?'连接中断':'连接中';
+ const health=showHealth($('mac-menu-feed-state'),[quote],{time:true});
+ const menu=price.closest('button');
+ menu.dataset.health=health.state;
+ menu.setAttribute('aria-label',[macCurrent,text,healthLabels[health.state]].join(' · '));
+ showHealth($('mac-feed-state'),[liveQuotes.BTC,liveQuotes.ETH],{time:true});
 }
 (()=>{
  const screen = document.querySelector('.mac-screen');

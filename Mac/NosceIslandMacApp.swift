@@ -23,7 +23,7 @@ import AppKit
             } icon: {
                 Image(nsImage: menuIcon)
             }.labelStyle(.titleAndIcon)
-                .accessibilityLabel(menuText + (updates.shouldShowBanner ? tr("，有软件更新", ", update available") : "")).task { delegate.store = store; store.start(); updates.start() }
+                .accessibilityLabel(menuText + ", " + menuHealth.label + (updates.shouldShowBanner ? tr("，有软件更新", ", update available") : "")).task { delegate.store = store; store.start(); updates.start() }
         }.menuBarExtraStyle(.window)
         Settings { MacSettingsView(store: store).environmentObject(updates).preferredColorScheme(store.colorScheme) }
     }
@@ -41,9 +41,17 @@ import AppKit
         icon.isTemplate = true
         return icon
     }
+    private var menuHealth: QuoteHealth { store.health(for: store.primary.id) }
     private var menuText: String {
+        let marker: String
+        switch menuHealth {
+        case .current: marker = ""
+        case .connecting: marker = " …"
+        case .reconnecting: marker = " ↻"
+        case .outdated: marker = " ◷"
+        }
         let item = store.primary
-        guard let quote = store.quotes[item.id] else { return item.symbol + " —" }
+        guard let quote = store.quotes[item.id] else { return item.symbol + " —" + marker }
         let price: String
         if quote.price < 0.0001 {
             price = quote.compactPrice + (quote.currency == "USDT" ? " USDT" : "")
@@ -51,7 +59,7 @@ import AppKit
             let amount = quote.price.formatted(.number.locale(Locale(identifier: "en_US")).precision(.fractionLength(quote.price < 1 ? 4 : 2)))
             price = (quote.currency == "USD" ? "$" : quote.currency == "HKD" ? "HK$" : "") + amount + (quote.currency == "USDT" ? " USDT" : "")
         }
-        return item.symbol + " " + price + (quote.isStale(at: store.now) ? " ◷" : "")
+        return item.symbol + " " + price + marker
     }
 }
 

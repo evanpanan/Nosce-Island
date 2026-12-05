@@ -164,3 +164,25 @@
  .mac-dock{display:flex;right:4px;bottom:4px;left:auto;transform:none;padding:3px}
  .mac-dock>span{display:none}
 }
+
+/* Platform-specific first screen and quote health. */
+.mac-section{padding-block:52px 70px;gap:55px}
+.mac-section :is(h1,h2){margin:13px 0 18px;font-size:clamp(48px,6vw,88px);line-height:1.02;letter-spacing:-.055em}
+.mac-copy>p:not(.eyebrow):not(.mac-requirements){margin-bottom:25px}
+.phone-section{min-height:0;padding-block:42px;gap:45px}
+.phone-section :is(h1,h2){font-size:clamp(46px,6vw,84px);line-height:1.05;margin:0}
+.platform-availability{color:var(--muted);font-size:16px;margin:20px 0 0}
+.download-section{padding-block:65px}
+.download-heading h2{font-size:clamp(25px,4vw,44px)}
+.market-health::before,.mac-menu-health{display:inline-block;width:.48em;height:.48em;border-radius:50%;background:#8a948c;vertical-align:.15em}
+.market-health::before{content:"";margin-right:.48em}
+.market-health[data-health="current"]::before,.mac-menu-quote[data-health="current"] .mac-menu-health{background:#328061}
+.market-health[data-health="reconnecting"]::before,.mac-menu-quote[data-health="reconnecting"] .mac-menu-health{background:#b48136}
+.mac-screen [data-quote-outdated] .quote-value,.mac-menu-quote[data-health="outdated"] strong{opacity:.75}
+.mac-menu-feed{font-size:9px;color:var(--muted);margin:7px 0 0;font-variant-numeric:tabular-nums}
+.island-expanded .market-health{white-space:nowrap}
+@media(max-width:760px){
+ .mac-section{gap:25px;padding-block:38px 50px}
+ .phone-section{gap:14px;padding-top:22px}
+ .platform-availability{margin-top:14px}
+}
