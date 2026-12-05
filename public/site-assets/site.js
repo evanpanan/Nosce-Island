@@ -75,12 +75,13 @@ function addLegalLink(key,label,value){
 }
 function applyMacDownload(release){
  if(!release||release.architectures?.join(',')!=='arm64,x86_64'||release.minimum_macos!=='14.0'||release.channel!=='beta'||release.notarized!==false)return false;
- const url=safeHTTPS(release.url),zip=safeHTTPS(release.zip_url),checksums=safeHTTPS(release.checksums_url);
- const prefix='https://github.com/evanpanan/Nosce-Island/releases/download/';
- if(!url?.startsWith(prefix)||!zip?.startsWith(prefix)||!checksums?.startsWith(prefix)||!/^[a-f0-9]{64}$/.test(release.sha256||''))return false;
- const link=$('mac-download');link.href=url;link.rel='noopener noreferrer';link.removeAttribute('aria-disabled');link.textContent='下载 Mac 测试版';
- $('mac-status').textContent='测试版';$('mac-version').textContent=release.version+' · Universal';
- for(const [id,value]of [['mac-zip',zip],['mac-checksums',checksums]]){const item=$(id);item.href=value;item.rel='noopener noreferrer';item.hidden=false;}
+ const version=release.version;
+ if(typeof version!=='string'||!/^\d+\.\d+\.\d+-beta\.\d+$/.test(version))return false;
+ const url=safeHTTPS(release.url);
+ const expected='https://github.com/evanpanan/Nosce-Island/releases/download/mac-v'+version+'/Nosce-Island-'+version+'-mac-universal.dmg';
+ if(url!==expected||!/^[a-f0-9]{64}$/.test(release.sha256||''))return false;
+ const link=$('mac-download');link.href=url;link.rel='noopener noreferrer';link.removeAttribute('aria-disabled');link.textContent='下载 Mac 测试版（DMG）';
+ $('mac-status').textContent='测试版';$('mac-version').textContent=version;
  return true;
 }
 let macDownloadReady=false,otherDownloadReady=$('android-download').hasAttribute('href'),downloadStatusError=false;

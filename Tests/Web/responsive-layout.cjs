@@ -38,6 +38,19 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
  assert((await page.locator('#mac-download').getAttribute('href'))===macRelease.url);
  assert((await page.locator('#mac-download').getAttribute('aria-disabled'))===null);
  assert((await page.locator('.mac-compatibility').innerText()).includes('Intel'));
+ assert.equal(await page.locator('#download .download-card').count(),3);
+ assert.equal(await page.locator('#download #mac-zip,#download #mac-checksums,#download #mac-warning').count(),0);
+ const downloadBoxes=await page.locator('#download .download-card').evaluateAll(cards=>cards.map(card=>{
+  const box=card.getBoundingClientRect(), button=card.querySelector('.platform-download').getBoundingClientRect();
+  return {left:box.left,top:box.top,bottom:box.bottom,width:box.width,buttonTop:button.top,buttonHeight:button.height};
+ }));
+ assert(downloadBoxes.every(card=>card.buttonHeight>=48));
+ if(width>=900){
+  assert(downloadBoxes.every(card=>Math.abs(card.buttonTop-downloadBoxes[0].buttonTop)<1&&Math.abs(card.width-downloadBoxes[0].width)<1),JSON.stringify({width,downloadBoxes}));
+ }else{
+  assert(downloadBoxes.every(card=>Math.abs(card.left-downloadBoxes[0].left)<1));
+  assert(downloadBoxes[1].top>downloadBoxes[0].bottom&&downloadBoxes[2].top>downloadBoxes[1].bottom);
+ }
  const desktopBounds=await page.locator('.mac-screen').evaluate(e=>({left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right}));
  assert(desktopBounds.left>=0&&desktopBounds.right<=width,JSON.stringify({width,desktopBounds}));
  await page.locator('.mac-screen').scrollIntoViewIfNeeded();
