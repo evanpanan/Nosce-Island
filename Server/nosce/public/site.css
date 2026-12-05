@@ -245,6 +245,21 @@
  transform:translate3d(var(--wash-x,0px),var(--wash-y,0px),0);
  transition:transform .46s cubic-bezier(.22,.65,.36,1);
 }
+.hero-wash::after {
+ content:"";
+ position:absolute;
+ inset:-7% -10%;
+ background-image:radial-gradient(circle,#3b725b48 .75px,transparent 1.3px);
+ background-size:13px 13px;
+ mask-image:radial-gradient(ellipse 69% 65% at 61% 52%,#000 28%,#000b 56%,transparent 85%);
+ transform:translate3d(calc(var(--wash-x,0px) * .62),calc(var(--wash-y,0px) * .62),0);
+ transition:transform .46s cubic-bezier(.22,.65,.36,1);
+ animation:hero-grain-settle 3.6s ease-out;
+}
+@keyframes hero-grain-settle {
+ from {background-position:24px 13px}
+ to {background-position:0 0}
+}
 .island-demo-touch,.island-demo-ripple {
  position:absolute;
  z-index:6;
@@ -287,6 +302,6 @@
  to {transform:scale(1.75);opacity:0}
 }
 @media (prefers-reduced-motion:reduce) {
- .hero-wash::before {transition:none}
+ .hero-wash::before,.hero-wash::after {transition:none;animation:none}
  .island-demo-touch,.island-demo-ripple {display:none!important}
 }
