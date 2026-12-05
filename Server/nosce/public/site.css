@@ -225,39 +225,68 @@
  }
 }
 
-/* Decorative texture on the active platform hero. */
-.hero-texture-host {
- position: relative;
- isolation: isolate;
+/* Hero background and phone touch guide. */
+.hero-wash-host { position:relative; isolation:isolate; }
+.hero-wash {
+ position:absolute;
+ z-index:-1;
+ inset:0;
+ overflow:hidden;
+ pointer-events:none;
+ mask-image:linear-gradient(0deg,transparent,#000 18%,#000 82%,transparent),
+            linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
+ mask-composite:intersect;
 }
-.hero-texture {
- position: absolute;
- z-index: -1;
- inset: 0 auto 0 50%;
- height: 100%;
- transform: translateX(-50%);
- pointer-events: none;
+.hero-wash::before {
+ content:"";
+ position:absolute;
+ inset:-7% -10%;
+ background:radial-gradient(ellipse 54% 56% at 68% 48%,#b8d3bd70,#c5dac045 46%,transparent 93%);
+ transform:translate3d(var(--wash-x,0px),var(--wash-y,0px),0);
+ transition:transform .46s cubic-bezier(.22,.65,.36,1);
 }
-.hero-texture-control {
- position: absolute;
- z-index: 1;
- inset-inline-start: 0;
- bottom: 8px;
- display: grid;
- place-items: center;
- width: 44px;
- height: 44px;
- padding: 0;
- border: 1px solid var(--line);
- border-radius: 50%;
- background: var(--paper);
- color: var(--ink);
- font-size: 12px;
- line-height: 1;
+.island-demo-touch,.island-demo-ripple {
+ position:absolute;
+ z-index:6;
+ pointer-events:none;
 }
-.hero-texture-control:hover { border-color: var(--green); }
-.hero-texture-control[hidden] { display: none; }
-.widgets-section.hero-texture-host .hero-texture-control {
- inset-inline-start: max(20px, calc((100% - 1240px) / 2));
+.island-demo-touch {
+ top:25px;
+ left:calc(50% - 13px);
+ width:35px;
+ height:47px;
+ color:#deefe1;
+ filter:drop-shadow(0 3px 5px #10231f80);
+ transform-origin:12px 3px;
+ animation:island-hand-tap 1.70s cubic-bezier(.29,.72,.28,1) both;
 }
-.widgets-section.hero-texture-host { padding-bottom: max(60px, 4vw); }
+.island-demo-touch[hidden],.island-demo-ripple[hidden]{display:none}
+.island-demo-touch span {position:absolute;display:block;background:currentColor}
+.island-demo-touch .index {top:0;left:8px;width:9px;height:34px;border-radius:8px}
+.island-demo-touch .palm {top:20px;left:9px;width:24px;height:25px;border-radius:9px 9px 12px 12px}
+.island-demo-touch .thumb {top:21px;left:3px;width:10px;height:20px;border-radius:9px;transform:rotate(-36deg)}
+.island-demo-ripple {
+ left:calc(50% - 14px);
+ top:14px;
+ width:28px;
+ height:28px;
+ border:1.5px solid #d5f4df;
+ border-radius:50%;
+ animation:island-touch-ripple .58s ease-out both;
+}
+@keyframes island-hand-tap {
+ 0% {opacity:0;transform:translate(64px,90px) rotate(-23deg)}
+ 16% {opacity:.86}
+ 40% {opacity:1;transform:translate(0,0) rotate(-5deg)}
+ 47% {opacity:1;transform:translate(1px,3px) rotate(-5deg) scale(.94)}
+ 58% {opacity:.92;transform:translate(5px,9px) rotate(-8deg)}
+ 100% {opacity:0;transform:translate(53px,62px) rotate(-21deg)}
+}
+@keyframes island-touch-ripple {
+ from {transform:scale(.46);opacity:.7}
+ to {transform:scale(1.75);opacity:0}
+}
+@media (prefers-reduced-motion:reduce) {
+ .hero-wash::before {transition:none}
+ .island-demo-touch,.island-demo-ripple {display:none!important}
+}

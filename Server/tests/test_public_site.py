@@ -17,8 +17,9 @@ def test_public_home_assets_and_live_downloads_are_separate_from_admin(tmp_path)
         home = client.get('/')
         assert home.status_code == 200 and '菜单栏里的' in home.text
         assert home.text.index('id="mac"') < home.text.index('id="phone"')
-        assert 'iOS 尚未开放下载' in home.text
-        assert '<script src="/site-assets/hero-texture.js?v=1" defer></script>' in home.text
+        assert '<p id="ios-hero-status" class="platform-availability" hidden></p>' in home.text
+        assert 'iOS 下载准备中' in home.text
+        assert '<script src="/site-assets/hero-texture.js?v=2" defer></script>' in home.text
         assert 'href="/admin"' not in home.text
         assert not home.history and 'Location' not in home.headers
         assert "script-src 'self'" in home.headers['Content-Security-Policy']

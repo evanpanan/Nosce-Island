@@ -22,8 +22,8 @@ if (/iPhone|iPod/i.test(navigator.userAgent)) {
  const widget=document.querySelector('.market-widget');
  widget.dataset.size='small';widget.setAttribute('aria-label','Android 小号组件示例');
 }
-const island=$('island');let pinned=false,hovered=false,focused=false,current='BTC';
-function renderIsland(){const expanded=pinned||hovered||focused;island.classList.toggle('is-open',expanded);island.setAttribute('aria-expanded',String(expanded));island.querySelector('.island-expanded').setAttribute('aria-hidden',String(!expanded));island.querySelector('.island-compact').setAttribute('aria-hidden',String(expanded));island.setAttribute('aria-label',`${expanded?'收起':'展开'} ${current} 灵动岛演示；点击${pinned?'取消固定':'固定'}`);}
+const island=$('island');let pinned=false,hovered=false,focused=false,demoOpen=false,current='BTC';
+function renderIsland(){const expanded=pinned||hovered||focused||demoOpen;island.classList.toggle('is-open',expanded);island.setAttribute('aria-expanded',String(expanded));island.querySelector('.island-expanded').setAttribute('aria-hidden',String(!expanded));island.querySelector('.island-compact').setAttribute('aria-hidden',String(expanded));island.setAttribute('aria-label',`${expanded?'收起':'展开'} ${current} 灵动岛演示；点击${pinned?'取消固定':'固定'}`);}
 island.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'){hovered=true;renderIsland();}});
 island.addEventListener('pointerleave',()=>{hovered=false;renderIsland();});
 island.addEventListener('focus',()=>{if(island.matches(':focus-visible')){focused=true;renderIsland();}});
@@ -63,6 +63,7 @@ function applyDownload(platform,value){
   entry.removeAttribute('id');
   entry.className='button primary';
   $('ios-hero-status').replaceChildren(entry);
+  $('ios-hero-status').hidden=false;
  }
  return true;
 }
