@@ -76,12 +76,12 @@ public final class SettingsActivity extends Activity {
         });
         DisplayOptions.OverlayStyle overlayStyle = DisplayOptions.overlayStyle(this);
         divider(floating);
-        TextView styleValue = ui.text(overlayStyle.label, 13, ui.secondary, false);
+        TextView styleValue = ui.text(styleLabel(overlayStyle), 13, ui.secondary, false);
         Switch lock = new Switch(this);
         addAction(floating, "悬浮样式", styleValue, () -> chooseOverlayStyle(styleValue, lock));
         divider(floating);
         configureSwitch(floating, lock, "固定位置", options.getBoolean(DisplayOptions.LOCKED, false));
-        lock.setEnabled(overlayStyle == DisplayOptions.OverlayStyle.RAIL);
+        lock.setEnabled(canLockOverlay());
         lock.setOnCheckedChangeListener((button, locked) ->
                 options.edit().putBoolean(DisplayOptions.LOCKED, locked).apply());
         divider(floating);
@@ -211,23 +211,32 @@ public final class SettingsActivity extends Activity {
     }
 
     private void applyOverlaySpace() {
-        int reserved = floatingSwitch != null && floatingSwitch.isChecked()
-                ? dp(FloatingCardService.appClearance(DisplayOptions.overlayStyle(this))) : 0;
-        settingsScroll.setPadding(0, systemTop + reserved, 0, systemBottom);
+        int top = dp(FloatingCardService.appTopClearance());
+        int side = dp(FloatingCardService.appSideClearance());
+        settingsScroll.setPadding(0, systemTop + top, side, systemBottom);
     }
 
     private void chooseOverlayStyle(TextView styleValue, Switch lock) {
         DisplayOptions.OverlayStyle[] styles = DisplayOptions.OverlayStyle.values();
-        String[] labels = {styles[0].label, styles[1].label};
+        String[] labels = {styleLabel(styles[0]), styleLabel(styles[1])};
         new AlertDialog.Builder(this).setTitle("悬浮样式")
                 .setSingleChoiceItems(labels, DisplayOptions.overlayStyle(this).ordinal(), (dialog, index) -> {
                     DisplayOptions.OverlayStyle selected = styles[index];
                     options.edit().putString(DisplayOptions.OVERLAY_STYLE, selected.name()).apply();
-                    styleValue.setText(selected.label);
-                    lock.setEnabled(selected == DisplayOptions.OverlayStyle.RAIL);
+                    styleValue.setText(styleLabel(selected));
+                    lock.setEnabled(canLockOverlay());
                     applyOverlaySpace();
                     dialog.dismiss();
                 }).setNegativeButton("取消", null).show();
+    }
+
+    private String styleLabel(DisplayOptions.OverlayStyle style) {
+        return style == DisplayOptions.OverlayStyle.CAPSULE ? "顶部胶囊（单资产）" : style.label;
+    }
+
+    private boolean canLockOverlay() {
+        int count = new MarketData(this).watchlist().size();
+        return DisplayOptions.overlayStyle(this, count) == DisplayOptions.OverlayStyle.RAIL;
     }
 
     private String modeLabel() {

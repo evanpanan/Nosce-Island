@@ -84,15 +84,23 @@ final class MarketData {
 
         boolean stale() { return System.currentTimeMillis() - receivedAt >= STALE_AFTER_MS; }
 
-        String priceLabel(String id) {
+        String amountLabel() {
             String pattern = price >= 1 ? "#,##0.00" : price >= 0.00000001 ? "0.0000####" : "0.00E0";
-            String amount = new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(Locale.US)).format(price);
+            return new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(Locale.US)).format(price);
+        }
+
+        String priceLabel(String id) {
+            String amount = amountLabel();
             if (!isBinance(id)) return "$" + amount;
             return amount + (id.matches("bn:HK[0-9]+USDT") ? " HKD" : " USDT");
         }
 
         String changeLabel() {
-            return change == null ? "—" : String.format(Locale.US, "24h %+.2f%%", change);
+            return change == null ? "—" : "24h " + percentageLabel();
+        }
+
+        String percentageLabel() {
+            return change == null ? "—" : String.format(Locale.US, "%+.2f%%", change);
         }
 
         String timeLabel() {

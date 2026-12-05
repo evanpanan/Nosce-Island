@@ -49,6 +49,7 @@ public final class TrendActivity extends Activity {
     private View badge;
     private Plot plot;
     private int systemTop;
+    private int systemRight;
 
     static Intent intent(Context context, String id) {
         return new Intent(context, TrendActivity.class).putExtra(ASSET, id);
@@ -94,10 +95,10 @@ public final class TrendActivity extends Activity {
     }
 
     private void applyOverlaySpace() {
-        int reserved = FloatingCardService.isRunning()
-                ? ui.dp(FloatingCardService.appClearance(DisplayOptions.overlayStyle(this))) : 0;
-        column.setPadding(column.getPaddingLeft(), ui.dp(12) + systemTop + reserved,
-                column.getPaddingRight(), column.getPaddingBottom());
+        int top = ui.dp(FloatingCardService.appTopClearance());
+        int side = ui.dp(FloatingCardService.appSideClearance());
+        column.setPadding(column.getPaddingLeft(), ui.dp(12) + systemTop + top,
+                ui.dp(16) + systemRight + side, column.getPaddingBottom());
     }
 
     private ScrollView content() {
@@ -111,6 +112,7 @@ public final class TrendActivity extends Activity {
             column.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 systemTop = bars.top;
+                systemRight = bars.right;
                 view.setPadding(ui.dp(16) + bars.left, 0, ui.dp(16) + bars.right, ui.dp(20) + bars.bottom);
                 applyOverlaySpace();
                 return insets;

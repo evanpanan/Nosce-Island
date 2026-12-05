@@ -33,6 +33,10 @@ final class DisplayOptions {
         return OverlayStyle.CAPSULE.name().equals(value) ? OverlayStyle.CAPSULE : OverlayStyle.RAIL;
     }
 
+    static OverlayStyle overlayStyle(Context context, int assetCount) {
+        return assetCount > 1 ? OverlayStyle.RAIL : overlayStyle(context);
+    }
+
     static boolean overlayEnabled(Context context) {
         return settings(context).getBoolean(OVERLAY_ENABLED, false);
     }

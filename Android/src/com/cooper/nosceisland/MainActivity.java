@@ -69,6 +69,7 @@ public final class MainActivity extends Activity {
     private LinearLayout root;
     private LinearLayout list;
     private int systemTop;
+    private int systemRight;
     private ScrollView scroll;
     private WatchlistGestures gestures;
 
@@ -150,6 +151,7 @@ public final class MainActivity extends Activity {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
                 systemTop = bars.top;
+                systemRight = bars.right;
                 view.setPadding(ui.dp(16) + bars.left, 0, ui.dp(16) + bars.right, Math.max(bars.bottom, ime.bottom));
                 applyOverlaySpace();
             }
@@ -334,10 +336,10 @@ public final class MainActivity extends Activity {
     }
 
     private void applyOverlaySpace() {
-        int reserved = FloatingCardService.isRunning()
-                ? ui.dp(FloatingCardService.appClearance(DisplayOptions.overlayStyle(this))) : 0;
-        root.setPadding(root.getPaddingLeft(), systemTop + ui.dp(9) + reserved,
-                root.getPaddingRight(), root.getPaddingBottom());
+        int top = ui.dp(FloatingCardService.appTopClearance());
+        int side = ui.dp(FloatingCardService.appSideClearance());
+        root.setPadding(root.getPaddingLeft(), systemTop + ui.dp(9) + top,
+                ui.dp(16) + systemRight + side, root.getPaddingBottom());
         updateOverlayButton();
     }
 
