@@ -5,10 +5,19 @@ from contextvars import ContextVar
 from contextlib import contextmanager, asynccontextmanager
 import asyncio
 import re
+import logging
+import threading
+from urllib.parse import urlsplit
 import sqlite3
 import time
 import psycopg
 from psycopg.rows import dict_row
+
+log = logging.getLogger("nosce.database")
+
+
+class DatabaseUnavailable(RuntimeError):
+    pass
 
 
 class Row(dict):
@@ -41,14 +50,40 @@ class PostgresDB:
         self.url=url
         self.timing=ContextVar("nosce_db_timing_"+str(id(self)),default=None)
         self.current=ContextVar("nosce_postgres_"+str(id(self)),default=None)
+        endpoint = urlsplit(url)
+        self.pool_fallback = (endpoint.hostname or "").endswith(".pooler.supabase.com") and endpoint.port == 6543
+        self.preferred_port = None
+        self.schema = None
+        self.schema_lock = threading.Lock()
+
+    def configure_schema(self, *schema):
+        self.schema = schema
+
+    def ensure_schema(self):
+        if self.schema is None:
+            return
+        with self.schema_lock:
+            if self.schema is not None:
+                self.initialize(*self.schema)
+                self.schema = None
 
     def connect(self):
-        for attempt in range(2):
+        preferred = self.preferred_port
+        alternate = (None if preferred == 5432 else 5432) if self.pool_fallback else preferred
+        for attempt, port in enumerate((preferred, alternate)):
+            options = dict(autocommit=True, row_factory=dict_row, connect_timeout=3, prepare_threshold=None)
+            if port is not None:
+                options["port"] = port
             try:
-                return psycopg.connect(self.url,autocommit=True,row_factory=dict_row,connect_timeout=3,prepare_threshold=None)
-            except psycopg.OperationalError:
-                if attempt==1:raise
+                connection = psycopg.connect(self.url, **options)
+            except psycopg.OperationalError as error:
+                if attempt or (self.pool_fallback and not isinstance(error, psycopg.errors.ConnectionTimeout)):
+                    log.warning("PostgreSQL connection unavailable (%s)", type(error).__name__)
+                    raise DatabaseUnavailable("Database temporarily unavailable") from None
                 time.sleep(0.05)
+            else:
+                self.preferred_port = port
+                return connection
 
     @asynccontextmanager
     async def request_session(self,metrics):
@@ -56,7 +91,9 @@ class PostgresDB:
         connection=await asyncio.to_thread(self.connect)
         metrics['connect_ms']=(time.perf_counter()-start)*1000
         token=self.current.set(connection);timing=self.timing.set(metrics)
-        try:yield connection
+        try:
+            await asyncio.to_thread(self.ensure_schema)
+            yield connection
         finally:
             self.current.reset(token);self.timing.reset(timing)
             await asyncio.to_thread(connection.close)

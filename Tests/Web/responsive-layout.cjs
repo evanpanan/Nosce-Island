@@ -3,18 +3,19 @@ const fs=require('fs'),path=require('path'),assert=require('assert');
 (async()=>{
 const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
 const version='0.9.0-beta.1',releaseRoot='https://github.com/evanpanan/Nosce-Island/releases/download/mac-v'+version+'/';
+const money=new Intl.NumberFormat('zh-CN',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2});
 const macRelease={version,minimum_macos:'13.0',architectures:['arm64','x86_64'],channel:'beta',notarized:false,url:releaseRoot+'Nosce-Island-'+version+'-mac-universal.dmg',zip_url:releaseRoot+'Nosce-Island-'+version+'-mac-universal.zip',checksums_url:releaseRoot+'SHA256SUMS.txt',sha256:'a'.repeat(64)};
 
 for(const width of [320,360,375,390,402,430,768,1024,1440]){
  const mobile=width<761, userAgent=mobile
   ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'
   : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 Safari/605.1.15';
- const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce',isMobile:mobile,hasTouch:mobile,userAgent});
+ const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce',locale:'zh-CN',isMobile:mobile,hasTouch:mobile,userAgent});
  const serve=route=>{let p=new URL(route.request().url()).pathname;if(p==='/site-assets/mac-release.json')return route.fulfill({json:macRelease});if(p==='/api/public/downloads')return route.fulfill({json:{mac:macRelease,
   ios:width===430?'https://testflight.apple.com/join/fixture':null,
   android:width===1024?'https://example.com/official-android.apk':null,
   privacy:width===430?'https://example.com/privacy':null,
-  terms:'javascript:alert(1)'}});if(p.startsWith('/api/'))return route.fulfill({json:{}});let file=path.join(__dirname,'../../Server/nosce/public',p==='/'?'index.html':p.replace('/site-assets/',''));if(!fs.existsSync(file))return route.abort();return route.fulfill({path:file});};
+  terms:'javascript:alert(1)'}});if(p.startsWith('/api/'))return route.fulfill({json:{}});let file=path.join(__dirname,'../../public',p==='/'?'index.html':p);if(!fs.existsSync(file))return route.abort();return route.fulfill({path:file});};
  await page.routeWebSocket('wss://api.hyperliquid.xyz/ws',()=>{});
  await page.route('**/*',serve);
  await page.goto('http://nosce.test');
@@ -22,6 +23,12 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
  assert.equal(await page.locator('h1').count(),1);
  assert.equal(await page.locator('.nav-download').getAttribute('href'),'#download');
  assert.match(await page.locator('.nav-download').textContent(),/下载 Island/);
+ const globe=page.locator('.site-languages summary');
+ await globe.click();
+ assert.equal(await globe.locator('svg').evaluate(svg=>getComputedStyle(svg).transform),'none');
+ assert.equal(await page.locator('.site-languages a[aria-current=page]').getAttribute('hreflang'),'zh-CN');
+ await page.keyboard.press('Escape');
+ assert.equal(await page.locator('.site-languages').getAttribute('open'),null);
  assert(await page.locator('#android-phone-download').isVisible());
  if(width===1024){
   await page.waitForFunction(()=>document.getElementById('android-phone-download').href==='https://example.com/official-android.apk');
@@ -74,16 +81,16 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
  assert(desktopBounds.left>=0&&desktopBounds.right<=width,JSON.stringify({width,desktopBounds}));
  await page.locator('.mac-screen').scrollIntoViewIfNeeded();
  await page.evaluate(()=>{publicFeed.stop();feedState='stream';for(const [symbol,price] of [['BTC',44000],['ETH',1400]])liveQuotes[symbol]={symbol,price,change:1.2,receivedAt:Date.now()};renderMarket();});
- assert((await page.locator('.mac-float [data-list-price="BTC"]').textContent())==='$44,000.00');
+ assert((await page.locator('.mac-float [data-list-price="BTC"]').textContent())===money.format(44000));
  await page.evaluate(()=>{liveQuotes.BTC.price=44001;liveQuotes.BTC.change=-.4;renderMarket();});
- assert((await page.locator('.mac-float [data-list-price="BTC"]').textContent())==='$44,001.00');
+ assert((await page.locator('.mac-float [data-list-price="BTC"]').textContent())===money.format(44001));
  assert(await page.locator('[data-mac-price]').evaluate(e=>e.classList.contains('down')&&getComputedStyle(e).color===getComputedStyle(document.querySelector('.mac-float [data-list-price=BTC]')).color));
  if(width===1440){
   await page.evaluate(()=>{feedState='reconnecting';renderMarket();});
   assert.match(await page.locator('#mac-feed-state').textContent(),/正在重连.*收到/);
   await page.evaluate(()=>{liveQuotes.BTC.receivedAt-=30000;renderMarket();});
   assert.match(await page.locator('#mac-feed-state').textContent(),/数据暂未更新.*收到/);
-  assert.equal(await page.locator('.mac-float [data-list-price="BTC"]').textContent(),'$44,001.00');
+  assert.equal(await page.locator('.mac-float [data-list-price="BTC"]').textContent(),money.format(44001));
   assert.match(await page.locator('.mac-float [data-list-change="BTC"]').textContent(),/^24h /);
  }
  const card=page.locator('.mac-float');

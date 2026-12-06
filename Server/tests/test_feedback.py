@@ -50,3 +50,43 @@ def test_feedback_is_rate_limited_without_account_or_market_state(tmp_path):
             assert result.status_code == 201
         blocked = client.post("/v1/feedback", json={"id": str(uuid4()), "platform": "ios", "message": "Another suggestion"})
         assert blocked.status_code == 429 and blocked.headers["Retry-After"] == "3600"
+
+
+def test_public_admin_shell_survives_a_database_outage(tmp_path, monkeypatch):
+    from nosce.postgres import DatabaseUnavailable, PostgresDB
+
+    def unavailable(_):
+        raise DatabaseUnavailable("Database temporarily unavailable")
+
+    monkeypatch.setattr(PostgresDB, "connect", unavailable)
+    settings = cfg(tmp_path, serverless=True, database="postgresql://user:fake@db.invalid/postgres")
+    with TestClient(create_app(settings, run_workers=False)) as client:
+        assert client.get("/healthz").status_code == 200
+        assert "PRODUCT FEEDBACK" in client.get("/admin").text
+        assert client.get("/admin/api/config").status_code == 200
+        response = client.post("/v1/feedback", json={"id": str(uuid4()), "platform": "ios", "message": "Issue"})
+        assert response.status_code == 503 and response.headers["Retry-After"] == "30"
+
+
+def test_pooler_timeout_falls_back_on_the_same_supabase_host(monkeypatch):
+    import psycopg
+
+    from nosce.postgres import PostgresDB
+
+    url = "postgresql://postgres.test:fake@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres"
+    attempts = []
+    connection = object()
+
+    def connect(dsn, **options):
+        assert dsn == url and options["prepare_threshold"] is None
+        port = options.get("port")
+        attempts.append(port)
+        if port is None:
+            raise psycopg.errors.ConnectionTimeout("fixture")
+        return connection
+
+    monkeypatch.setattr(psycopg, "connect", connect)
+    db = PostgresDB(url)
+    assert db.connect() is connection
+    assert db.connect() is connection
+    assert attempts == [None, 5432, 5432]

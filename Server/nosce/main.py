@@ -10,6 +10,8 @@ from fastapi.responses import JSONResponse
 from .apns import APNs, push_due
 from .config import Settings
 from .database import Store
+from .postgres import DatabaseUnavailable
+from .website_languages import LANGUAGES
 from .models import SessionInput, StockQuoteRequest, now, Instrument, Quote
 from .providers import MarketHub
 from .plans import enforce_count
@@ -21,7 +23,7 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
     settings = settings or Settings.from_env()
     settings.validate()
     if settings.serverless: run_workers = False
-    store = injected_store or Store(settings.database, settings.token_key)
+    store = injected_store or Store(settings.database, settings.token_key, defer_schema=settings.serverless)
     from .operator_settings import RuntimeSettings
     runtime=RuntimeSettings(settings,store)
     settings=runtime
@@ -100,10 +102,12 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
             return JSONResponse({'detail':'配置格式不正确，请检查填写内容'},status_code=422)
         return await request_validation_exception_handler(request,exc)
 
+    public_pages = {'/', '/admin', '/healthz', '/admin/api/config', '/api/public/plans'} | {f'/{code}/' for code in LANGUAGES}
+
     @asynccontextmanager
     async def request_database(path,metrics):
         # Public HTML, configuration and liveness require no database round trip.
-        public=path in {'/','/admin','/healthz','/admin/api/config','/api/public/plans'} or path.startswith('/site-assets/')
+        public=path in public_pages or path.startswith('/site-assets/')
         if hasattr(store.db,'request_session') and not public:
             async with store.db.request_session(metrics):yield
         else:yield
@@ -118,12 +122,16 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
             except ValueError:
                 return JSONResponse({"detail": "Invalid content length"}, status_code=400)
             # Reverse proxy also enforces a body limit for chunked transfers.
-        async with request_database(request.url.path,metrics):
-            configured=request.url.path.startswith(('/api/public/downloads','/readyz','/v1/catalog','/v1/quotes','/v1/widget','/v1/sessions','/v1/me','/v1/app-store','/v1/purchases','/admin/api/overview','/admin/api/services'))
-            with runtime.bind() if configured else nullcontext():
-                if settings.serverless and request.url.path.startswith(("/readyz","/v1/catalog","/v1/sessions")):
-                    load_snapshot()
-                result = await call_next(request)
+        try:
+            async with request_database(request.url.path,metrics):
+                configured=request.url.path.startswith(('/api/public/downloads','/readyz','/v1/catalog','/v1/quotes','/v1/widget','/v1/sessions','/v1/me','/v1/app-store','/v1/purchases','/admin/api/overview','/admin/api/services'))
+                with runtime.bind() if configured else nullcontext():
+                    if settings.serverless and request.url.path.startswith(("/readyz","/v1/catalog","/v1/sessions")):
+                        load_snapshot()
+                    result = await call_next(request)
+        except DatabaseUnavailable:
+            result = JSONResponse({"detail": "Database temporarily unavailable"}, status_code=503,
+                                  headers={"Retry-After": "30"})
         result.headers['Server-Timing']='app;dur=%.1f, db_connect;dur=%.1f, db;dur=%.1f, queries;desc="%s"'%(
             (time.perf_counter()-started)*1000,metrics.get('connect_ms',0),metrics.get('query_ms',0),metrics.get('queries',0))
         if not request.url.path.startswith('/site-assets/'):

@@ -65,14 +65,16 @@ def serialized(method):
 
 class Store:
     """One application process; SQLite WAL persists subscriptions and retry state across restarts."""
-    def __init__(self, path: str, key: str):
+    def __init__(self, path: str, key: str, *, defer_schema=False):
         self.is_postgres = path.startswith(("postgres://","postgresql://"))
         if self.is_postgres:
             from .postgres import PostgresDB
             self.lock_file = None
             self.cipher = AESGCM(bytes.fromhex(key))
             self.db = PostgresDB(path)
-            self.db.initialize(SCHEMA,PERFORMANCE_INDEXES,FEEDBACK_SCHEMA)
+            self.db.configure_schema(SCHEMA, PERFORMANCE_INDEXES, FEEDBACK_SCHEMA)
+            if not defer_schema:
+                self.db.ensure_schema()
             return
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
