@@ -22,12 +22,12 @@ struct ContentView: View {
     @StateObject private var softwareUpdate = IOSSoftwareUpdate()
 
     var body: some View {
-        TabView(selection: $tab) {
-            NavigationStack { dashboard.toolbar(.hidden, for: .tabBar) }.tag(0)
-            NavigationStack { instruments.toolbar(.hidden, for: .tabBar) }.tag(1)
-            NavigationStack { settings.toolbar(.hidden, for: .tabBar) }.tag(2)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        VStack(spacing: 0) {
+            TabView(selection: $tab) {
+                NavigationStack { dashboard.toolbar(.hidden, for: .tabBar) }.tag(0)
+                NavigationStack { instruments.toolbar(.hidden, for: .tabBar) }.tag(1)
+                NavigationStack { settings.toolbar(.hidden, for: .tabBar) }.tag(2)
+            }
             IslandTabBar(selection: $tab)
         }
         .onOpenURL { url in

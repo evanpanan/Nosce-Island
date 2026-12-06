@@ -162,9 +162,18 @@ final class WatchlistGestures {
         source.card.setBackground(source.background);
         source.card.setSelected(false);
         source.wrapper.setTranslationZ(0f);
-        for (int i = 0; i < rows.getChildCount(); i++) rows.getChildAt(i).setTranslationY(0f);
-        if (commit && destination != null && destination != source) move.accept(source.id, destination.id);
-        else finished.run();
+        for (int i = 0; i < rows.getChildCount(); i++) {
+            Row row = rowAt(i);
+            row.wrapper.animate().cancel();
+            row.targetOffset = 0;
+            row.wrapper.setTranslationY(0f);
+        }
+        if (commit && destination != null && destination != source) {
+            source.card.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            move.accept(source.id, destination.id);
+        } else {
+            finished.run();
+        }
     }
 
     private final class Gesture implements View.OnTouchListener {
