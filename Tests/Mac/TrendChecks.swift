@@ -77,6 +77,21 @@ struct Instrument {
 
         var viewport = CandleViewport(count: 100)
         precondition(viewport.visible == 36..<100 && viewport.index(at: 1) == 99)
+        viewport.pan(by: -1)
+        precondition(viewport.visible.contains(99) && viewport.index(at: 1) == nil)
+        precondition(viewport.position(99) > 0 && viewport.position(99) <= 0.26)
+        precondition(abs(viewport.slot(at: viewport.position(99)) - 99) < 0.000001)
+        precondition(viewport.slot(at: 0.75) > 99)
+        let timeline = CandleTimeline(points: points, interval: .init(15 * 60))
+        for slot in [-2.75, 0, 0.5, 2, 3.25] {
+            precondition(abs(timeline.slot(for: timeline.time(at: slot)) - slot) < 0.000001)
+        }
+        let line = CandleTrendLine(start: CandleTrendAnchor(time: timeline.time(at: 1), price: 20),
+                                   end: CandleTrendAnchor(time: timeline.time(at: 4), price: 27))
+        let restored = try JSONDecoder().decode(CandleTrendLine.self, from: JSONEncoder().encode(line))
+        precondition(line == restored && timeline.slot(for: restored.end.time) == 4)
+
+        viewport = CandleViewport(count: 100)
         let anchor = viewport.index(at: 0.25)
         viewport.zoom(by: 0.5, around: 0.25)
         precondition(viewport.span == 32 && viewport.index(at: 0.25) == anchor)
@@ -88,6 +103,6 @@ struct Instrument {
         precondition(viewport.visible == 0..<100)
         let short = CandleViewport(count: 1)
         precondition(short.visible == 0..<1 && short.index(at: 1) == 0)
-        print("Completed OHLCV, multiple indicators, hover, moving averages, Bollinger Bands, MACD and anchored zoom checks passed")
+        print("Completed OHLCV, multiple indicators, hover, moving averages, Bollinger Bands, MACD, anchored zoom, future space and trend-line coordinates passed")
     }
 }

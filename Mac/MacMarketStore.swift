@@ -8,6 +8,7 @@ import ServiceManagement
     @Published private(set) var catalog: [Instrument] = [Instrument(id: "hl:BTC")]
     @Published private(set) var watchlist: MacWatchlist
     @Published private(set) var quotes: [String: IslandQuote] = [:]
+    private var livePriceChanges: [String: Double] = [:]
     @Published private(set) var errors: [String: String] = [:]
     @Published private(set) var catalogRevision = 0
     @Published private(set) var loadingCatalog = false
@@ -162,6 +163,7 @@ import ServiceManagement
     }
     private func saveSelection() {
         UserDefaults.standard.set(watchlist.ids, forKey: "mac.watchlist")
+        livePriceChanges = livePriceChanges.filter { watchlist.ids.contains($0.key) }
         actionNotice = nil; restartFeeds(); panel?.update()
     }
     func reloadCatalog() {
@@ -209,6 +211,7 @@ import ServiceManagement
     private func accept(_ quote: IslandQuote, allowed: Set<String>) {
         guard allowed.contains(quote.id), activeIDs.contains(quote.id) else { return }
         if let old = quotes[quote.id], old.updatedAt > quote.updatedAt { return }
+        livePriceChanges[quote.id] = quote.livePriceChange(from: quotes[quote.id], lastMovement: livePriceChanges[quote.id])
         quotes[quote.id] = quote; errors[quote.id] = nil
     }
     func restartFeeds() {
@@ -261,6 +264,8 @@ import ServiceManagement
             })
         }
     }
+    func livePriceColor(for id: String) -> Color { color(livePriceChanges[id]) }
+
     func color(_ change: Double?) -> Color {
         MarketPalette.price(IslandQuote.priceTone(change: change, redUp: redUp))
     }

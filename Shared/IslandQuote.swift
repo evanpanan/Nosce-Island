@@ -136,4 +136,12 @@ extension IslandQuote {
         return (change > 0) != redUp ? .green : .red
     }
     func priceTone(redUp: Bool) -> QuotePriceTone { Self.priceTone(change: change, redUp: redUp) }
+
+    func livePriceChange(from previous: IslandQuote?, lastMovement: Double?) -> Double? {
+        guard let previous, previous.id == id, previous.source == source,
+              previous.currency == currency, previous.basis == basis,
+              previous.updatedAt <= updatedAt, !previous.isStale(at: receivedAt) else { return nil }
+        // Identical ticks and enriched snapshots carry the last meaningful price direction.
+        return price == previous.price ? lastMovement : price - previous.price
+    }
 }

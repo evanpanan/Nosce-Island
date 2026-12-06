@@ -100,10 +100,13 @@ struct CandleViewport: Equatable {
         Int(first.rounded(.down))..<min(count, Int((first + span).rounded(.up)))
     }
 
-    func position(_ index: Int) -> Double { (Double(index) + 0.5 - first) / max(1, span) }
+    func position(_ slot: Double) -> Double { (slot + 0.5 - first) / max(1, span) }
+    func slot(at fraction: Double) -> Double { first + fraction * span - 0.5 }
 
-    func index(at fraction: Double) -> Int {
-        min(max(0, Int(first + min(max(0, fraction), 1) * span)), count - 1)
+    func index(at fraction: Double) -> Int? {
+        let index = Int(floor(slot(at: min(max(0, fraction), 1)) + 0.5))
+        if count > 0, index == count, abs(first + span - Double(count)) < 0.000001 { return count - 1 }
+        return (0..<count).contains(index) ? index : nil
     }
 
     mutating func zoom(by factor: Double, around fraction: Double) {
@@ -119,7 +122,60 @@ struct CandleViewport: Equatable {
         clamp()
     }
 
-    private mutating func clamp() { first = min(max(first, 0), Double(count) - span) }
+    private mutating func clamp() {
+        // Keep the latest candle available while leaving room to project a line beyond it.
+        let rightPadding = max(0, span * 0.75 - 0.5)
+        first = min(max(first, 0), Double(count) - span + rightPadding)
+    }
+}
+
+struct CandleTrendAnchor: Codable, Equatable {
+    let time: Date
+    let price: Double
+}
+
+struct CandleTrendLine: Codable, Equatable {
+    let start: CandleTrendAnchor
+    let end: CandleTrendAnchor
+}
+
+struct CandleTimeline {
+    let points: [MarketTrendPoint]
+    let interval: TimeInterval
+
+    func time(at slot: Double) -> Date {
+        let last = points.count - 1
+        if slot <= 0 { return points[0].time.addingTimeInterval(slot * interval) }
+        if slot >= Double(last) { return points[last].time.addingTimeInterval((slot - Double(last)) * interval) }
+        let i = Int(slot)
+        let duration = points[i + 1].time.timeIntervalSince(points[i].time)
+        return points[i].time.addingTimeInterval((slot - Double(i)) * duration)
+    }
+
+    func slot(for time: Date) -> Double {
+        let last = points.count - 1
+        if time <= points[0].time { return time.timeIntervalSince(points[0].time) / interval }
+        if time >= points[last].time { return Double(last) + time.timeIntervalSince(points[last].time) / interval }
+        var lower = 0, upper = last
+        while upper - lower > 1 {
+            let middle = (lower + upper) / 2
+            if points[middle].time <= time { lower = middle } else { upper = middle }
+        }
+        return Double(lower) + time.timeIntervalSince(points[lower].time) / points[upper].time.timeIntervalSince(points[lower].time)
+    }
+}
+
+private struct CandlePriceScale {
+    let area: CGRect
+    let limits: ClosedRange<Double>
+
+    func y(_ price: Double) -> CGFloat {
+        area.maxY - (price - limits.lowerBound) / (limits.upperBound - limits.lowerBound) * area.height
+    }
+
+    func price(at y: CGFloat) -> Double {
+        limits.lowerBound + (area.maxY - y) / area.height * (limits.upperBound - limits.lowerBound)
+    }
 }
 
 struct MacCandleChart: View {
@@ -129,6 +185,12 @@ struct MacCandleChart: View {
     let redUp: Bool
     @Environment(\.locale) private var locale
     let indicators: Set<CandleIndicator>
+    @Binding var drawing: Bool
+    @Binding var trendLines: [CandleTrendLine]
+    @State private var draftStart: CandleTrendAnchor?
+    @State private var draftEnd: CandleTrendAnchor?
+    @State private var pressedAt: CGPoint?
+    @State private var beganLine = false
     @State private var viewport: CandleViewport
     @State private var cursor: Int?
     @State private var studies: [CandleIndicator: [[Double?]]] = [:]
@@ -138,14 +200,18 @@ struct MacCandleChart: View {
     private var overlays: [CandleIndicator] { [.ma, .bollinger].filter { indicators.contains($0) } }
 
     private let gutter: CGFloat = 68
-    private var displayedIndex: Int { cursor ?? min(viewport.visible.upperBound - 1, points.count - 1) }
+    private var displayedIndex: Int { cursor ?? viewport.visible.last ?? points.count - 1 }
+    private var timeline: CandleTimeline { CandleTimeline(points: points, interval: range.candleDuration) }
 
-    init(points: [MarketTrendPoint], range: MarketTrendRange, currencySuffix: String, redUp: Bool, indicators: Set<CandleIndicator>) {
+    init(points: [MarketTrendPoint], range: MarketTrendRange, currencySuffix: String, redUp: Bool,
+         indicators: Set<CandleIndicator>, drawing: Binding<Bool>, trendLines: Binding<[CandleTrendLine]>) {
         self.points = points
         self.range = range
         self.currencySuffix = currencySuffix
         self.redUp = redUp
         self.indicators = indicators
+        _drawing = drawing
+        _trendLines = trendLines
         _viewport = State(initialValue: CandleViewport(count: points.count))
     }
 
@@ -167,6 +233,13 @@ struct MacCandleChart: View {
         }
         .onAppear(perform: computeStudies)
         .onChange(of: indicators) { _ in computeStudies() }
+        .onChange(of: drawing) { _ in
+            draftStart = nil
+            draftEnd = nil
+            pressedAt = nil
+            cursor = nil
+        }
+        .onExitCommand { if drawing { drawing = false } }
     }
 
     private var readout: some View {
@@ -245,7 +318,9 @@ struct MacCandleChart: View {
     private func surface(_ pane: Pane) -> some View {
         Canvas { context, size in drawPlot(context, size: size, pane: pane) }
             .overlay {
-                CandlePointer(gutter: gutter, hover: { cursor = $0.map { viewport.index(at: $0) } },
+                CandlePointer(gutter: gutter,
+                              drawing: drawing && pane == .price ? handleDrawing : nil,
+                              hover: { cursor = $0.flatMap { viewport.index(at: $0) } },
                               zoom: { factor, at in
                                   viewport.zoom(by: factor, around: at)
                                   cursor = viewport.index(at: at)
@@ -259,16 +334,16 @@ struct MacCandleChart: View {
     private func drawTimeAxis(_ context: GraphicsContext, size: CGSize) {
         let width = max(1, size.width - gutter)
         for step in 0...3 {
-            let i = viewport.index(at: Double(step) / 3)
-            let stamp = points[i].time
+            let fraction = Double(step) / 3
+            let stamp = timeline.time(at: viewport.slot(at: fraction))
             let format = range == .week || range == .day ? Date.FormatStyle().month().day() : .dateTime.hour().minute()
             let text = stamp.formatted(format.locale(locale))
-            let x = min(max(36, viewport.position(i) * width), max(width - 30, 36))
+            let x = min(max(36, fraction * width), max(width - 30, 36))
             context.draw(Text(text).font(.caption2).foregroundColor(.secondary), at: CGPoint(x: x, y: 10))
         }
     }
 
-    private func drawPlot(_ context: GraphicsContext, size: CGSize, pane: Pane) {
+    private func scale(in size: CGSize, pane: Pane) -> CandlePriceScale? {
         let width = max(1, size.width - gutter)
         let paddingTop: CGFloat = pane == .price ? CGFloat(16 + overlays.count * 12) : 21
         let area = CGRect(x: 0, y: paddingTop, width: width, height: max(1, size.height - paddingTop - 10))
@@ -281,11 +356,19 @@ struct MacCandleChart: View {
         for indicator in indicators {
             for line in studies[indicator] ?? [] { extrema.append(contentsOf: visible.compactMap { line[$0] }) }
         }
-        guard let low = extrema.min(), let high = extrema.max() else { return }
+        guard let low = extrema.min(), let high = extrema.max() else { return nil }
         let margin = max((high - low) * 0.10, max(abs(high) * 0.0001, 0.00000001))
-        let limits = (pane == .volume ? 0 : low - margin)...(high + margin)
-        let x: (Int) -> CGFloat = { viewport.position($0) * width }
-        let y: (Double) -> CGFloat = { area.maxY - ($0 - limits.lowerBound) / (limits.upperBound - limits.lowerBound) * area.height }
+        return CandlePriceScale(area: area, limits: (pane == .volume ? 0 : low - margin)...(high + margin))
+    }
+
+    private func drawPlot(_ context: GraphicsContext, size: CGSize, pane: Pane) {
+        guard let scale = scale(in: size, pane: pane) else { return }
+        let width = scale.area.width
+        let visible = viewport.visible
+        let limits = scale.limits
+        let indicators = pane == .price ? overlays : pane == .macd ? [.macd] : [.volume]
+        let x: (Int) -> CGFloat = { viewport.position(Double($0)) * width }
+        let y = scale.y
         let ink = Color.secondary.opacity(0.23)
         let intervals = pane == .price ? 3 : 1
         for step in 0...intervals {
@@ -339,6 +422,7 @@ struct MacCandleChart: View {
                 plot.stroke(path, with: .color(indicator.colors[slot]), lineWidth: 1.5)
             }
         }
+        if pane == .price { drawTrendLines(plot, scale: scale) }
         if let cursor, visible.contains(cursor) {
             let style = StrokeStyle(lineWidth: 1, dash: [4, 3])
             stroke(plot, from: CGPoint(x: x(cursor), y: 0), to: CGPoint(x: x(cursor), y: size.height),
@@ -354,6 +438,55 @@ struct MacCandleChart: View {
                 context.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(Color(nsColor: .windowBackgroundColor)))
                 context.draw(text, at: point, anchor: .leading)
             }
+        }
+    }
+
+    private func drawTrendLines(_ context: GraphicsContext, scale: CandlePriceScale) {
+        func position(_ anchor: CandleTrendAnchor) -> CGPoint {
+            CGPoint(x: viewport.position(timeline.slot(for: anchor.time)) * scale.area.width,
+                    y: scale.y(anchor.price))
+        }
+        var plot = context
+        plot.clip(to: Path(scale.area))
+        let style = StrokeStyle(lineWidth: 1.75, lineCap: .round)
+        let color = Color.primary.opacity(0.82)
+        for line in trendLines {
+            stroke(plot, from: position(line.start), to: position(line.end), color: color, style: style)
+        }
+        if let draftStart {
+            let start = position(draftStart)
+            if let draftEnd { stroke(plot, from: start, to: position(draftEnd), color: color, style: style) }
+            plot.fill(Path(ellipseIn: CGRect(x: start.x - 3, y: start.y - 3, width: 6, height: 6)), with: .color(color))
+        }
+    }
+
+    private func handleDrawing(_ action: CandlePointerAction, _ location: CGPoint, _ size: CGSize) {
+        if action == .cancel { drawing = false; return }
+        if action == .exit { draftEnd = nil; return }
+        guard let scale = scale(in: size, pane: .price) else { return }
+        let area = scale.area
+        let at = CGPoint(x: min(max(location.x, 0), area.maxX),
+                         y: min(max(location.y, area.minY), area.maxY))
+        let anchor = CandleTrendAnchor(time: timeline.time(at: viewport.slot(at: at.x / area.width)),
+                                       price: scale.price(at: at.y))
+        switch action {
+        case .down:
+            guard area.contains(location) else { return }
+            beganLine = draftStart == nil
+            if beganLine { draftStart = anchor }
+            pressedAt = location
+            draftEnd = anchor
+        case .move, .drag:
+            draftEnd = draftStart != nil && (area.contains(location) || pressedAt != nil) ? anchor : nil
+        case .up:
+            guard let pressedAt, let draftStart else { return }
+            self.pressedAt = nil
+            if beganLine && hypot(location.x - pressedAt.x, location.y - pressedAt.y) < 4 { return }
+            guard draftStart != anchor else { return }
+            trendLines.append(CandleTrendLine(start: draftStart, end: anchor))
+            drawing = false
+        case .exit, .cancel:
+            break
         }
     }
 
@@ -386,8 +519,11 @@ struct MacCandleChart: View {
     }
 }
 
+private enum CandlePointerAction { case move, down, drag, up, exit, cancel }
+
 private struct CandlePointer: NSViewRepresentable {
     let gutter: CGFloat
+    let drawing: ((CandlePointerAction, CGPoint, CGSize) -> Void)?
     let hover: (Double?) -> Void
     let zoom: (Double, Double) -> Void
     let pan: (Double, Double) -> Void
@@ -399,6 +535,8 @@ private struct CandlePointer: NSViewRepresentable {
         var events: CandlePointer?
         private var tracking: NSTrackingArea?
         private var previousX: CGFloat?
+        override var isFlipped: Bool { true }
+        override var acceptsFirstResponder: Bool { events?.drawing != nil }
         private var plotWidth: CGFloat { max(1, bounds.width - (events?.gutter ?? 0)) }
 
         override func updateTrackingAreas() {
@@ -422,16 +560,40 @@ private struct CandlePointer: NSViewRepresentable {
             let position = fraction(event)
             if position == nil { NSCursor.arrow.set() } else { NSCursor.crosshair.set() }
             events?.hover(position)
+            routeDrawing(.move, event: event)
         }
-        override func mouseExited(with event: NSEvent) { NSCursor.arrow.set(); events?.hover(nil) }
-        override func mouseDown(with event: NSEvent) { previousX = fraction(event) == nil ? nil : x(event) }
+        override func mouseExited(with event: NSEvent) {
+            NSCursor.arrow.set()
+            events?.hover(nil)
+            routeDrawing(.exit, event: event)
+        }
+        override func mouseDown(with event: NSEvent) {
+            if events?.drawing != nil {
+                window?.makeFirstResponder(self)
+                routeDrawing(.down, event: event)
+            } else {
+                previousX = fraction(event) == nil ? nil : x(event)
+            }
+        }
         override func mouseDragged(with event: NSEvent) {
+            if events?.drawing != nil { routeDrawing(.drag, event: event); return }
             guard let previousX else { return }
             let current = x(event)
             self.previousX = current
             events?.pan((current - previousX) / plotWidth, min(max(current / plotWidth, 0), 1))
         }
-        override func mouseUp(with event: NSEvent) { previousX = nil; mouseMoved(with: event) }
+        override func mouseUp(with event: NSEvent) {
+            previousX = nil
+            routeDrawing(.up, event: event)
+            mouseMoved(with: event)
+        }
+        override func cancelOperation(_ sender: Any?) {
+            if let drawing = events?.drawing { drawing(.cancel, .zero, bounds.size) }
+            else { super.cancelOperation(sender) }
+        }
+        private func routeDrawing(_ action: CandlePointerAction, event: NSEvent) {
+            events?.drawing?(action, convert(event.locationInWindow, from: nil), bounds.size)
+        }
         override func scrollWheel(with event: NSEvent) {
             guard let position = fraction(event) else { return }
             if abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {

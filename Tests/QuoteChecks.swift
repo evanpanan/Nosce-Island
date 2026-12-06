@@ -42,6 +42,23 @@ import Foundation
         compact.change = 1.25
         precondition(compact.changeWithPeriod == "24h +1.25%")
 
+        compact.price = 120
+        var next = compact
+        next.price -= 10
+        next.updatedAt = compact.updatedAt.addingTimeInterval(1)
+        next.receivedAt = compact.receivedAt.addingTimeInterval(1)
+        let liveMove = next.livePriceChange(from: compact, lastMovement: nil)
+        precondition(liveMove.map { $0 < 0 } == true)
+        precondition(next.priceTone(redUp: false) == .green)
+        precondition(IslandQuote.priceTone(change: liveMove, redUp: false) == .red)
+        precondition(next.livePriceChange(from: nil, lastMovement: nil) == nil)
+        precondition(next.livePriceChange(from: next, lastMovement: liveMove) == liveMove)
+        var changedBasis = next
+        changedBasis.basis = "last"
+        precondition(changedBasis.livePriceChange(from: next, lastMovement: liveMove) == nil)
+        next.receivedAt = compact.receivedAt.addingTimeInterval(91)
+        precondition(next.livePriceChange(from: compact, lastMovement: liveMove) == nil)
+
         let roundtrip = try JSONDecoder().decode(IslandQuote.self, from: JSONEncoder().encode(quote))
         precondition(roundtrip == quote)
         var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(quote)) as! [String: Any]

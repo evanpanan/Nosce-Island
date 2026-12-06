@@ -11,6 +11,8 @@ struct MarketTrendView: View {
     @AppStorage("mac.candleIndicator") private var legacyIndicator = ""
     @AppStorage("mac.candleIndicators") private var indicatorSelection: String?
     @State private var indicatorMenuOpen = false
+    @State private var drawing = false
+    @AppStorage("mac.candleTrendLines") private var savedTrendLines = Data()
     #else
     private let candlesticks = false
     #endif
@@ -36,10 +38,7 @@ struct MarketTrendView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(tr("\(marketName) 走势", "\(marketName) trend")).font(.title2.weight(.semibold))
                     if let source = MarketTrendHistory.source(for: item.id) {
-                        Text(source + " · " + (candlesticks
-                            ? tr("已收盘成交 K 线", "Completed trade candles")
-                            : tr("成交 K 线收盘价", "Historical traded closes")))
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(historyCaption(source: source)).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 #if os(macOS)
@@ -58,7 +57,10 @@ struct MarketTrendView: View {
                         ForEach(MarketTrendRange.allCases) { option in Text(option.label).tag(option) }
                     }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 430)
                     #if os(macOS)
-                    if candlesticks { indicatorMenu }
+                    if candlesticks {
+                        indicatorMenu
+                        drawingMenu
+                    }
                     #endif
                 }
                 switch phase {
@@ -71,7 +73,7 @@ struct MarketTrendView: View {
                         #if os(macOS)
                         if candlesticks {
                             MacCandleChart(points: points, range: range, currencySuffix: currencySuffix, redUp: redUp,
-                                           indicators: indicators)
+                                           indicators: indicators, drawing: $drawing, trendLines: trendLines)
                                 .id(range)
                         } else {
                             linePlot(points: points, first: first, last: last)
@@ -93,6 +95,10 @@ struct MarketTrendView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        #if os(macOS)
+        .onChange(of: range) { _ in drawing = false }
+        .onChange(of: candlesticks) { _ in drawing = false }
+        #endif
         .task(id: "\(item.id)-\(range.rawValue)-\(retry)") {
             guard MarketTrendHistory.source(for: item.id) != nil else { return }
             let requestedRange = range
@@ -106,6 +112,15 @@ struct MarketTrendView: View {
                 phase = .failed
             }
         }
+    }
+
+    private func historyCaption(source: String) -> String {
+        #if os(macOS)
+        return candlesticks ? tr("已收盘成交 K 线", "Completed trade candles")
+            : tr("成交 K 线收盘价", "Historical traded closes")
+        #else
+        return source + " · " + tr("成交 K 线收盘价", "Historical traded closes")
+        #endif
     }
 
     #if os(macOS)
@@ -141,6 +156,41 @@ struct MarketTrendView: View {
             .frame(minWidth: 140, alignment: .leading)
         }
     }
+    private var trendLines: Binding<[CandleTrendLine]> {
+        let key = item.id + "/" + range.rawValue
+        return Binding {
+            let lines = try? JSONDecoder().decode([String: [CandleTrendLine]].self, from: savedTrendLines)
+            return lines?[key] ?? []
+        } set: { lines in
+            var saved = (try? JSONDecoder().decode([String: [CandleTrendLine]].self, from: savedTrendLines)) ?? [:]
+            saved[key] = lines.isEmpty ? nil : lines
+            if let data = try? JSONEncoder().encode(saved) { savedTrendLines = data }
+        }
+    }
+
+    private var chartReady: Bool {
+        if case let .complete(points) = phase { return points.contains { $0.candle != nil } }
+        return false
+    }
+
+    private var drawingMenu: some View {
+        Menu {
+            Button(drawing ? tr("取消画线", "Cancel drawing") : tr("趋势线", "Trend line")) {
+                drawing.toggle()
+            }.disabled(!chartReady)
+            Button(tr("撤销上一条趋势线", "Undo last trend line")) {
+                var lines = trendLines.wrappedValue
+                if !lines.isEmpty { lines.removeLast(); trendLines.wrappedValue = lines }
+            }.disabled(trendLines.wrappedValue.isEmpty)
+        } label: {
+            Label(drawing ? tr("正在画线", "Drawing") : tr("画线", "Draw"),
+                  systemImage: drawing ? "pencil.circle.fill" : "pencil")
+        }
+        .fixedSize()
+        .help(drawing ? tr("在图中点击两个点，或拖动画线", "Click two points or drag to draw")
+              : tr("画趋势线", "Draw a trend line"))
+    }
+
     #endif
 
     private func linePlot(points: [MarketTrendPoint], first: MarketTrendPoint, last: MarketTrendPoint) -> some View {

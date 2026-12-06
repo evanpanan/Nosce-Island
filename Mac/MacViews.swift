@@ -51,15 +51,11 @@ struct MacQuoteRow: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 5) {
                 Text(quote?.formattedPrice ?? "—").font(compact ? .body.monospacedDigit().weight(.semibold) : .title3.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(store.color(quote?.change)).lineLimit(1).minimumScaleFactor(0.65)
+                    .foregroundStyle(store.livePriceColor(for: item.id)).lineLimit(1).minimumScaleFactor(0.65)
                     .contentTransition(.numericText())
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: quote?.formattedPrice)
                 if let quote, let _ = quote.change {
                     Text(quote.changeWithPeriod).font(.caption.monospacedDigit()).foregroundStyle(store.color(quote.change))
-                }
-                if compact, let quote {
-                    Text(quote.source + " · " + quote.basisLabel)
-                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
         }.padding(.vertical, compact ? 7 : 12).accessibilityElement(children: .combine)
@@ -185,23 +181,15 @@ struct MacMainView: View {
                 ForEach(store.savedItems) { item in
                     VStack(alignment: .leading, spacing: 6) {
                         MacQuoteRow(store: store, item: item)
-                        VStack(alignment: .leading, spacing: 4) {
-                            if let quote = store.quotes[item.id] {
-                                Text([quote.source, quote.basisLabel, quote.statusLabel].joined(separator: " · ")).lineLimit(2)
-                                if quote.basis == "last" {
-                                    Text(tr("成交 ", "Trade ") + quote.updatedAt.formatted(date: .omitted, time: .shortened))
-                                        .monospacedDigit()
-                                }
-                            } else {
-                                Text(item.exchange.isEmpty ? item.typeLabel : item.exchange)
-                            }
-                            if !store.activeIDs.contains(item.id) {
-                                Text(tr("已保留 · Pro 启用", "Saved · needs Pro"))
-                            }
+                        if !store.activeIDs.contains(item.id) {
+                            Text(tr("已保留 · Pro 启用", "Saved · needs Pro"))
+                                .font(.caption2).foregroundStyle(.secondary).padding(.bottom, 8)
+                        } else if let quote = store.quotes[item.id], quote.basis == "last" {
+                            Text(tr("成交 ", "Trade ") + quote.updatedAt.formatted(date: .omitted, time: .shortened))
+                                .font(.caption2.monospacedDigit()).foregroundStyle(.secondary).padding(.bottom, 8)
                         }
-                        .font(.caption2).foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 12).padding(.bottom, 10)
+                    .padding(.horizontal, 12)
                     .background(.background, in: RoundedRectangle(cornerRadius: 14))
                     .overlay {
                         if displayedTrend.id == item.id {
@@ -394,8 +382,7 @@ struct MacFloatingView: View {
         let health = store.health(for: item.id)
         let price = quote?.formattedPrice ?? "—"
         let change = quote?.change == nil ? nil : quote?.changeWithPeriod
-        let color = store.color(quote?.change)
-        let details = [item.symbol, price, change, health.label, quote?.lastReceivedLabel, quote?.source, quote?.basisLabel]
+        let details = [item.symbol, price, change, health.label, quote?.lastReceivedLabel]
             .compactMap { $0 }.joined(separator: " · ")
         return HStack(spacing: 5) {
             MacAssetLogo(item: item, size: 19)
@@ -407,9 +394,9 @@ struct MacFloatingView: View {
             }
             Spacer(minLength: 3)
             Text(price).font(.subheadline.monospacedDigit().weight(.semibold))
-                .foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+                .foregroundStyle(store.livePriceColor(for: item.id)).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
             if let change {
-                Text(change).font(.caption2.monospacedDigit()).foregroundStyle(color)
+                Text(change).font(.caption2.monospacedDigit()).foregroundStyle(store.color(quote?.change))
                     .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
             }
         }.frame(height: Self.rowHeight)
@@ -435,6 +422,19 @@ struct MacSettingsView: View {
                 }
                 Toggle(tr("红涨绿跌", "Red up, green down"), isOn: $store.redUp)
                 Toggle(tr("菜单栏轮播 · Pro", "Menu bar rotation · Pro"), isOn: $store.rotate).disabled(!store.isPro)
+            }
+            Section(tr("行情数据源", "Quote sources")) {
+                ForEach(store.savedItems) { item in
+                    LabeledContent(item.symbol) {
+                        if let quote = store.quotes[item.id] {
+                            Text([quote.source, quote.basisLabel, quote.statusLabel].joined(separator: " · "))
+                        } else if let source = MarketTrendHistory.source(for: item.id) {
+                            Text(source + " · " + tr("合约标记价", "Perp mark price"))
+                        } else {
+                            Text("—")
+                        }
+                    }
+                }
             }
             Section(tr("悬浮卡片", "Floating card")) {
                 Toggle(tr("显示卡片", "Show card"), isOn: $store.floatingVisible)
