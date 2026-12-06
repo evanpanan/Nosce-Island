@@ -74,7 +74,7 @@ Android 悬浮窗，可拖动或用方向键移动	Android overlay. Drag it or u
 最多 3 个自选资产	Up to 3 assets in your watchlist	Jusqu’à 3 actifs dans la liste de suivi	관심 종목 최대 3개	Hasta 3 activos en tu lista de seguimiento
 单资产灵动岛与锁屏实时活动	Dynamic Island and Lock Screen Live Activity for one asset	Dynamic Island et Activité en direct sur l’écran verrouillé pour un actif	한 종목의 다이내믹 아일랜드 및 잠금 화면 실시간 현황	Dynamic Island y actividad en directo en la pantalla bloqueada para un activo
 小号单资产桌面小组件	Small home screen widget for one asset	Petit widget d’accueil pour un actif	한 종목을 표시하는 소형 홈 화면 위젯	Widget pequeño de inicio para un activo
-Mac 单资产菜单栏与悬浮卡片	One asset in the Mac menu bar and floating card	Un actif dans la barre des menus et la carte flottante du Mac	Mac 메뉴 막대와 플로팅 카드에 종목 1개 표시	Un activo en la barra de menús y la tarjeta flotante del Mac
+Mac 菜单栏显示单资产，悬浮卡片最多 3 个	One asset in the Mac menu bar, up to 3 on the floating card	Un actif dans la barre des menus Mac, jusqu’à 3 sur la carte flottante	Mac 메뉴 막대에 종목 1개, 플로팅 카드에 최대 3개	Un activo en la barra de menús de Mac y hasta 3 en la tarjeta flotante
 涨跌配色、五种语言与明暗主题	Up/down colors, five languages and light/dark themes	Couleurs de hausse et de baisse, cinq langues et thèmes clair et sombre	상승·하락 색상, 5개 언어, 라이트·다크 테마	Colores de subida y bajada, cinco idiomas y temas claro y oscuro
 无广告	No ads	Sans publicité	광고 없음	Sin anuncios
 免费获取 App ↗	Get the app for free ↗	Obtenir l’app gratuitement ↗	앱 무료 다운로드 ↗	Descargar la app gratis ↗
@@ -84,7 +84,7 @@ NOSCE 会员权益	NOSCE membership benefit	Avantage membre NOSCE	NOSCE 멤버�
 最多 8 个自选资产	Up to 8 assets in your watchlist	Jusqu’à 8 actifs dans la liste de suivi	관심 종목 최대 8개	Hasta 8 activos en tu lista de seguimiento
 灵动岛与锁屏最多 8 个资产逐个轮播	Rotate up to 8 assets in Dynamic Island and on the Lock Screen	Faites défiler jusqu’à 8 actifs dans la Dynamic Island et sur l’écran verrouillé	다이내믹 아일랜드와 잠금 화면에서 최대 8개 종목 순환 표시	Hasta 8 activos por turnos en Dynamic Island y la pantalla bloqueada
 小、中、大尺寸桌面小组件	Small, medium and large home screen widgets	Widgets d’accueil petits, moyens et grands	소형, 중형, 대형 홈 화면 위젯	Widgets de inicio pequeños, medianos y grandes
-Mac 菜单栏轮播与多资产悬浮卡片	Mac menu bar rotation and a multi-asset floating card	Défilement dans la barre des menus du Mac et carte flottante multi-actifs	Mac 메뉴 막대 순환 표시 및 여러 종목을 담은 플로팅 카드	Rotación en la barra de menús del Mac y tarjeta flotante con varios activos
+Mac 菜单栏轮播，悬浮卡片最多 8 个	Mac menu bar rotation, up to 8 assets on the floating card	Défilement dans la barre des menus Mac, jusqu’à 8 actifs sur la carte flottante	Mac 메뉴 막대 순환 표시, 플로팅 카드에 최대 8개	Rotación en la barra de menús de Mac y hasta 8 activos en la tarjeta flotante
 中号最多 3 个，大号最多 8 个资产	Up to 3 assets in medium widgets and 8 in large ones	Jusqu’à 3 actifs en taille moyenne et 8 en grande taille	중형 최대 3개, 대형 최대 8개 종목	Hasta 3 activos en el widget mediano y 8 en el grande
 前往 NOSCE 主站	Visit NOSCE	Visiter NOSCE	NOSCE로 이동	Ir a NOSCE
 权益说明	Plan details	Détails des offres	혜택 안내	Detalles de los planes
@@ -174,3 +174,13 @@ BTC / USD · 15 分钟	BTC / USD · 15 min	BTC / USD · 15 min	BTC / USD · 15�
 示例 BTC K 线，可拖动并绘制趋势线	BTC candle demo. Drag candles or draw a trend line.	Démo BTC. Déplacez les bougies ou tracez une tendance.	BTC 캔들 예시. 이동하거나 추세선을 그리세요.	Ejemplo de velas BTC. Arrastra o dibuja una tendencia.
 示例行情	Sample quotes	Cours d’exemple	예시 시세	Cotizaciones de ejemplo
 Android 测试版	Android beta	Bêta Android	Android 베타	Beta de Android
+支持	Support	Assistance	지원	Soporte
+网页交互演示	Interactive web demo	Démo web interactive	웹 인터랙티브 데모	Demostración web interactiva
+连接两个 K 线低点，拖动端点调整，再删除趋势线。	Connect two candle lows, drag an endpoint, then delete the trend line.	Reliez deux creux des bougies, déplacez une extrémité, puis supprimez la ligne.	캔들 저점 두 개를 연결하고 끝점을 끈 다음 추세선을 삭제합니다.	Une dos mínimos de las velas, arrastra un extremo y borra la línea de tendencia.
+沿两个 K 线低点画出趋势线。	Draw a trend line through two candle lows.	Tracez une ligne reliant deux creux.	캔들 저점 두 개를 이어 추세선을 그립니다.	Traza la línea entre dos mínimos de las velas.
+拖动右端点到相邻低点。	Drag the right endpoint to the nearby low.	Déplacez l’extrémité droite vers le creux voisin.	오른쪽 끝점을 인접한 저점으로 끕니다.	Arrastra el extremo derecho al mínimo cercano.
+端点已调整。	Endpoint adjusted.	Extrémité ajustée.	끝점을 조정했습니다.	Extremo ajustado.
+趋势线已删除。	Trend line deleted.	Ligne de tendance supprimée.	추세선을 삭제했습니다.	Línea de tendencia eliminada.
+示范已暂停。	Demo paused.	Démo en pause.	데모를 일시 중지했습니다.	Demostración en pausa.
+暂停示范	Pause demo	Mettre la démo en pause	데모 일시 중지	Pausar demostración
+删除	Delete	Supprimer	삭제	Eliminar

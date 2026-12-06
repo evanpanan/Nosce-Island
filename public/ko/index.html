@@ -5,7 +5,7 @@
 <title>Nosce Island — 시세를 한눈에</title>
 <meta name="description" content="iPhone 다이내믹 아일랜드, Android 플로팅 창, Mac 메뉴 막대에서 시세를 확인하세요. 관심 목록을 체험하고 Android 또는 Mac 베타를 다운로드하세요.">
 <meta property="og:title" content="Nosce Island — 시세를 한눈에"><meta property="og:description" content="화면을 바꾸지 않고 시세를 확인하세요. 다이내믹 아일랜드, 플로팅 창, 홈 화면 위젯을 둘러보세요."><meta property="og:type" content="website">
-<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=28"><link rel="stylesheet" href="/site-assets/upgrade.css?v=2"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=1"><script src="/site-assets/mobile-trend.js?v=1" defer></script><script src="/site-assets/upgrade.js?v=1" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=14" defer></script><script src="/site-assets/site.js?v=23" defer></script><script src="/site-assets/hero-texture.js?v=6" defer></script>
+<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=28"><link rel="stylesheet" href="/site-assets/upgrade.css?v=3"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=2"><script src="/site-assets/mobile-trend.js?v=2" defer></script><script src="/site-assets/upgrade.js?v=1" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=14" defer></script><script src="/site-assets/site.js?v=23" defer></script><script src="/site-assets/hero-texture.js?v=6" defer></script>
 <link rel="canonical" href="https://island.nosce.xyz/ko/">
 <link rel="alternate" hreflang="en-US" href="https://island.nosce.xyz/en/">
 <link rel="alternate" hreflang="zh-CN" href="https://island.nosce.xyz/zh/">
@@ -130,16 +130,21 @@
 
 <section class="section wrap mobile-trend" id="mobile-trend" aria-labelledby="mobile-trend-title">
   <div class="mobile-trend-copy">
-    <p class="eyebrow">Android 베타</p>
+    <p class="eyebrow">웹 인터랙티브 데모</p>
     <h2 id="mobile-trend-title">차트를 보고<br>추세선도 그려 보세요.</h2>
-    <p>캔들을 왼쪽으로 끌어 오른쪽 여백을 만드세요. 그리기를 누른 후 두 점을 탭하거나 끌어서 선분을 그리세요.</p>
+    <p>캔들 저점 두 개를 연결하고 끝점을 끈 다음 추세선을 삭제합니다.</p>
     <button type="button" class="button primary" data-trend-action="play">예시 재생</button>
     <p class="mobile-trend-status" aria-live="polite"></p>
     <div hidden>
       <span data-trend-message="drawing">두 점을 누르거나 끌어서 그리세요.</span>
       <span data-trend-message="stopped">그리기를 취소했습니다.</span>
       <span data-trend-message="done">추세선을 그렸습니다.</span>
-      <span data-trend-message="played">캔들이 왼쪽으로 이동해 추세선을 위한 여백이 생깁니다.</span>
+      <span data-trend-message="drawing-low">캔들 저점 두 개를 이어 추세선을 그립니다.</span>
+      <span data-trend-message="adjusting">오른쪽 끝점을 인접한 저점으로 끕니다.</span>
+      <span data-trend-message="adjusted">끝점을 조정했습니다.</span>
+      <span data-trend-message="deleted">추세선을 삭제했습니다.</span>
+      <span data-trend-message="paused">데모를 일시 중지했습니다.</span>
+      <span data-trend-message="pause-label">데모 일시 중지</span>
     </div>
   </div>
   <div class="mobile-trend-device">
@@ -150,6 +155,7 @@
       <button type="button" data-trend-action="left">왼쪽으로 이동</button>
       <button type="button" data-trend-action="draw" aria-pressed="false">그리기</button>
       <button type="button" data-trend-action="reset">차트 재설정</button>
+      <button type="button" data-trend-action="delete" disabled>삭제</button>
     </div>
     <canvas aria-label="BTC 캔들 예시. 이동하거나 추세선을 그리세요." tabindex="0"></canvas>
     <p>예시 시세</p>
@@ -159,7 +165,7 @@
 
 <section class="section wrap pricing-section" id="pricing" aria-labelledby="pricing-title">
   <div class="pricing-heading"><h2 id="pricing-title">무료 및 Pro</h2></div>
-  <div class="pricing-plans">
+  <div id="upgrade" class="pricing-plans upgrade-shell" data-plan="island">
     <div class="pricing-grid">
       <article class="pricing-card">
         <h3>무료 버전 <span class="pricing-free-price">$0</span></h3>
@@ -167,7 +173,7 @@
           <li>관심 종목 최대 3개</li>
           <li>한 종목의 다이내믹 아일랜드 및 잠금 화면 실시간 현황</li>
           <li>한 종목을 표시하는 소형 홈 화면 위젯</li>
-          <li>Mac 메뉴 막대와 플로팅 카드에 종목 1개 표시</li>
+          <li>Mac 메뉴 막대에 종목 1개, 플로팅 카드에 최대 3개</li>
           <li>상승·하락 색상, 5개 언어, 라이트·다크 테마</li>
           <li>광고 없음</li>
         </ul>
@@ -179,15 +185,9 @@
           <li>관심 종목 최대 8개</li>
           <li>다이내믹 아일랜드와 잠금 화면에서 최대 8개 종목 순환 표시</li>
           <li>소형, 중형, 대형 홈 화면 위젯</li>
-          <li>Mac 메뉴 막대 순환 표시 및 여러 종목을 담은 플로팅 카드</li>
+          <li>Mac 메뉴 막대 순환 표시, 플로팅 카드에 최대 8개</li>
           <li>중형 최대 3개, 대형 최대 8개 종목</li>
         </ul>
-        <a class="button primary" href="#upgrade">Pro 이용 방법 보기</a>
-      </article>
-    </div>
-    <div id="upgrade" class="upgrade-shell" data-plan="island">
-      <div class="upgrade-copy">
-        <h3 class="upgrade-title">Island Pro 이용하기</h3>
         <div class="upgrade-controls">
           <div class="plan-tabs" role="tablist" aria-label="이용 방법 선택">
             <button type="button" role="tab" id="tab-island" aria-controls="plan-island" aria-selected="true" data-plan="island">일회성 구매</button>
@@ -204,25 +204,25 @@
             <a class="upgrade-cta" href="https://www.nosce.xyz/">NOSCE로 이동 <span aria-hidden="true">↗</span></a>
           </div>
         </div>
-      </div>
-      <div class="upgrade-stage" aria-hidden="true">
-        <div class="upgrade-grid"></div>
-        <div class="stage-label"><span></span> NOSCE ISLAND <span class="stage-divider"></span> PRO</div>
-        <div class="stage-pass" id="stage-pass">
-          <div class="pass-header">
-            <div class="pass-icon"><svg viewBox="0 0 32 32"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg></div>
-            <div><strong id="pass-title">Island Pro</strong><small id="pass-subtitle">일회성 구매</small></div>
-            <span class="pass-lifetime">평생 이용</span>
-          </div>
-          <div class="pass-watchlist">
-            <div class="pass-row"><img src="/site-assets/asset-btc.svg" alt="" width="24" height="24"><b>BTC</b><strong>$44,160.00</strong><small class="quote-loss">−2.14%</small></div>
-            <div class="pass-row"><img src="/site-assets/asset-eth.svg" alt="" width="24" height="24"><b>ETH</b><strong>$1,399.20</strong><small class="quote-gain">+1.10%</small></div>
-            <div class="pass-row"><img src="/site-assets/asset-sol.svg" alt="" width="24" height="24"><b>SOL</b><strong>$58.32</strong><small class="quote-loss">−0.70%</small></div>
-          </div>
+      </article>
+    </div>
+    <div class="upgrade-stage" aria-hidden="true">
+      <div class="upgrade-grid"></div>
+      <div class="stage-label"><span></span> NOSCE ISLAND <span class="stage-divider"></span> PRO</div>
+      <div class="stage-pass" id="stage-pass">
+        <div class="pass-header">
+          <div class="pass-icon"><svg viewBox="0 0 32 32"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg></div>
+          <div><strong id="pass-title">Island Pro</strong><small id="pass-subtitle">일회성 구매</small></div>
+          <span class="pass-lifetime">평생 이용</span>
         </div>
-        <div class="stage-caption"><span></span> 예시 시세 · 멀티 자산 카드 <span></span></div>
-        <canvas class="upgrade-particles"></canvas>
+        <div class="pass-watchlist">
+          <div class="pass-row"><img src="/site-assets/asset-btc.svg" alt="" width="24" height="24"><b>BTC</b><strong>$44,160.00</strong><small class="quote-loss">−2.14%</small></div>
+          <div class="pass-row"><img src="/site-assets/asset-eth.svg" alt="" width="24" height="24"><b>ETH</b><strong>$1,399.20</strong><small class="quote-gain">+1.10%</small></div>
+          <div class="pass-row"><img src="/site-assets/asset-sol.svg" alt="" width="24" height="24"><b>SOL</b><strong>$58.32</strong><small class="quote-loss">−0.70%</small></div>
+        </div>
       </div>
+      <div class="stage-caption"><span></span> 예시 시세 · 멀티 자산 카드 <span></span></div>
+      <canvas class="upgrade-particles"></canvas>
     </div>
   </div>
   <details class="pricing-terms">
@@ -268,7 +268,12 @@
 </section>
 <section class="section wrap faq" id="questions" aria-labelledby="faq-title"><div><p class="eyebrow">자주 묻는 질문</p><h2 id="faq-title">알아두면 좋은 점.</h2></div><div class="faq-items"><details><summary>Intel Mac에서도 사용할 수 있나요?<span aria-hidden="true">+</span></summary><p>Apple Silicon 및 Intel을 지원합니다. macOS <span id="mac-minimum-version">13</span> 이상이 필요합니다.</p></details><details><summary>macOS에서 개발자를 확인할 수 없다고 하면 어떻게 하나요?<span aria-hidden="true">+</span></summary><p>이 사이트에서 다운로드한 파일인지 확인하고 앱을 열어 보세요. 그런 다음 시스템 설정 → 개인정보 보호 및 보안에서 Nosce Island의 확인 없이 열기를 선택하세요.<a href="https://support.apple.com/ko-kr/102445">Apple 공식 지원</a></p></details><details><summary>다이내믹 아일랜드와 위젯은 항상 실시간으로 갱신되나요?<span aria-hidden="true">+</span></summary><p>앱 안에서는 시세가 실시간 갱신됩니다. 백그라운드에서 다이내믹 아일랜드는 푸시 업데이트에 의존하며 위젯 갱신은 iOS가 예약하므로 매초 갱신되지는 않을 수 있습니다.</p></details><details><summary>어떤 시장을 지원하나요?<span aria-hidden="true">+</span></summary><p>Hyperliquid 및 Binance의 암호화폐 파생상품을 지원합니다. Alpaca IEX 미국 주식은 지정된 비공개 테스터만 이용할 수 있습니다. 홍콩 주식은 아직 지원하지 않습니다.</p></details></div></section>
 </main>
-<footer class="wrap footer"><a class="brand" href="#"><span class="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg></span>Nosce Island</a><div id="footer-links"><a href="https://www.nosce.xyz/">NOSCE 메인 사이트</a></div><small>© <span id="year">2026</span> Nosce Island · 시세 조회 도구이며 투자 조언을 제공하지 않습니다.</small></footer>
+<footer class="wrap footer"><a class="brand" href="#"><span class="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg></span>Nosce Island</a><div id="footer-links">
+  <a href="https://www.nosce.xyz/">NOSCE 메인 사이트</a>
+  <a href="https://x.com/NOSCEowl/" target="_blank" rel="noopener noreferrer">X (Twitter)</a>
+  <a href="https://t.me/nosceaibot" target="_blank" rel="noopener noreferrer">Telegram Bot</a>
+  <a href="https://t.me/NOSCE_Support" target="_blank" rel="noopener noreferrer">지원</a>
+</div><small>© <span id="year">2026</span> Nosce Island · 시세 조회 도구이며 투자 조언을 제공하지 않습니다.</small></footer>
 <template id="site-copy">{"24h {0}": "24시간 {0}", "Android 小号组件示例": "Android 소형 위젯 예시", "Android 自选与桌面小组件。": "Android 관심 목록과 홈 화면 위젯.", "Hyperliquid · 合约标记价": "Hyperliquid · 무기한 선물 표시가", "macOS {0}+ · Apple 芯片与 Intel": "macOS {0} 이상 · Apple Silicon 및 Intel", "{0} 走势": "{0} 차트", "下载 Android 测试版": "Android 베타 다운로드", "下载 Mac 测试版（DMG）": "Mac 베타 다운로드 (DMG)", "下载状态暂不可用，请刷新重试。": "다운로드 상태를 불러오지 못했습니다. 새로고침 후 다시 시도하세요.", "中号小组件示例": "중형 위젯 예시", "加入 iOS TestFlight 测试 ↗": "iOS TestFlight 베타 참여 ↗", "可获取": "이용 가능", "大号小组件示例": "대형 위젯 예시", "小号小组件示例": "소형 위젯 예시", "展开 {0} 灵动岛演示；点击固定": "{0} 다이내믹 아일랜드 데모 펼치기. 클릭하여 고정하세요.", "把自选行情放到桌面。": "홈 화면에서 관심 종목을 확인하세요.", "播放自动演示": "자동 데모 재생", "收到 {0}": "수신 {0}", "收起 {0} 灵动岛演示；点击取消固定": "{0} 다이내믹 아일랜드 데모 접기. 클릭하여 고정을 해제하세요.", "收起 {0} 灵动岛演示；点击固定": "{0} 다이내믹 아일랜드 데모 접기. 클릭하여 고정하세요.", "数据暂未更新": "시세 업데이트 지연", "暂停自动演示": "자동 데모 일시 정지", "本次浏览走势": "이번 세션의 차트", "查看走势": "차트 보기", "模拟 Android 悬浮窗体验": "Android 플로팅 창 데모", "模拟 iPhone 灵动岛体验": "iPhone 다이내믹 아일랜드 데모", "正在连接": "연결 중", "正在重连": "다시 연결 중", "正常更新": "정상 업데이트", "测试版": "베타", "灵动岛与桌面小组件。": "다이내믹 아일랜드와 홈 화면 위젯.", "用户协议": "이용약관", "等待本次浏览行情": "이번 세션의 시세 대기 중", "等待行情": "시세 대기 중", "自选行情、悬浮窗、走势图与桌面小组件。": "관심 종목 시세, 플로팅 창, 차트 및 홈 화면 위젯.", "获取 Android 版本 ↗": "Android 버전 받기 ↗", "获取 iOS 版本 ↗": "iOS 버전 받기 ↗", "隐私政策": "개인정보 처리방침"}</template>
 </body></html>
 

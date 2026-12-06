@@ -99,3 +99,13 @@
     justify-self: center;
   }
 }
+
+.mobile-trend-tools button.demo-active {
+  background: #d5e7d9;
+  border-color: #287961;
+  color: #193c2e;
+}
+.mobile-trend-tools button:disabled {
+  opacity: .55;
+  cursor: default;
+}

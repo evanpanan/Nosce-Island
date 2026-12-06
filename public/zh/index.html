@@ -5,7 +5,7 @@
 <title>Nosce Island — 行情，抬眼即见。</title>
 <meta name="description" content="iPhone 灵动岛、Android 悬浮窗与 Mac 菜单栏行情。体验自选行情，并下载 Android 和 Mac 测试版。">
 <meta property="og:title" content="Nosce Island — 行情，抬眼即见。"><meta property="og:description" content="少一点切换，多一点从容。探索灵动岛、悬浮窗与桌面小组件。"><meta property="og:type" content="website">
-<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=28"><link rel="stylesheet" href="/site-assets/upgrade.css?v=2"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=1"><script src="/site-assets/mobile-trend.js?v=1" defer></script><script src="/site-assets/upgrade.js?v=1" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=14" defer></script><script src="/site-assets/site.js?v=23" defer></script><script src="/site-assets/hero-texture.js?v=6" defer></script>
+<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=28"><link rel="stylesheet" href="/site-assets/upgrade.css?v=3"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=2"><script src="/site-assets/mobile-trend.js?v=2" defer></script><script src="/site-assets/upgrade.js?v=1" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=14" defer></script><script src="/site-assets/site.js?v=23" defer></script><script src="/site-assets/hero-texture.js?v=6" defer></script>
 <link rel="canonical" href="https://island.nosce.xyz/zh/">
 <link rel="alternate" hreflang="en-US" href="https://island.nosce.xyz/en/">
 <link rel="alternate" hreflang="zh-CN" href="https://island.nosce.xyz/zh/">
@@ -130,16 +130,21 @@
 
 <section class="section wrap mobile-trend" id="mobile-trend" aria-labelledby="mobile-trend-title">
   <div class="mobile-trend-copy">
-    <p class="eyebrow">Android 测试版</p>
+    <p class="eyebrow">网页交互演示</p>
     <h2 id="mobile-trend-title">看走势，<br>也能画趋势线。</h2>
-    <p>向左拖动 K 线，为最新行情留出右侧空间。选择「画线」，点两个位置或按住拖动，画出一条线段。</p>
+    <p>连接两个 K 线低点，拖动端点调整，再删除趋势线。</p>
     <button type="button" class="button primary" data-trend-action="play">播放示范</button>
     <p class="mobile-trend-status" aria-live="polite"></p>
     <div hidden>
       <span data-trend-message="drawing">在图中点两个位置，或直接拖画。</span>
       <span data-trend-message="stopped">已退出绘制。</span>
       <span data-trend-message="done">趋势线已绘制。</span>
-      <span data-trend-message="played">K 线向左移动，趋势线落在右侧留白区。</span>
+      <span data-trend-message="drawing-low">沿两个 K 线低点画出趋势线。</span>
+      <span data-trend-message="adjusting">拖动右端点到相邻低点。</span>
+      <span data-trend-message="adjusted">端点已调整。</span>
+      <span data-trend-message="deleted">趋势线已删除。</span>
+      <span data-trend-message="paused">示范已暂停。</span>
+      <span data-trend-message="pause-label">暂停示范</span>
     </div>
   </div>
   <div class="mobile-trend-device">
@@ -150,6 +155,7 @@
       <button type="button" data-trend-action="left">向左平移</button>
       <button type="button" data-trend-action="draw" aria-pressed="false">画线</button>
       <button type="button" data-trend-action="reset">重置图表</button>
+      <button type="button" data-trend-action="delete" disabled>删除</button>
     </div>
     <canvas aria-label="示例 BTC K 线，可拖动并绘制趋势线" tabindex="0"></canvas>
     <p>示例行情</p>
@@ -159,7 +165,7 @@
 
 <section class="section wrap pricing-section" id="pricing" aria-labelledby="pricing-title">
   <div class="pricing-heading"><h2 id="pricing-title">免费版与 Pro</h2></div>
-  <div class="pricing-plans">
+  <div id="upgrade" class="pricing-plans upgrade-shell" data-plan="island">
     <div class="pricing-grid">
       <article class="pricing-card">
         <h3>免费版 <span class="pricing-free-price">$0</span></h3>
@@ -167,7 +173,7 @@
           <li>最多 3 个自选资产</li>
           <li>单资产灵动岛与锁屏实时活动</li>
           <li>小号单资产桌面小组件</li>
-          <li>Mac 单资产菜单栏与悬浮卡片</li>
+          <li>Mac 菜单栏显示单资产，悬浮卡片最多 3 个</li>
           <li>涨跌配色、五种语言与明暗主题</li>
           <li>无广告</li>
         </ul>
@@ -179,15 +185,9 @@
           <li>最多 8 个自选资产</li>
           <li>灵动岛与锁屏最多 8 个资产逐个轮播</li>
           <li>小、中、大尺寸桌面小组件</li>
-          <li>Mac 菜单栏轮播与多资产悬浮卡片</li>
+          <li>Mac 菜单栏轮播，悬浮卡片最多 8 个</li>
           <li>中号最多 3 个，大号最多 8 个资产</li>
         </ul>
-        <a class="button primary" href="#upgrade">查看开通方式</a>
-      </article>
-    </div>
-    <div id="upgrade" class="upgrade-shell" data-plan="island">
-      <div class="upgrade-copy">
-        <h3 class="upgrade-title">开通 Island Pro</h3>
         <div class="upgrade-controls">
           <div class="plan-tabs" role="tablist" aria-label="选择开通方式">
             <button type="button" role="tab" id="tab-island" aria-controls="plan-island" aria-selected="true" data-plan="island">一次性买断</button>
@@ -204,25 +204,25 @@
             <a class="upgrade-cta" href="https://www.nosce.xyz/">前往 NOSCE 主站 <span aria-hidden="true">↗</span></a>
           </div>
         </div>
-      </div>
-      <div class="upgrade-stage" aria-hidden="true">
-        <div class="upgrade-grid"></div>
-        <div class="stage-label"><span></span> NOSCE ISLAND <span class="stage-divider"></span> PRO</div>
-        <div class="stage-pass" id="stage-pass">
-          <div class="pass-header">
-            <div class="pass-icon"><svg viewBox="0 0 32 32"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg></div>
-            <div><strong id="pass-title">Island Pro</strong><small id="pass-subtitle">一次性买断</small></div>
-            <span class="pass-lifetime">终身权益</span>
-          </div>
-          <div class="pass-watchlist">
-            <div class="pass-row"><img src="/site-assets/asset-btc.svg" alt="" width="24" height="24"><b>BTC</b><strong>$44,160.00</strong><small class="quote-loss">−2.14%</small></div>
-            <div class="pass-row"><img src="/site-assets/asset-eth.svg" alt="" width="24" height="24"><b>ETH</b><strong>$1,399.20</strong><small class="quote-gain">+1.10%</small></div>
-            <div class="pass-row"><img src="/site-assets/asset-sol.svg" alt="" width="24" height="24"><b>SOL</b><strong>$58.32</strong><small class="quote-loss">−0.70%</small></div>
-          </div>
+      </article>
+    </div>
+    <div class="upgrade-stage" aria-hidden="true">
+      <div class="upgrade-grid"></div>
+      <div class="stage-label"><span></span> NOSCE ISLAND <span class="stage-divider"></span> PRO</div>
+      <div class="stage-pass" id="stage-pass">
+        <div class="pass-header">
+          <div class="pass-icon"><svg viewBox="0 0 32 32"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg></div>
+          <div><strong id="pass-title">Island Pro</strong><small id="pass-subtitle">一次性买断</small></div>
+          <span class="pass-lifetime">终身权益</span>
         </div>
-        <div class="stage-caption"><span></span> 示例行情 · 多资产卡片 <span></span></div>
-        <canvas class="upgrade-particles"></canvas>
+        <div class="pass-watchlist">
+          <div class="pass-row"><img src="/site-assets/asset-btc.svg" alt="" width="24" height="24"><b>BTC</b><strong>$44,160.00</strong><small class="quote-loss">−2.14%</small></div>
+          <div class="pass-row"><img src="/site-assets/asset-eth.svg" alt="" width="24" height="24"><b>ETH</b><strong>$1,399.20</strong><small class="quote-gain">+1.10%</small></div>
+          <div class="pass-row"><img src="/site-assets/asset-sol.svg" alt="" width="24" height="24"><b>SOL</b><strong>$58.32</strong><small class="quote-loss">−0.70%</small></div>
+        </div>
       </div>
+      <div class="stage-caption"><span></span> 示例行情 · 多资产卡片 <span></span></div>
+      <canvas class="upgrade-particles"></canvas>
     </div>
   </div>
   <details class="pricing-terms">
@@ -268,7 +268,12 @@
 </section>
 <section class="section wrap faq" id="questions" aria-labelledby="faq-title"><div><p class="eyebrow">常见问题</p><h2 id="faq-title">你可能想知道。</h2></div><div class="faq-items"><details><summary>Intel Mac 也能用吗？<span aria-hidden="true">+</span></summary><p>支持 Apple 芯片与 Intel，需 macOS <span id="mac-minimum-version">13</span> 或更新版本。</p></details><details><summary>Mac 提示无法验证开发者怎么办？<span aria-hidden="true">+</span></summary><p>确认从本站下载后，先尝试打开，再到「系统设置 → 隐私与安全性」为 Nosce Island 选择「仍要打开」。<a href="https://support.apple.com/zh-cn/102445">Apple 官方说明</a></p></details><details><summary>灵动岛和小组件会一直实时更新吗？<span aria-hidden="true">+</span></summary><p>App 内实时更新；后台灵动岛依赖推送，小组件由 iOS 调度，不保证逐秒刷新。</p></details><details><summary>支持哪些市场？<span aria-hidden="true">+</span></summary><p>支持 Hyperliquid 与 Binance 加密合约。美股 Alpaca IEX 仅供指定用户个人测试；港股暂不支持。</p></details></div></section>
 </main>
-<footer class="wrap footer"><a class="brand" href="#"><span class="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg></span>Nosce Island</a><div id="footer-links"><a href="https://www.nosce.xyz/">NOSCE 主站</a></div><small>© <span id="year">2026</span> Nosce Island · 行情展示工具，不提供投资建议。</small></footer>
+<footer class="wrap footer"><a class="brand" href="#"><span class="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg></span>Nosce Island</a><div id="footer-links">
+  <a href="https://www.nosce.xyz/">NOSCE 主站</a>
+  <a href="https://x.com/NOSCEowl/" target="_blank" rel="noopener noreferrer">X (Twitter)</a>
+  <a href="https://t.me/nosceaibot" target="_blank" rel="noopener noreferrer">Telegram Bot</a>
+  <a href="https://t.me/NOSCE_Support" target="_blank" rel="noopener noreferrer">支持</a>
+</div><small>© <span id="year">2026</span> Nosce Island · 行情展示工具，不提供投资建议。</small></footer>
 <template id="site-copy">{}</template>
 </body></html>
 

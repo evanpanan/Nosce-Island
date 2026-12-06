@@ -7,18 +7,26 @@
   border-radius: 24px;
 }
 .pricing-plans .pricing-grid {
-  gap: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: clamp(18px, 3vw, 38px);
 }
 .pricing-plans .pricing-card {
+  min-width: 0;
+  padding: 0;
+  background: transparent;
   border: 0;
   border-radius: 0;
 }
-.pricing-section .pricing-card h3 {
+.pricing-section .pricing-card > h3 {
   display: flex;
   align-items: baseline;
   gap: 12px;
   margin: 0;
   font-weight: 650;
+}
+.pricing-plans .pricing-card > .button {
+  min-width: 0;
+  margin-top: 0;
 }
 .pricing-free-price {
   color: var(--muted);
@@ -46,29 +54,16 @@
 .upgrade-shell {
   --upgrade-ink: #19342a;
   --upgrade-muted: #50675a;
-  --upgrade-line: #cddbc9;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
   align-items: center;
   gap: clamp(24px, 4vw, 54px);
   padding: clamp(20px, 3vw, 34px);
   color: var(--upgrade-ink);
-  background: #e5eee1;
-  border-top: 1px solid #c8dac8;
-}
-.upgrade-copy,
-.upgrade-stage {
-  min-width: 0;
-}
-.upgrade-title {
-  margin: 0;
-  font-size: clamp(22px, 2.5vw, 32px);
-  line-height: 1.2;
-  letter-spacing: -0.025em;
-  font-weight: 680;
+  background: #edf2e9;
 }
 .upgrade-controls {
-  margin-top: 18px;
+  width: 100%;
 }
 .plan-tabs {
   position: relative;
@@ -186,6 +181,7 @@
   outline-offset: 3px;
 }
 .upgrade-stage {
+  min-width: 0;
   position: relative;
   z-index: 0;
   isolation: isolate;
@@ -353,7 +349,7 @@
   height: 100%;
   pointer-events: none;
 }
-@media (max-width: 780px) {
+@media (max-width: 940px) {
   .upgrade-shell {
     grid-template-columns: 1fr;
     gap: 24px;
@@ -363,6 +359,16 @@
   }
   .upgrade-panel {
     min-height: 125px;
+  }
+}
+@media (max-width: 590px) {
+  .pricing-plans .pricing-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .pricing-plans .pricing-card + .pricing-card {
+    border-top: 1px solid var(--line);
+    padding-top: 20px;
   }
 }
 @media (max-width: 389px) {
