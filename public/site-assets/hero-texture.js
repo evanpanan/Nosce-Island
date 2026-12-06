@@ -49,58 +49,97 @@
     element.hidden = true;
     screen.append(element);
   }
+  const initialMode = phoneMode;
+  const alternateMode = initialMode === 'ios' ? 'android' : 'ios';
+  const scenes = [initialMode, alternateMode, initialMode];
   let visible = false;
-  let played = false;
+  let stopped = false;
+  let scene = 0;
+  let sceneTimer;
   let timers = [];
 
-  function resetTouch() {
+  function resetEffects() {
     for (const timer of timers) clearTimeout(timer);
     timers = [];
     for (const element of decorations) element.hidden = true;
-    if (demoOpen) {
-      demoOpen = false;
-      renderIsland();
-    }
+    screen.classList.remove('is-scene-changing');
+    androidRail.classList.remove('is-demo-entering');
+    demoOpen = false;
+    renderIsland();
   }
 
-  function beginDemo() {
-    if (phoneMode !== 'ios' || played || !visible || document.hidden || !motion.matches || pinned || hovered || focused) return;
-    played = true;
+  function playScene() {
+    resetEffects();
+    const mode = scenes[scene];
+    if (mode !== phoneMode) {
+      setPhoneMode(mode);
+      screen.classList.add('is-scene-changing');
+    }
+    if (mode === 'android') {
+      androidRail.classList.add('is-demo-entering');
+      return;
+    }
+    timers.push(setTimeout(() => { hand.hidden = false; }, 380));
     timers.push(setTimeout(() => {
-      hand.hidden = false;
-      timers.push(setTimeout(() => {
-        demoOpen = true;
-        renderIsland();
-        ripple.hidden = false;
-      }, 735));
-      timers.push(setTimeout(() => { hand.hidden = true; ripple.hidden = true; }, 1720));
-      timers.push(setTimeout(resetTouch, 2720));
-    }, 380));
+      demoOpen = true;
+      renderIsland();
+      ripple.hidden = false;
+    }, 1115));
+    timers.push(setTimeout(() => {
+      hand.hidden = true;
+      ripple.hidden = true;
+    }, 2050));
+    timers.push(setTimeout(resetEffects, 3400));
+  }
+
+  function pause() {
+    clearTimeout(sceneTimer);
+    sceneTimer = undefined;
+    resetEffects();
+  }
+
+  function sync() {
+    if (stopped || !visible || document.hidden || !motion.matches) {
+      pause();
+      return;
+    }
+    if (sceneTimer !== undefined) return;
+    playScene();
+    sceneTimer = setTimeout(() => {
+      sceneTimer = undefined;
+      scene += 1;
+      if (scene < scenes.length) sync();
+      else stopped = true;
+    }, 4600);
+  }
+
+  function takeOver() {
+    stopped = true;
+    pause();
   }
 
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting && entry.intersectionRatio >= .45;
-      if (visible) beginDemo();
-      else resetTouch();
+      sync();
     }, {threshold:.45}).observe(screen);
   }
-  function manual() {
-    played = true;
-    resetTouch();
-  }
-  for (const event of ['pointerenter', 'pointerdown', 'keydown']) {
-    island.addEventListener(event, manual, {passive:true});
-  }
-  island.addEventListener('focusin', () => { if (island.matches(':focus-visible')) manual(); });
-  phoneStage.addEventListener('phone-mode-change', () => {
-    if (phoneMode === 'ios') beginDemo();
-    else resetTouch();
+  for (const event of ['pointerdown', 'keydown']) phoneStage.addEventListener(event, takeOver);
+  phoneStage.addEventListener('focusin', event => {
+    if (event.target.matches(':focus-visible')) takeOver();
   });
-  window.addEventListener('pagehide', resetTouch);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) resetTouch();
-    else beginDemo();
+  island.addEventListener('pointerenter', event => {
+    if (event.pointerType === 'mouse') takeOver();
   });
-  motion.addEventListener('change', () => { if (!motion.matches) resetTouch(); });
+  window.addEventListener('pagehide', pause);
+  window.addEventListener('pageshow', sync);
+  document.addEventListener('visibilitychange', sync);
+  motion.addEventListener('change', () => {
+    if (!motion.matches && !stopped) {
+      pause();
+      scene = 0;
+      if (phoneMode !== initialMode) setPhoneMode(initialMode);
+    }
+    sync();
+  });
 })();

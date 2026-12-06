@@ -307,13 +307,14 @@
 }
 
 /* The same phone frame shows iPhone's lock screen and Android's floating watchlist. */
-.phone-modes{display:flex;flex-wrap:wrap;gap:6px;margin-top:22px}
-.phone-modes button{padding:7px 12px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:600;line-height:1.3}
-.phone-modes button[aria-pressed="true"]{color:var(--ink);border-color:#b0c4b6;background:#e5eee5}
-.phone-modes button:focus-visible,.android-rail:focus-visible,.android-quote:focus-visible,.android-trend button:focus-visible{outline:2px solid #5a9b7d;outline-offset:3px}
-.android-phone-copy p{margin:15px 0 18px;color:var(--muted);line-height:1.65}
-.android-phone-copy .button{width:fit-content}
-#ios-phone-copy[hidden],#android-phone-copy[hidden],.android-scene[hidden],.android-trend[hidden],.android-home[hidden],#island[hidden],#experience .asset-switch[hidden]{display:none}
+.android-rail:focus-visible,.android-quote:focus-visible,.android-trend button:focus-visible{outline:2px solid #5a9b7d;outline-offset:3px}
+.phone-description{margin:15px 0 18px;color:var(--muted);line-height:1.65}
+#android-phone-download[hidden],.android-scene[hidden],.android-trend[hidden],.android-home[hidden],#island[hidden]{display:none}
+#experience .asset-switch[hidden]{display:flex;visibility:hidden}
+.phone-screen.is-scene-changing{animation:phone-scene-in .32s ease-out both}
+.android-rail.is-demo-entering{animation:android-rail-in .46s cubic-bezier(.2,.75,.25,1) both}
+@keyframes phone-scene-in{from{opacity:.56}to{opacity:1}}
+@keyframes android-rail-in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:translateX(0)}}
 #experience[data-phone-mode="android"] :is(.lock-clock,.phone-bottom){display:none}
 #experience[data-phone-mode="android"] .phone-status{position:relative;z-index:6}
 #experience[data-phone-mode="android"] .home-indicator{z-index:5}
@@ -351,7 +352,5 @@
 .android-trend p{font-size:9px;color:#657665;margin:0}
 .phone-motion.is-overlay-dragging>.phone{transform:none;transition:none}
 @media(max-width:760px){
- .phone-modes{margin-top:14px}
- .phone-section[data-phone-mode="android"] :is(h1,h2){font-size:clamp(36px,8vw,58px)}
- .android-phone-copy p{margin:10px 0 13px}
+ .phone-description{margin:10px 0 13px}
 }

@@ -19,12 +19,12 @@ if (/iPhone|iPod/i.test(navigator.userAgent)) {
  const download=document.querySelector('.nav-download');
  download.href='#android-download-card';download.textContent='获取 Android 版 ↗';
  document.querySelector('.android-hero-action').hidden=false;
+ $('android-phone-download').hidden=false;
  document.querySelector('.widget-controls').hidden=true;
  const widget=document.querySelector('.market-widget');
  widget.dataset.size='small';widget.setAttribute('aria-label','Android 小号组件示例');
 }
 const island=$('island'),phoneStage=$('experience'),androidScene=$('android-scene'),androidRail=$('android-rail');
-const phoneButtons=[...document.querySelectorAll('button[data-phone-mode]')];
 const androidQuotes=[...androidRail.querySelectorAll('[data-android-asset]')];
 const androidTrend=$('android-trend'),androidHome=$('android-home');
 let pinned=false,hovered=false,focused=false,demoOpen=false,current='BTC';
@@ -32,14 +32,8 @@ let phoneMode='ios',androidSelected=null,railPosition=null,railGesture=null,igno
 function setPhoneMode(mode){
  const android=mode==='android';
  phoneMode=mode;
- $('phone').dataset.phoneMode=mode;
  phoneStage.dataset.phoneMode=mode;
  phoneStage.querySelector('.phone').setAttribute('aria-label',android?'模拟 Android 悬浮窗体验':'模拟 iPhone 灵动岛体验');
- for(const button of phoneButtons)button.setAttribute('aria-pressed',String(button.dataset.phoneMode===mode));
- const heading=$('hero-title');
- heading.replaceChildren(android?'切到别的 App，':'灵动岛里的',document.createElement('br'),android?'行情还在。':'自选行情。');
- $('ios-phone-copy').hidden=android;
- $('android-phone-copy').hidden=!android;
  island.hidden=android;
  androidScene.hidden=!android;
  phoneStage.querySelector('.asset-switch').hidden=android;
@@ -52,7 +46,6 @@ function setPhoneMode(mode){
  syncRotation();
  phoneStage.dispatchEvent(new Event('phone-mode-change'));
 }
-for(const button of phoneButtons)button.addEventListener('click',()=>setPhoneMode(button.dataset.phoneMode));
 
 function showAndroidTrend(symbol){
  androidSelected=symbol;
@@ -164,7 +157,7 @@ function applyDownload(platform,value){
   entry.removeAttribute('id');
   entry.className='button primary';
   $('ios-hero-status').replaceChildren(entry);
-  $('ios-hero-status').hidden=false;
+  $('ios-hero-status').hidden=androidVisitor;
  }
  return true;
 }
