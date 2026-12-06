@@ -102,7 +102,7 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
             return JSONResponse({'detail':'配置格式不正确，请检查填写内容'},status_code=422)
         return await request_validation_exception_handler(request,exc)
 
-    public_pages = {'/', '/admin', '/healthz', '/admin/api/config', '/api/public/plans',
+    public_pages = {'/', '/admin', '/healthz', '/admin/api/config', '/api/public/plans', '/api/public/benefits',
                     '/api/public/market-rankings'} | {f'/{code}/' for code in LANGUAGES}
 
     @asynccontextmanager
@@ -304,6 +304,8 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
     mount_widget_routes(app,settings,store,stocks,authenticate,personal_stocks_allowed)
     mount_admin(app,settings,store,hub,billing,runtime)
     mount_commerce(app,settings,store,hub,identity,billing,authenticate)
+    from .benefits import mount_benefits
+    mount_benefits(app,settings,store,authenticate)
     return app
 
 

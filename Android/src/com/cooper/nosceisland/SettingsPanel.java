@@ -10,17 +10,24 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 final class SettingsPanel extends ScrollView {
     private final MainActivity activity;
     private final SharedPreferences options;
     private final IslandUi ui;
+    private final BenefitClient benefits;
+    private final LinearLayout benefitRows;
+    private boolean benefitBusy;
+    private final Runnable checkBenefitLogin = this::refreshBenefits;
     private final Switch floatingSwitch;
     private boolean updatingSwitch;
     private boolean waitingForOverlayPermission;
@@ -33,12 +40,16 @@ final class SettingsPanel extends ScrollView {
         this.activity = activity;
         this.ui = ui;
         options = DisplayOptions.settings(activity);
+        benefits = new BenefitClient(activity);
         if (state != null) waitingForOverlayPermission = state.getBoolean("waiting_overlay");
 
         setVerticalScrollBarEnabled(false);
         LinearLayout body = ui.column();
         body.setPadding(0, 0, 0, dp(12));
         addView(body);
+
+        benefitRows = group(body, tr("高级权益"));
+        renderBenefits(new JSONObject());
 
         LinearLayout floating = group(body, IslandLanguage.text(activity, "悬浮卡片"));
         floatingSwitch = addSwitch(floating, IslandLanguage.text(activity, "显示悬浮卡片"), DisplayOptions.overlayEnabled(activity) && Settings.canDrawOverlays(activity));
@@ -110,6 +121,123 @@ final class SettingsPanel extends ScrollView {
                 () -> AndroidUpdates.check(activity, true));
         divider(tools);
         addAction(tools, IslandLanguage.text(activity, "意见反馈"), null, () -> new FeedbackDialog(activity, ui).show());
+    }
+
+    private String tr(String source) { return IslandLanguage.text(activity, source); }
+
+    private interface BenefitAction { JSONObject run() throws Exception; }
+
+    private void benefitRequest(BenefitAction action, boolean quiet) {
+        if (benefitBusy || activity.isDestroyed()) return;
+        benefitBusy = true;
+        BenefitClient.WORKER.execute(() -> {
+            JSONObject result = null;
+            Exception error = null;
+            try { result = action.run(); }
+            catch (Exception failure) { error = failure; }
+            JSONObject response = result;
+            Exception failure = error;
+            activity.runOnUiThread(() -> {
+                benefitBusy = false;
+                if (activity.isDestroyed()) return;
+                if (response != null) {
+                    renderBenefits(response);
+                    String url = response.optString("loginUrl");
+                    if (url.startsWith("https://")) {
+                        try { activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+                        catch (ActivityNotFoundException missingBrowser) {
+                            Toast.makeText(activity, tr("请在浏览器完成登录，权益会自动更新。"), Toast.LENGTH_LONG).show();
+                        }
+                    }
+                } else if (!quiet) {
+                    String message = "权益服务暂不可用，请稍后重试。";
+                    if (failure instanceof BenefitClient.Failure) {
+                        int code = ((BenefitClient.Failure) failure).status;
+                        if (code == 403) message = "尚未检测到有效的 Nosce Pro 或 Plus 会员。";
+                        if (code == 409) message = "已达设备上限，请先在已激活的设备上移除一台。";
+                        if (code == 404) message = "兑换码无效或权益已失效。";
+                    }
+                    Toast.makeText(activity, tr(message), Toast.LENGTH_LONG).show();
+                }
+                activity.applyBenefitAccess();
+                removeCallbacks(checkBenefitLogin);
+                if (benefits.linkDeadline() > System.currentTimeMillis() && isShown()) {
+                    postDelayed(checkBenefitLogin, 5000);
+                }
+            });
+        });
+    }
+
+    void refreshBenefits() {
+        benefitRequest(() -> {
+            if (benefits.linkDeadline() > System.currentTimeMillis()) {
+                try { return benefits.finishLogin(); }
+                catch (BenefitClient.Failure error) {
+                    if (error.status == 403 || error.status == 409) {
+                        benefits.clearLink();
+                        throw error;
+                    }
+                    if (error.status != 404) throw error;
+                }
+            } else if (benefits.linkDeadline() != 0) {
+                benefits.clearLink();
+            }
+            return benefits.refresh();
+        }, !isShown());
+    }
+
+    private void renderBenefits(JSONObject status) {
+        benefitRows.removeAllViews();
+        if (status.optBoolean("nosceAvailable")) {
+            addAction(benefitRows, tr("用 Telegram 登录 Nosce"), null, () -> benefitRequest(() -> {
+                String url = benefits.startLogin();
+                return benefits.refresh().put("loginUrl", url);
+            }, false));
+        } else {
+            ui.add(benefitRows, ui.text(tr("Nosce 会员登录尚未开放。"), 13, ui.secondary, false), 8);
+        }
+        if (benefits.linkDeadline() > System.currentTimeMillis()) {
+            ui.add(benefitRows, ui.text(tr("请在浏览器完成登录，权益会自动更新。"), 13, ui.secondary, false), 8);
+        }
+        if (status.optBoolean("redeemAvailable")) {
+            addAction(benefitRows, tr("兑换权益"), null, this::showRedeem);
+        }
+        JSONArray accounts = status.optJSONArray("accounts");
+        if (accounts == null) return;
+        for (int i = 0; i < accounts.length(); i++) {
+            JSONObject account = accounts.optJSONObject(i);
+            if (account == null) continue;
+            JSONArray devices = account.optJSONArray("devices");
+            if (devices == null) continue;
+            String name = "nosce".equals(account.optString("kind")) ? tr("Nosce 会员") : tr("独立买断");
+            ui.add(benefitRows, ui.text(name + " · " + devices.length() + "/" + status.optInt("deviceLimit", 4),
+                    13, ui.secondary, false), 8);
+            if (!account.optBoolean("active")) {
+                ui.add(benefitRows, ui.text(tr("权益未生效"), 13, ui.secondary, false), 4);
+            }
+            for (int j = 0; j < devices.length(); j++) {
+                JSONObject device = devices.optJSONObject(j);
+                if (device == null) continue;
+                String label = device.optBoolean("current") ? tr("本机") : device.optString("label");
+                addAction(benefitRows, label, ui.text(tr("移除"), 13, ui.secondary, false),
+                        () -> benefitRequest(() -> benefits.remove(account.optString("id"), device.optString("id")), false));
+            }
+        }
+    }
+
+    private void showRedeem() {
+        EditText code = new EditText(activity);
+        code.setSingleLine(true);
+        code.setHint(tr("兑换码"));
+        new AlertDialog.Builder(activity)
+                .setTitle(tr("兑换权益"))
+                .setView(code)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(tr("兑换权益"), (dialog, button) -> {
+                    String value = code.getText().toString().trim();
+                    benefitRequest(() -> benefits.redeem(value), false);
+                })
+                .show();
     }
 
     boolean overlayPermissionPending() {

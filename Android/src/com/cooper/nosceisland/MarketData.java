@@ -32,7 +32,6 @@ import java.util.Set;
 import java.util.TreeMap;
 
 final class MarketData {
-    static final int WATCH_LIMIT = 3;
     static final String WATCHLIST_KEY = "watchlist";
     static final String QUOTES_KEY = "quotes";
     private static final String BINANCE = "https://fapi.binance.com";
@@ -72,9 +71,11 @@ final class MarketData {
     }
 
     private final SharedPreferences preferences;
+    private final Context app;
 
     MarketData(Context context) {
-        preferences = context.getApplicationContext().getSharedPreferences("market", Context.MODE_PRIVATE);
+        app = context.getApplicationContext();
+        preferences = app.getSharedPreferences("market", Context.MODE_PRIVATE);
     }
 
     void observe(SharedPreferences.OnSharedPreferenceChangeListener listener) {
@@ -197,9 +198,14 @@ final class MarketData {
     }
 
     List<String> watchlist() {
+        List<String> ids = savedWatchlist();
+        return new ArrayList<>(ids.subList(0, Math.min(ids.size(), BenefitClient.watchLimit(app))));
+    }
+
+    private List<String> savedWatchlist() {
         List<String> ids = new ArrayList<>();
         JSONArray stored = readArray(preferences.getString(WATCHLIST_KEY, "[\"BTC\"]"));
-        for (int i = 0; i < stored.length() && ids.size() < WATCH_LIMIT; i++) {
+        for (int i = 0; i < stored.length() && ids.size() < 8; i++) {
             String id = stored.optString(i);
             if (!id.isEmpty() && !ids.contains(id)) ids.add(id);
         }
@@ -207,7 +213,14 @@ final class MarketData {
     }
 
     void saveWatchlist(List<String> ids) {
-        preferences.edit().putString(WATCHLIST_KEY, new JSONArray(ids).toString()).apply();
+        List<String> previous = savedWatchlist();
+        int limit = BenefitClient.watchLimit(app);
+        List<String> saved = new ArrayList<>(ids.subList(0, Math.min(ids.size(), limit)));
+        for (int index = limit; index < previous.size() && saved.size() < 8; index++) {
+            String id = previous.get(index);
+            if (!saved.contains(id)) saved.add(id);
+        }
+        preferences.edit().putString(WATCHLIST_KEY, new JSONArray(saved).toString()).apply();
     }
 
     List<Asset> cachedDirectory() {

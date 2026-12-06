@@ -5,7 +5,7 @@
 <title>Nosce Island — 시세를 한눈에</title>
 <meta name="description" content="iPhone 다이내믹 아일랜드, Android 플로팅 창, Mac 메뉴 막대에서 시세를 확인하세요. 관심 목록을 체험하고 Android 또는 Mac 베타를 다운로드하세요.">
 <meta property="og:title" content="Nosce Island — 시세를 한눈에"><meta property="og:description" content="화면을 바꾸지 않고 시세를 확인하세요. 다이내믹 아일랜드, 플로팅 창, 홈 화면 위젯을 둘러보세요."><meta property="og:type" content="website">
-<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=34"><link rel="stylesheet" href="/site-assets/upgrade.css?v=16"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=4" defer></script><script src="/site-assets/upgrade.js?v=8" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=27" defer></script><script src="/site-assets/hero-texture.js?v=8" defer></script>
+<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=34"><link rel="stylesheet" href="/site-assets/upgrade.css?v=16"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=4" defer></script><script src="/site-assets/upgrade.js?v=9" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=27" defer></script><script src="/site-assets/hero-texture.js?v=8" defer></script>
 <link rel="canonical" href="https://island.nosce.xyz/ko/">
 <link rel="alternate" hreflang="en-US" href="https://island.nosce.xyz/en/">
 <link rel="alternate" hreflang="zh-CN" href="https://island.nosce.xyz/zh/">
@@ -216,34 +216,26 @@
         <h3 id="purchase-demo-title">결제 시뮬레이션</h3>
         <p class="checkout-price">$30</p>
         <p>시뮬레이션 결제이므로 요금이 청구되지 않습니다. 이메일은 이 미리보기에서만 사용합니다.</p>
-        <label for="purchase-email">혜택 활성화 이메일</label>
+        <label for="purchase-email">영수증 수신 이메일</label>
         <input id="purchase-email" type="email" inputmode="email" autocomplete="email" maxlength="254" required>
-        <p>이메일 형식의 교환 코드를 직접 정할 수 있습니다. 이메일 인증은 필요하지 않습니다.</p>
         <button type="submit" class="upgrade-cta" id="confirm-demo-payment">시뮬레이션 결제 확인</button>
       </form>
       <div data-upgrade-step="result" hidden>
         <h3 id="purchase-result-title">시뮬레이션 결제 완료</h3>
-        <p>실제 구매 후 컴퓨터나 휴대전화의 Island 설정에서 혜택 교환을 열고 이 이메일을 입력하세요. 구매 1건당 최대 4대의 기기에서 이용할 수 있습니다.</p>
-        <p>이 시뮬레이션에서는 실제 혜택이 활성화되지 않습니다.</p>
+        <p>구매 후 표시되는 코드로 Mac 또는 Android의 Island 설정에서 최대 4대의 기기를 활성화할 수 있습니다. 영수증 이메일로 코드를 복구할 수 있습니다.</p>
+        <p>이 테스트 코드로는 기기에서 혜택을 활성화할 수 없습니다.</p>
         <div class="upgrade-code">
-          <input id="demo-redemption-code" type="email" readonly aria-label="혜택 활성화 이메일">
-          <button type="button" class="upgrade-cta" id="copy-demo-code">이메일 복사</button>
+          <input id="demo-redemption-code" type="text" readonly aria-label="테스트 교환 코드">
+          <button type="button" class="upgrade-cta" id="copy-demo-code">교환 코드 복사</button>
         </div>
         <p id="demo-copy-status" role="status"></p>
         <template id="demo-copied-message">복사했습니다.</template>
-        <template id="demo-copy-fallback">선택된 이메일을 직접 복사하세요.</template>
+        <template id="demo-copy-fallback">선택된 코드를 직접 복사하세요.</template>
       </div>
       <div data-upgrade-step="nosce" hidden>
-        <h3 id="redeem-login-title">Nosce 회원 혜택 교환</h3>
-        <p>Nosce 로그인에 사용하는 Telegram 계정으로 Pro 또는 Plus 자격을 확인하세요. 확인 후 Island 설정에 아래 이메일을 입력하면 최대 4대의 기기에서 활성화할 수 있습니다.</p>
-        <div class="upgrade-form">
-          <label for="member-email">혜택 활성화 이메일</label>
-          <input id="member-email" type="email" inputmode="email" autocomplete="email" maxlength="254">
-          <label for="member-telegram-id">Telegram 사용자 ID</label>
-          <input id="member-telegram-id" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="20">
-        </div>
-        <p>이메일 형식의 교환 코드를 직접 정할 수 있습니다. 이메일 인증은 필요하지 않습니다.</p>
-        <p>회원 자격 확인은 아직 제공되지 않습니다. 미리보기입니다.</p>
+        <h3 id="redeem-login-title">Telegram으로 Nosce에 로그인</h3>
+        <p>Island 설정에서 Nosce에 사용하는 Telegram 계정으로 로그인하세요. 확인된 Pro 또는 Plus 혜택은 최대 4대의 기기에 자동 적용됩니다.</p>
+        <p id="nosce-member-pending">Nosce 회원 로그인은 아직 제공되지 않습니다.</p>
       </div>
       <button type="button" class="button upgrade-dialog-close" id="close-upgrade-dialog">닫기</button>
     </dialog>

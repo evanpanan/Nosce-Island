@@ -195,6 +195,27 @@ enum ServiceError: LocalizedError {
     func profile() async throws -> AccountProfile {
         try JSONDecoder().decode(AccountProfile.self,from:await request("v1/me"))
     }
+    func benefits() async throws -> IslandBenefitStatus {
+        try JSONDecoder().decode(IslandBenefitStatus.self, from: await request("v1/benefits"))
+    }
+    func startNosceLink(label: String) async throws -> IslandBenefitLogin {
+        let body = try JSONEncoder().encode(["label": label])
+        let data = try await request("v1/benefits/nosce/start", method: "POST", body: body)
+        return try JSONDecoder().decode(IslandBenefitLogin.self, from: data)
+    }
+    func finishNosceLink() async throws -> IslandBenefitStatus {
+        let data = try await request("v1/benefits/nosce/finish", method: "POST")
+        return try JSONDecoder().decode(IslandBenefitStatus.self, from: data)
+    }
+    func redeemBenefit(code: String, label: String) async throws -> IslandBenefitStatus {
+        let body = try JSONEncoder().encode(["code": code, "label": label])
+        let data = try await request("v1/benefits/redeem", method: "POST", body: body)
+        return try JSONDecoder().decode(IslandBenefitStatus.self, from: data)
+    }
+    func removeBenefitDevice(account: String, device: String) async throws -> IslandBenefitStatus {
+        let data = try await request("v1/benefits/\(account)/devices/\(device)", method: "DELETE")
+        return try JSONDecoder().decode(IslandBenefitStatus.self, from: data)
+    }
     func linkAppStore(_ signed: String) async throws -> AccountProfile {
         let body = try JSONSerialization.data(withJSONObject:["signed_app_transaction":signed])
         return try JSONDecoder().decode(AccountProfile.self,from:await request("v1/app-store/identity",method:"POST",body:body))

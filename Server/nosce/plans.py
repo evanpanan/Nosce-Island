@@ -28,15 +28,20 @@ def access_for_expiry(expiry, timestamp=None):
     key='pro' if active else 'free'
     return {'plan':key,**plan_catalog()[key],'expiresAt':expiry if active else None,'version':PLAN_VERSION}
 
-def installation_expiries(store, installs):
+def installation_expiries(store, installs, timestamp=None):
     ids=list(set(installs))
     if not ids:return {}
+    from .benefits import active_until
+    other = active_until(store, ids, now() if timestamp is None else timestamp)
     rows=store.db.execute('SELECT installs.id,users.deleted,('+ENTITLEMENT_SQL+') AS expiry '
         'FROM installs JOIN users ON users.id=installs.user_id WHERE installs.id IN ('+','.join('?' for _ in ids)+')',tuple(ids))
-    return {row['id']:None if row['deleted'] else row['expiry'] for row in rows}
+    return {
+        row['id']: None if row['deleted'] else max(row['expiry'] or 0, other.get(row['id'], 0)) or None
+        for row in rows
+    }
 
 def installation_access(store, install, timestamp=None):
-    return access_for_expiry(installation_expiries(store,[install]).get(install),timestamp)
+    return access_for_expiry(installation_expiries(store,[install],timestamp).get(install),timestamp)
 
 def enforce_count(store, install, symbols, capability):
     access=installation_access(store,install)

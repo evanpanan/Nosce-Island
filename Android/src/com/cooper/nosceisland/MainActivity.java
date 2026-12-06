@@ -63,6 +63,12 @@ public final class MainActivity extends Activity {
     private final ExecutorService quoteWorker = Executors.newSingleThreadExecutor();
     private final ExecutorService directoryWorker = Executors.newSingleThreadExecutor();
     private final Runnable tick = () -> refreshQuotes();
+    private final Runnable benefitTick = new Runnable() {
+        @Override public void run() {
+            settingsPanel.refreshBenefits();
+            handler.postDelayed(this, 60_000);
+        }
+    };
 
     private MarketData data;
     private List<MarketData.Asset> catalog = Collections.emptyList();
@@ -150,6 +156,7 @@ public final class MainActivity extends Activity {
         FloatingCardService.setVisibilityListener(this::refreshOverlayControls);
         if (!settingsPanel.handlePermissionReturn()) FloatingCardService.restoreFromActivity(this);
         refreshOverlayControls();
+        settingsPanel.refreshBenefits();
         if (screen == Screen.WATCHLIST) refreshQuoteViews();
     }
 
@@ -166,12 +173,14 @@ public final class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         active = true;
+        handler.postDelayed(benefitTick, 60_000);
         refreshQuotes();
     }
 
     @Override protected void onStop() {
         active = false;
         handler.removeCallbacks(tick);
+        handler.removeCallbacks(benefitTick);
         super.onStop();
     }
 
@@ -393,6 +402,7 @@ public final class MainActivity extends Activity {
         updatePullPage();
         redraw();
         if (next == Screen.MARKET) refreshRankings();
+        if (next == Screen.SETTINGS) settingsPanel.refreshBenefits();
         if (next != Screen.SETTINGS) scroll.scrollTo(0, 0);
     }
 
@@ -432,7 +442,7 @@ public final class MainActivity extends Activity {
         if (screen == Screen.MARKET) {
             renderMarket();
         } else {
-            count.setText(IslandLanguage.text(this, "我的自选  ") + watchlist.size() + " / " + MarketData.WATCH_LIMIT);
+            count.setText(IslandLanguage.text(this, "我的自选  ") + watchlist.size() + " / " + BenefitClient.watchLimit(this));
             if (watchlist.isEmpty()) ui.add(list, ui.button(IslandLanguage.text(this, "去市场添加自选"), 16, () -> switchScreen(Screen.MARKET)), 10);
             for (int index = 0; index < watchlist.size(); index++) {
                 addQuoteCard(watchlist.get(index), index == 0);
@@ -672,8 +682,8 @@ public final class MainActivity extends Activity {
             removeFromWatchlist(id);
             return;
         }
-        if (watchlist.size() >= MarketData.WATCH_LIMIT) {
-            toast(IslandLanguage.text(this, "本测试版最多支持 3 个自选"));
+        if (watchlist.size() >= BenefitClient.watchLimit(this)) {
+            toast(IslandLanguage.text(this, "自选已满，请先移除一项"));
             return;
         }
         if (id.equals(removedAsset)) clearUndo();
@@ -697,7 +707,7 @@ public final class MainActivity extends Activity {
 
     private void undoRemove() {
         if (removedAsset == null) return;
-        if (watchlist.size() >= MarketData.WATCH_LIMIT) {
+        if (watchlist.size() >= BenefitClient.watchLimit(this)) {
             toast(IslandLanguage.text(this, "自选已满，请先移除一项"));
             return;
         }
@@ -723,11 +733,25 @@ public final class MainActivity extends Activity {
 
     private void saveSelection() {
         data.saveWatchlist(watchlist);
+        watchlist = data.watchlist();
         sessionPrices.keySet().retainAll(watchlist);
         sessionTimes.keySet().retainAll(watchlist);
         WatchWidget.renderAll(this);
         redraw();
         refreshQuotes();
+    }
+
+    void applyBenefitAccess() {
+        List<String> updated = data.watchlist();
+        if (!watchlist.equals(updated)) {
+            watchlist = updated;
+            sessionPrices.keySet().retainAll(watchlist);
+            sessionTimes.keySet().retainAll(watchlist);
+            clearUndo();
+            WatchWidget.renderAll(this);
+        }
+        redraw();
+        if (screen == Screen.WATCHLIST) refreshQuotes();
     }
 
     private void updatePullPage() {

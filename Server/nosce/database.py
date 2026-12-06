@@ -11,6 +11,7 @@ from functools import wraps
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from .models import now
 from .feedback import SCHEMA as FEEDBACK_SCHEMA
+from .benefits import SCHEMA as BENEFITS_SCHEMA
 
 
 SCHEMA = """
@@ -72,7 +73,7 @@ class Store:
             self.lock_file = None
             self.cipher = AESGCM(bytes.fromhex(key))
             self.db = PostgresDB(path)
-            self.db.configure_schema(SCHEMA, PERFORMANCE_INDEXES, FEEDBACK_SCHEMA)
+            self.db.configure_schema(SCHEMA, PERFORMANCE_INDEXES, FEEDBACK_SCHEMA, BENEFITS_SCHEMA)
             if not defer_schema:
                 self.db.ensure_schema()
             return
@@ -91,7 +92,7 @@ class Store:
             os.chmod(path, 0o600)
         self.db.row_factory = sqlite3.Row
         self.cipher = AESGCM(bytes.fromhex(key))
-        self.db.executescript(SCHEMA + FEEDBACK_SCHEMA)
+        self.db.executescript(SCHEMA + FEEDBACK_SCHEMA + BENEFITS_SCHEMA)
         self.db.execute("CREATE TABLE IF NOT EXISTS runtime_cache(key TEXT PRIMARY KEY,payload TEXT NOT NULL,updated REAL NOT NULL)")
         user_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(users)")}
         if "app_store_hash" not in user_columns:

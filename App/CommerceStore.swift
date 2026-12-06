@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import StoreKit
+import SwiftUI
 
 struct AccountProfile: Decodable {
     let userId: String
@@ -20,7 +21,7 @@ struct AccountProfile: Decodable {
     @Published var products: [Product] = []
     @Published var busy = false
     @Published var notice: String?
-    private let api: NosceAPI
+    let api: NosceAPI
     private var updates: Task<Void, Never>?
     private var started = false
     private var refreshTask: Task<Void,Never>?
@@ -120,4 +121,153 @@ struct AccountProfile: Decodable {
         catch { notice = error.localizedDescription }
     }
     func clearLocalProfile() { profile = nil; products = []; notice = nil }
+}
+
+struct IslandBenefitLogin: Decodable {
+    let url: URL
+    let expiresAt: Double
+}
+
+struct IslandBenefitStatus: Decodable {
+    struct Account: Decodable, Identifiable {
+        struct Device: Decodable, Identifiable {
+            let id: String
+            let label: String
+            let current: Bool
+        }
+        let id: String
+        let kind: String
+        let active: Bool
+        let devices: [Device]
+    }
+    let nosceAvailable: Bool
+    let redeemAvailable: Bool
+    let deviceLimit: Int
+    let accounts: [Account]
+}
+
+struct IslandBenefitSection: View {
+    @ObservedObject var commerce: CommerceStore
+    @Environment(\.openURL) private var openURL
+    @State private var status: IslandBenefitStatus?
+    @State private var notice: String?
+    @State private var expires: Date?
+    @State private var code = ""
+    @State private var busy = false
+
+    private var label: String {
+        #if os(macOS)
+        "Mac"
+        #else
+        "iOS"
+        #endif
+    }
+
+    var body: some View {
+        Section(tr("高级权益", "Premium access")) {
+            if status?.nosceAvailable == true {
+                Button(tr("用 Telegram 登录 Nosce", "Sign in to Nosce with Telegram")) {
+                    Task { await start() }
+                }.disabled(busy)
+                if expires != nil {
+                    Text(tr("请在浏览器完成登录，权益会自动更新。", "Finish signing in in your browser. Access will update automatically."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                Text(tr("Nosce 会员登录尚未开放。", "Nosce member sign-in is not available yet."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            #if os(macOS)
+            if status?.redeemAvailable == true {
+                TextField(tr("兑换码", "Redemption code"), text: $code)
+                Button(tr("兑换权益", "Redeem access")) {
+                    Task {
+                        await update {
+                            let result = try await commerce.api.redeemBenefit(code: code, label: label)
+                            code = ""
+                            return result
+                        }
+                    }
+                }.disabled(busy || code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            #endif
+            if let notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
+            ForEach(status?.accounts ?? []) { account in
+                Text((account.kind == "nosce" ? tr("Nosce 会员", "Nosce membership") : tr("独立买断", "One-time purchase"))
+                     + " · \(account.devices.count)/\(status?.deviceLimit ?? 4)")
+                if !account.active {
+                    Text(tr("权益未生效", "Access is inactive")).font(.caption)
+                }
+                ForEach(account.devices) { device in
+                    HStack {
+                        Text(device.current ? tr("本机", "This device") : device.label)
+                        Spacer()
+                        Button(tr("移除", "Remove")) {
+                            Task {
+                                await update {
+                                    try await commerce.api.removeBenefitDevice(account: account.id, device: device.id)
+                                }
+                            }
+                        }.buttonStyle(.borderless).disabled(busy)
+                    }
+                }
+            }
+        }
+        .task { status = try? await commerce.api.benefits() }
+        .task(id: expires) { await checkLogin() }
+    }
+
+    private func start() async {
+        busy = true
+        defer { busy = false }
+        notice = nil
+        do {
+            let login = try await commerce.api.startNosceLink(label: label)
+            expires = Date(timeIntervalSince1970: login.expiresAt)
+            openURL(login.url)
+        } catch { notice = error.localizedDescription }
+    }
+
+    private func checkLogin() async {
+        guard let deadline = expires else { return }
+        while !Task.isCancelled && Date() < deadline {
+            do {
+                status = try await commerce.api.finishNosceLink()
+                await commerce.refresh()
+                expires = nil
+                return
+            } catch ServiceError.unavailable(404) {
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            } catch {
+                guard !Task.isCancelled else { return }
+                show(error)
+                expires = nil
+                return
+            }
+        }
+        if !Task.isCancelled { expires = nil }
+    }
+
+    private func update(_ action: () async throws -> IslandBenefitStatus) async {
+        busy = true
+        defer { busy = false }
+        notice = nil
+        do {
+            status = try await action()
+            await commerce.refresh()
+        } catch { show(error) }
+    }
+
+    private func show(_ error: Error) {
+        switch error {
+        case ServiceError.unavailable(409):
+            notice = tr("已达设备上限，请先在已激活的设备上移除一台。", "Device limit reached. Remove a device from an activated installation first.")
+        case ServiceError.unavailable(403):
+            notice = tr("尚未检测到有效的 Nosce Pro 或 Plus 会员。", "No active Nosce Pro or Plus membership was found.")
+        case ServiceError.unavailable(404):
+            notice = tr("兑换码无效或权益已失效。", "The code is invalid or access has expired.")
+        default:
+            notice = error.localizedDescription
+        }
+    }
 }

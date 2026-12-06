@@ -21,6 +21,9 @@ class Settings:
     app_store_key_id: str = ""
     app_store_key_file: str = ""
     sales_enabled: bool = False
+    nosce_link_url: str = ""
+    nosce_bridge_key: str = ""
+    island_payment_key: str = ""
     privacy_url: str = ""
     terms_url: str = ""
     ios_download_url: str = ""
@@ -79,6 +82,9 @@ class Settings:
             app_store_key_id=os.getenv("APP_STORE_KEY_ID", ""),
             app_store_key_file=os.getenv("APP_STORE_KEY_FILE", ""),
             sales_enabled=os.getenv("COMMERCE_SALES_ENABLED", "false") == "true",
+            nosce_link_url=os.getenv("NOSCE_ISLAND_LINK_URL", ""),
+            nosce_bridge_key=os.getenv("NOSCE_ISLAND_BRIDGE_KEY", ""),
+            island_payment_key=os.getenv("ISLAND_PAYMENT_BRIDGE_KEY", ""),
             privacy_url=os.getenv("PUBLIC_PRIVACY_URL", ""),
             terms_url=os.getenv("PUBLIC_TERMS_URL", ""),
             ios_download_url=os.getenv("PUBLIC_IOS_DOWNLOAD_URL", ""),
@@ -108,6 +114,16 @@ class Settings:
         )
 
     def validate(self):
+        if self.nosce_link_url:
+            from urllib.parse import urlsplit
+            url = urlsplit(self.nosce_link_url)
+            if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
+                raise ValueError("NOSCE_ISLAND_LINK_URL must be an HTTPS URL without credentials or query parameters")
+        for secret in (self.nosce_bridge_key, self.island_payment_key):
+            if secret and len(secret) < 32:
+                raise ValueError("Island fulfillment keys must contain at least 32 characters")
+        if self.nosce_bridge_key and self.nosce_bridge_key == self.island_payment_key:
+            raise ValueError("Nosce and payment fulfillment keys must differ")
         if self.app_store_environment not in {"Production", "Sandbox"}:
             raise ValueError("APP_STORE_ENVIRONMENT must be Production or Sandbox")
         if self.admin_totp_secret and not self.admin_password_hash:

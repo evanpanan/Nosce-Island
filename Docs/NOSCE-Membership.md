@@ -1,21 +1,47 @@
-# NOSCE 会员与 Island Pro
+# Island 高级权益与 Nosce 对接
 
-NOSCE 付费会员包含 Island Pro，无需重复购买 Island 订阅。Island 不再提供独立订阅与价格，Pro 统一作为 NOSCE 付费会员权益。已有 Apple 有效购买仍予识别和恢复；与未来 NOSCE 资格并行时不叠加额度。
+基础行情和自选无需 Island 登录。Nosce Pro 和 Plus 用户在 Island 设置中用已有 Nosce 账号绑定设备。独立买断用户从网站获得随机兑换码，可在 Mac 或 Android 激活。iOS 保留已验证的 StoreKit 购买和恢复入口。每个 Nosce 账号或独立买断订单最多激活四个安装，同一安装重试不占额外名额。用户可以从已激活的设备移除旧安装。Apple 历史购买独立计算，会员到期或买断退款不会撤销仍有效的 Apple 权益。
 
-## 当前阶段
+## Nosce 主站需要提供
 
-NOSCE 主产品尚未搭建付费体系，也没有可验证的会员绑定接口。官网、iOS、Mac 与后台标注“会员互通准备中”；不展示领取按钮，不把设备编号或客户端声明当作会员凭证。当前不开放新购买与 NOSCE 领取；历史 Apple 交易仍可验证和恢复。公开计划接口的 nosceMembership 为政策说明，claimEnabled=false，不是授权结果。
+1. 一个 HTTPS 登录入口，填入 Island 服务端环境变量 `NOSCE_ISLAND_LINK_URL`。Island 会传入十分钟有效的随机 `state` 和设备名称。Nosce 使用现有 Telegram 登录，向用户显示设备名称并确认绑定，然后从可信的服务器调用 Island。登录页不要把 `state` 写入分析事件或传给第三方。
+2. 一个稳定、不随 Telegram 用户名变化的 Nosce 账号标识，以及有效的 `pro` 或 `plus` 档位和到期时间。验证后由 Nosce 服务端发送下方请求。Island 不需要 Telegram Bot Token、邮箱或用户填入的 Telegram ID。
+3. 会员续费、换档、取消或退款时向同一接口发送更新。`revision` 必须按账号递增。取消自动续费但会员仍有效时，继续发当前档位和有效截止时间；权益终止时发 `tier: null`。定期续期同步可以避免临时传输失败造成错误到期。
+4. 提供两个授权测试账号（一个有效会员、一个无会员）和一个可撤销的会员状态，完成真实联调后再设置正式登录入口。
 
-## 接入条件
+`POST /internal/benefits/nosce` 要求 `Authorization: Bearer <NOSCE_ISLAND_BRIDGE_KEY>`。首次配对传 `state`。后续会员状态更新省略 `state`。
 
-- NOSCE 提供稳定的账号标识、付费状态、有效期，以及可验证签名的服务端查询或事件。
-- Island 通过短时、一次性授权完成账号与设备绑定，服务端校验身份、用途、有效期与防重放；不得仅凭邮箱或用户编号领取。
-- Island 服务端统一计算有效资格：Apple 订阅或 NOSCE 有效付费会员任一成立即为 Pro；一方退款、到期或解绑不得撤销另一方仍然有效的资格。
-- iOS、Mac、实时活动与小组件均使用统一服务端权限结果，按现有 Free / Pro 额度生效。
-- 后台分别展示 Apple 订单与 NOSCE 会员资格来源，不伪造 Apple 订单。NOSCE 会员退订及退款遵循主产品实际合同。
-- 已有 Apple 订阅不能由跨产品绑定自动取消；不得声称绑定能自动停止 Apple 续费。上线前设计清楚提示与管理入口。
-- 会员共享不改变美股数据授权，也不承诺更快的系统后台刷新。
+```json
+{
+  "subject": "stable-nosce-account-id",
+  "tier": "pro",
+  "valid_until": 1800000000,
+  "revision": 27,
+  "state": "opaque-state-from-island"
+}
+```
 
-## 验收
+状态已用、过期或者已确认其他账号时，接口可能返回 `410`。Nosce 确认成功后提示回到 Island，App 使用发起登录的安装凭证查询并绑定，对话不需要在回调地址中传递登录凭据。
 
-验证身份伪造、凭证重放、跨账号绑定、过期、退款、重复事件及两种资格同时存在的情况。主产品验证接口与这些测试就绪后，才可启用领取入口和 claimEnabled。
+## 支付方需要提供
+
+网站目前使用模拟支付。支付平台确定后，需接入平台的真实结账、服务端验证订单事件、回执页和邮件找回。平台回调经验证后，由可信的收单服务调用 `POST /internal/benefits/payment`，使用与主站分开的 `Authorization: Bearer <ISLAND_PAYMENT_BRIDGE_KEY>`。
+
+```json
+{
+  "reference": "provider:confirmed-order-id",
+  "revision": 1,
+  "status": "paid",
+  "amount_cents": 3000,
+  "currency": "USD"
+}
+```
+
+`paid` 返回同一个随机兑换码，重试不会创建新名额。退款发送同一订单号、较高 revision 和 `refunded`。结账流程要把兑换码只返回给该订单的买家；收据邮箱只用于找回。测试确认和未验证的订单不得调用此接口。
+
+## 验收和发布
+
+- 真实 Telegram 登录成功、无会员、会员过期、退款与重复回调。
+- 同一安装重复激活、四台设备激活、第五台被拒绝、移除后激活新设备、退出 Nosce 后 Apple 权益仍可恢复。
+- Mac 使用 GitHub Actions 的 Universal DMG，Android 使用原有发布签名。iOS 提交前复核 App Review 3.1.1、3.1.3(b) 和 4.8，确认购买和登录配置，并提供审核用测试账户。
+- 商业化密钥仅在两端的服务端通过密钥管理配置。官网通过 `/api/public/benefits` 获取是否已连接，默认不开放真实登录和发码。

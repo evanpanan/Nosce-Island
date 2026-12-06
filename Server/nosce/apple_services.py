@@ -207,7 +207,8 @@ class Billing:
 
     def profile(self, install):
         user = self.store.user(install)
-        latest = self.entitlement(user["id"])
+        from .plans import installation_expiries
+        latest = installation_expiries(self.store, [install]).get(install)
         pro = not user["deleted"] and bool(latest and latest > now())
         from .plans import access_for_expiry
         renewal=self.renewal_status(user["id"])

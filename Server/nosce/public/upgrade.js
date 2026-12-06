@@ -16,9 +16,7 @@
   const dialog = root.querySelector("#upgrade-dialog");
   const steps = [...dialog.querySelectorAll("[data-upgrade-step]")];
   const checkout = dialog.querySelector("#demo-checkout");
-  const purchaseEmail = dialog.querySelector("#purchase-email");
-  const memberEmail = dialog.querySelector("#member-email");
-  const telegramId = dialog.querySelector("#member-telegram-id");
+  const memberPending = dialog.querySelector("#nosce-member-pending");
   const code = dialog.querySelector("#demo-redemption-code");
   const copyStatus = dialog.querySelector("#demo-copy-status");
   const canvas = root.querySelector("canvas");
@@ -111,19 +109,25 @@
     action.addEventListener("click", () => {
       showStep(action.dataset.plan);
       dialog.showModal();
+      if (action.dataset.plan === "nosce") {
+        fetch("/api/public/benefits", { cache: "no-store" }).then(response => response.json()).then(options => {
+          memberPending.hidden = options?.nosceAvailable === true;
+        }).catch(() => { memberPending.hidden = false; });
+      }
     });
   }
   dialog.querySelector("#close-upgrade-dialog").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     checkout.reset();
-    memberEmail.value = "";
-    telegramId.value = "";
     code.value = "";
     copyStatus.textContent = "";
   });
   checkout.addEventListener("submit", event => {
     event.preventDefault();
-    code.value = purchaseEmail.value.trim();
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const suffix = Array.from(bytes, byte => byte.toString(16).padStart(2, "0"))
+      .join("").toUpperCase().match(/.{4}/g).join("-");
+    code.value = "DEMO-" + suffix;
     copyStatus.textContent = "";
     showStep("result");
     code.focus();

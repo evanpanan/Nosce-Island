@@ -413,6 +413,7 @@ struct ContentView: View {
     private var settings: some View {
         Form {
             membershipSection
+            IslandBenefitSection(commerce: commerce)
             Section(tr("外观", "Appearance")) {
                 Picker(tr("语言", "Language"), selection: $language) {
                     Text(tr("跟随系统", "System")).tag("system")

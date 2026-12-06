@@ -462,6 +462,7 @@ struct MacSettingsView: View {
     @State private var showFeedback = false
     var body: some View {
         Form {
+            IslandBenefitSection(commerce: store.commerce)
             Section(tr("显示", "Display")) {
                 Picker(tr("语言", "Language"), selection: $language) {
                     Text(tr("跟随系统", "System")).tag("system")

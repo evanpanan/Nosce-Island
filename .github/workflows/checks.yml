@@ -50,7 +50,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r Server/requirements.lock -r Server/requirements-dev.txt
-      - run: python -m pytest -q tests/test_vercel.py
+      - run: python -m pytest -q tests/test_vercel.py tests/test_benefits.py
         working-directory: Server
         env:
           NOSCE_TEST_POSTGRES: postgresql://postgres:test-only-password@localhost:5432/nosce_test
