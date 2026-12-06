@@ -158,6 +158,16 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.upgrade-form {
+  margin-bottom: 12px;
+}
+.upgrade-form label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.upgrade-form input,
 .upgrade-code input {
   flex: 1 1 175px;
   min-width: 0;
@@ -167,6 +177,13 @@
   color: inherit;
   background: #fff;
   font: 14px ui-monospace, monospace;
+}
+.upgrade-form input {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+  font: inherit;
+  font-size: 14px;
 }
 .upgrade-dialog-close {
   min-height: 40px;

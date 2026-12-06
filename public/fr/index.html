@@ -5,7 +5,7 @@
 <title>Nosce Island — Vos cours en un coup d’œil</title>
 <meta name="description" content="Les cours dans la Dynamic Island de l’iPhone, une fenêtre flottante Android et la barre des menus du Mac. Testez la liste de suivi et téléchargez la bêta Android ou Mac.">
 <meta property="og:title" content="Nosce Island — Vos cours en un coup d’œil"><meta property="og:description" content="Gardez vos cours à portée de regard. Découvrez la Dynamic Island, les cours flottants et les widgets d’accueil."><meta property="og:type" content="website">
-<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=34"><link rel="stylesheet" href="/site-assets/upgrade.css?v=15"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=4" defer></script><script src="/site-assets/upgrade.js?v=7" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=27" defer></script><script src="/site-assets/hero-texture.js?v=8" defer></script>
+<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=34"><link rel="stylesheet" href="/site-assets/upgrade.css?v=16"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=4" defer></script><script src="/site-assets/upgrade.js?v=8" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=27" defer></script><script src="/site-assets/hero-texture.js?v=8" defer></script>
 <link rel="canonical" href="https://island.nosce.xyz/fr/">
 <link rel="alternate" hreflang="en-US" href="https://island.nosce.xyz/en/">
 <link rel="alternate" hreflang="zh-CN" href="https://island.nosce.xyz/zh/">
@@ -212,27 +212,38 @@
       <canvas class="upgrade-particles"></canvas>
     </div>
     <dialog class="upgrade-dialog" id="upgrade-dialog" aria-labelledby="purchase-demo-title">
-      <div data-upgrade-step="island">
+      <form method="dialog" class="upgrade-form" id="demo-checkout" data-upgrade-step="island">
         <h3 id="purchase-demo-title">Paiement simulé</h3>
         <p class="checkout-price">$30</p>
-        <p>Ce paiement est simulé. Aucun montant ne sera débité.</p>
-        <button type="button" class="upgrade-cta" id="confirm-demo-payment">Confirmer le paiement simulé</button>
-      </div>
+        <p>Ce paiement est simulé. Votre adresse e-mail sert uniquement à cet aperçu et aucun montant ne sera débité.</p>
+        <label for="purchase-email">Adresse e-mail d’activation</label>
+        <input id="purchase-email" type="email" inputmode="email" autocomplete="email" maxlength="254" required>
+        <p>Choisissez un code d’activation au format e-mail. Aucune vérification de l’adresse n’est requise.</p>
+        <button type="submit" class="upgrade-cta" id="confirm-demo-payment">Confirmer le paiement simulé</button>
+      </form>
       <div data-upgrade-step="result" hidden>
         <h3 id="purchase-result-title">Paiement simulé terminé</h3>
-        <p>Ce code de test ne permet pas d’activer les avantages sur un appareil.</p>
+        <p>Après un achat réel, ouvrez Activer l’accès dans les réglages d’Island sur votre ordinateur ou votre téléphone et saisissez cette adresse e-mail. Chaque achat couvre jusqu’à 4 appareils.</p>
+        <p>Cette simulation n’active aucun avantage.</p>
         <div class="upgrade-code">
-          <input id="demo-redemption-code" type="text" readonly aria-label="Code d’activation de test">
-          <button type="button" class="upgrade-cta" id="copy-demo-code">Copier le code</button>
+          <input id="demo-redemption-code" type="email" readonly aria-label="Adresse e-mail d’activation">
+          <button type="button" class="upgrade-cta" id="copy-demo-code">Copier l’adresse e-mail</button>
         </div>
         <p id="demo-copy-status" role="status"></p>
         <template id="demo-copied-message">Copié.</template>
-        <template id="demo-copy-fallback">Copiez manuellement le code sélectionné.</template>
+        <template id="demo-copy-fallback">Copiez manuellement l’adresse e-mail sélectionnée.</template>
       </div>
       <div data-upgrade-step="nosce" hidden>
-        <h3 id="redeem-login-title">Se connecter avec Telegram</h3>
-        <p>Après connexion, votre accès Nosce Pro ou Nosce Plus sera vérifié. Les membres éligibles pourront obtenir un code valable sur 4 appareils au maximum.</p>
-        <p>La connexion Telegram et l’activation des avantages membres ne sont pas encore disponibles.</p>
+        <h3 id="redeem-login-title">Activer les avantages membres Nosce</h3>
+        <p>Vérifiez votre accès Pro ou Plus avec le compte Telegram que vous utilisez pour Nosce. Après vérification, saisissez l’adresse e-mail ci-dessous dans les réglages d’Island pour activer jusqu’à 4 appareils.</p>
+        <div class="upgrade-form">
+          <label for="member-email">Adresse e-mail d’activation</label>
+          <input id="member-email" type="email" inputmode="email" autocomplete="email" maxlength="254">
+          <label for="member-telegram-id">Identifiant utilisateur Telegram</label>
+          <input id="member-telegram-id" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="20">
+        </div>
+        <p>Choisissez un code d’activation au format e-mail. Aucune vérification de l’adresse n’est requise.</p>
+        <p>La vérification des membres n’est pas encore disponible. Ceci est un aperçu.</p>
       </div>
       <button type="button" class="button upgrade-dialog-close" id="close-upgrade-dialog">Fermer</button>
     </dialog>

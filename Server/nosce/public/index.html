@@ -5,7 +5,7 @@
 <title>Nosce Island — 行情，抬眼即见。</title>
 <meta name="description" content="iPhone 灵动岛、Android 悬浮窗与 Mac 菜单栏行情。体验自选行情，并下载 Android 和 Mac 测试版。">
 <meta property="og:title" content="Nosce Island — 行情，抬眼即见。"><meta property="og:description" content="少一点切换，多一点从容。探索灵动岛、悬浮窗与桌面小组件。"><meta property="og:type" content="website">
-<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=34"><link rel="stylesheet" href="/site-assets/upgrade.css?v=15"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=4" defer></script><script src="/site-assets/upgrade.js?v=7" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=27" defer></script><script src="/site-assets/hero-texture.js?v=8" defer></script>
+<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=34"><link rel="stylesheet" href="/site-assets/upgrade.css?v=16"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=4" defer></script><script src="/site-assets/upgrade.js?v=8" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=27" defer></script><script src="/site-assets/hero-texture.js?v=8" defer></script>
 <!-- SITE_LOCALIZED_METADATA -->
 </head>
 <body>
@@ -206,27 +206,38 @@
       <canvas class="upgrade-particles"></canvas>
     </div>
     <dialog class="upgrade-dialog" id="upgrade-dialog" aria-labelledby="purchase-demo-title">
-      <div data-upgrade-step="island">
+      <form method="dialog" class="upgrade-form" id="demo-checkout" data-upgrade-step="island">
         <h3 id="purchase-demo-title">模拟支付</h3>
         <p class="checkout-price">$30</p>
-        <p>这是模拟支付，不会收取费用。</p>
-        <button type="button" class="upgrade-cta" id="confirm-demo-payment">确认模拟支付</button>
-      </div>
+        <p>这是模拟支付，不会收取费用。邮箱只用于本次预览。</p>
+        <label for="purchase-email">兑换邮箱</label>
+        <input id="purchase-email" type="email" inputmode="email" autocomplete="email" maxlength="254" required>
+        <p>你可以自定义一个邮箱格式的兑换码，无需验证邮箱。</p>
+        <button type="submit" class="upgrade-cta" id="confirm-demo-payment">确认模拟支付</button>
+      </form>
       <div data-upgrade-step="result" hidden>
         <h3 id="purchase-result-title">模拟支付完成</h3>
-        <p>这是测试兑换码，不能激活设备权益。</p>
+        <p>正式购买后，在电脑或手机的 Island 设置中打开「兑换权益」，填入这个邮箱。每份权益最多用于 4 台设备。</p>
+        <p>本次模拟未生成正式权益。</p>
         <div class="upgrade-code">
-          <input id="demo-redemption-code" type="text" readonly aria-label="测试兑换码">
-          <button type="button" class="upgrade-cta" id="copy-demo-code">复制兑换码</button>
+          <input id="demo-redemption-code" type="email" readonly aria-label="兑换邮箱">
+          <button type="button" class="upgrade-cta" id="copy-demo-code">复制邮箱</button>
         </div>
         <p id="demo-copy-status" role="status"></p>
         <template id="demo-copied-message">已复制。</template>
-        <template id="demo-copy-fallback">请手动复制选中的兑换码。</template>
+        <template id="demo-copy-fallback">请手动复制选中的邮箱。</template>
       </div>
       <div data-upgrade-step="nosce" hidden>
-        <h3 id="redeem-login-title">使用 Telegram 登录</h3>
-        <p>登录后将验证 Nosce Pro 或 Nosce Plus 资格。通过验证后，可领取一份最多用于 4 台设备的兑换码。</p>
-        <p>Telegram 登录与会员兑换尚未开放。</p>
+        <h3 id="redeem-login-title">Nosce 会员兑换</h3>
+        <p>使用登录 Nosce 的 Telegram 账号验证 Pro 或 Plus 资格。验证通过后，在 Island 设置中用下方邮箱激活，最多用于 4 台设备。</p>
+        <div class="upgrade-form">
+          <label for="member-email">兑换邮箱</label>
+          <input id="member-email" type="email" inputmode="email" autocomplete="email" maxlength="254">
+          <label for="member-telegram-id">Telegram 用户 ID</label>
+          <input id="member-telegram-id" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="20">
+        </div>
+        <p>你可以自定义一个邮箱格式的兑换码，无需验证邮箱。</p>
+        <p>会员验证尚未开放，此处仅用于预览。</p>
       </div>
       <button type="button" class="button upgrade-dialog-close" id="close-upgrade-dialog">关闭</button>
     </dialog>

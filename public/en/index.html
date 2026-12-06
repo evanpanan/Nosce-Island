@@ -5,7 +5,7 @@
 <title>Nosce Island — Markets at a glance</title>
 <meta name="description" content="Quotes in the iPhone Dynamic Island, an Android overlay and the Mac menu bar. Try the watchlist and download the Android or Mac beta.">
 <meta property="og:title" content="Nosce Island — Markets at a glance"><meta property="og:description" content="Keep quotes in sight. Explore Dynamic Island, floating quotes and home screen widgets."><meta property="og:type" content="website">
-<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=34"><link rel="stylesheet" href="/site-assets/upgrade.css?v=15"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=4" defer></script><script src="/site-assets/upgrade.js?v=7" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=27" defer></script><script src="/site-assets/hero-texture.js?v=8" defer></script>
+<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=34"><link rel="stylesheet" href="/site-assets/upgrade.css?v=16"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=4" defer></script><script src="/site-assets/upgrade.js?v=8" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=27" defer></script><script src="/site-assets/hero-texture.js?v=8" defer></script>
 <link rel="canonical" href="https://island.nosce.xyz/en/">
 <link rel="alternate" hreflang="en-US" href="https://island.nosce.xyz/en/">
 <link rel="alternate" hreflang="zh-CN" href="https://island.nosce.xyz/zh/">
@@ -212,27 +212,38 @@
       <canvas class="upgrade-particles"></canvas>
     </div>
     <dialog class="upgrade-dialog" id="upgrade-dialog" aria-labelledby="purchase-demo-title">
-      <div data-upgrade-step="island">
+      <form method="dialog" class="upgrade-form" id="demo-checkout" data-upgrade-step="island">
         <h3 id="purchase-demo-title">Simulated payment</h3>
         <p class="checkout-price">$30</p>
-        <p>This is a simulated payment. You won’t be charged.</p>
-        <button type="button" class="upgrade-cta" id="confirm-demo-payment">Confirm simulated payment</button>
-      </div>
+        <p>This is a simulated payment. Your email is only used in this preview, and you won’t be charged.</p>
+        <label for="purchase-email">Redemption email</label>
+        <input id="purchase-email" type="email" inputmode="email" autocomplete="email" maxlength="254" required>
+        <p>Choose a redemption code in email format. Email verification is not required.</p>
+        <button type="submit" class="upgrade-cta" id="confirm-demo-payment">Confirm simulated payment</button>
+      </form>
       <div data-upgrade-step="result" hidden>
         <h3 id="purchase-result-title">Simulated payment complete</h3>
-        <p>This test code cannot activate benefits on a device.</p>
+        <p>After a real purchase, open Redeem access in Island settings on your computer or phone and enter this email. Each purchase covers up to 4 devices.</p>
+        <p>This simulation does not activate benefits.</p>
         <div class="upgrade-code">
-          <input id="demo-redemption-code" type="text" readonly aria-label="Test redemption code">
-          <button type="button" class="upgrade-cta" id="copy-demo-code">Copy code</button>
+          <input id="demo-redemption-code" type="email" readonly aria-label="Redemption email">
+          <button type="button" class="upgrade-cta" id="copy-demo-code">Copy email</button>
         </div>
         <p id="demo-copy-status" role="status"></p>
         <template id="demo-copied-message">Copied.</template>
-        <template id="demo-copy-fallback">Copy the selected code manually.</template>
+        <template id="demo-copy-fallback">Copy the selected email manually.</template>
       </div>
       <div data-upgrade-step="nosce" hidden>
-        <h3 id="redeem-login-title">Sign in with Telegram</h3>
-        <p>After signing in, we’ll verify your Nosce Pro or Nosce Plus access. Eligible members can get a code for up to 4 devices.</p>
-        <p>Telegram sign-in and member redemption are not available yet.</p>
+        <h3 id="redeem-login-title">Redeem as a Nosce member</h3>
+        <p>Verify Pro or Plus access with the Telegram account you use for Nosce. Once verified, enter the email below in Island settings to activate up to 4 devices.</p>
+        <div class="upgrade-form">
+          <label for="member-email">Redemption email</label>
+          <input id="member-email" type="email" inputmode="email" autocomplete="email" maxlength="254">
+          <label for="member-telegram-id">Telegram user ID</label>
+          <input id="member-telegram-id" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="20">
+        </div>
+        <p>Choose a redemption code in email format. Email verification is not required.</p>
+        <p>Member verification is not available yet. This is a preview.</p>
       </div>
       <button type="button" class="button upgrade-dialog-close" id="close-upgrade-dialog">Close</button>
     </dialog>

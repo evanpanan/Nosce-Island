@@ -159,17 +159,20 @@ Nosce Pro 和 Nosce Plus 均可免费使用高级权益。	Nosce Pro and Nosce P
 购买权益	Buy access	Acheter l’accès	혜택 구매	Comprar acceso
 兑换权益	Redeem access	Activer l’accès	혜택 교환	Canjear acceso
 模拟支付	Simulated payment	Paiement simulé	결제 시뮬레이션	Pago simulado
-这是模拟支付，不会收取费用。	This is a simulated payment. You won’t be charged.	Ce paiement est simulé. Aucun montant ne sera débité.	시뮬레이션 결제로 실제 요금이 청구되지 않습니다.	Este pago es simulado. No se te cobrará nada.
+这是模拟支付，不会收取费用。邮箱只用于本次预览。	This is a simulated payment. Your email is only used in this preview, and you won’t be charged.	Ce paiement est simulé. Votre adresse e-mail sert uniquement à cet aperçu et aucun montant ne sera débité.	시뮬레이션 결제이므로 요금이 청구되지 않습니다. 이메일은 이 미리보기에서만 사용합니다.	Este pago es simulado. Tu correo solo se usa en esta vista previa y no se te cobrará nada.
+兑换邮箱	Redemption email	Adresse e-mail d’activation	혜택 활성화 이메일	Correo de activación
+你可以自定义一个邮箱格式的兑换码，无需验证邮箱。	Choose a redemption code in email format. Email verification is not required.	Choisissez un code d’activation au format e-mail. Aucune vérification de l’adresse n’est requise.	이메일 형식의 교환 코드를 직접 정할 수 있습니다. 이메일 인증은 필요하지 않습니다.	Elige un código de canje con formato de correo electrónico. No hace falta verificar la dirección.
 确认模拟支付	Confirm simulated payment	Confirmer le paiement simulé	시뮬레이션 결제 확인	Confirmar pago simulado
 模拟支付完成	Simulated payment complete	Paiement simulé terminé	시뮬레이션 결제 완료	Pago simulado completado
-这是测试兑换码，不能激活设备权益。	This test code cannot activate benefits on a device.	Ce code de test ne permet pas d’activer les avantages sur un appareil.	이 테스트 코드는 기기에서 혜택을 활성화할 수 없습니다.	Este código de prueba no activa las ventajas en ningún dispositivo.
-测试兑换码	Test redemption code	Code d’activation de test	테스트 교환 코드	Código de canje de prueba
-复制兑换码	Copy code	Copier le code	교환 코드 복사	Copiar código
+正式购买后，在电脑或手机的 Island 设置中打开「兑换权益」，填入这个邮箱。每份权益最多用于 4 台设备。	After a real purchase, open Redeem access in Island settings on your computer or phone and enter this email. Each purchase covers up to 4 devices.	Après un achat réel, ouvrez Activer l’accès dans les réglages d’Island sur votre ordinateur ou votre téléphone et saisissez cette adresse e-mail. Chaque achat couvre jusqu’à 4 appareils.	실제 구매 후 컴퓨터나 휴대전화의 Island 설정에서 혜택 교환을 열고 이 이메일을 입력하세요. 구매 1건당 최대 4대의 기기에서 이용할 수 있습니다.	Tras una compra real, abre Canjear acceso en los ajustes de Island en tu ordenador o teléfono e introduce este correo. Cada compra cubre hasta 4 dispositivos.
+本次模拟未生成正式权益。	This simulation does not activate benefits.	Cette simulation n’active aucun avantage.	이 시뮬레이션에서는 실제 혜택이 활성화되지 않습니다.	Esta simulación no activa las ventajas.
+复制邮箱	Copy email	Copier l’adresse e-mail	이메일 복사	Copiar correo
 已复制。	Copied.	Copié.	복사했습니다.	Copiado.
-请手动复制选中的兑换码。	Copy the selected code manually.	Copiez manuellement le code sélectionné.	선택된 코드를 직접 복사하세요.	Copia manualmente el código seleccionado.
-使用 Telegram 登录	Sign in with Telegram	Se connecter avec Telegram	Telegram으로 로그인	Iniciar sesión con Telegram
-登录后将验证 Nosce Pro 或 Nosce Plus 资格。通过验证后，可领取一份最多用于 4 台设备的兑换码。	After signing in, we’ll verify your Nosce Pro or Nosce Plus access. Eligible members can get a code for up to 4 devices.	Après connexion, votre accès Nosce Pro ou Nosce Plus sera vérifié. Les membres éligibles pourront obtenir un code valable sur 4 appareils au maximum.	로그인 후 Nosce Pro 또는 Nosce Plus 자격을 확인합니다. 확인을 마친 회원은 최대 4대의 기기에서 사용할 수 있는 교환 코드를 받을 수 있습니다.	Al iniciar sesión se verificará tu acceso a Nosce Pro o Nosce Plus. Si cumples los requisitos, podrás obtener un código para hasta 4 dispositivos.
-Telegram 登录与会员兑换尚未开放。	Telegram sign-in and member redemption are not available yet.	La connexion Telegram et l’activation des avantages membres ne sont pas encore disponibles.	Telegram 로그인과 회원 혜택 교환은 아직 제공되지 않습니다.	El inicio de sesión con Telegram y el canje para miembros aún no están disponibles.
+请手动复制选中的邮箱。	Copy the selected email manually.	Copiez manuellement l’adresse e-mail sélectionnée.	선택된 이메일을 직접 복사하세요.	Copia manualmente el correo seleccionado.
+Nosce 会员兑换	Redeem as a Nosce member	Activer les avantages membres Nosce	Nosce 회원 혜택 교환	Canje para miembros de Nosce
+使用登录 Nosce 的 Telegram 账号验证 Pro 或 Plus 资格。验证通过后，在 Island 设置中用下方邮箱激活，最多用于 4 台设备。	Verify Pro or Plus access with the Telegram account you use for Nosce. Once verified, enter the email below in Island settings to activate up to 4 devices.	Vérifiez votre accès Pro ou Plus avec le compte Telegram que vous utilisez pour Nosce. Après vérification, saisissez l’adresse e-mail ci-dessous dans les réglages d’Island pour activer jusqu’à 4 appareils.	Nosce 로그인에 사용하는 Telegram 계정으로 Pro 또는 Plus 자격을 확인하세요. 확인 후 Island 설정에 아래 이메일을 입력하면 최대 4대의 기기에서 활성화할 수 있습니다.	Verifica el acceso Pro o Plus con la cuenta de Telegram que usas en Nosce. Tras verificarla, introduce el correo indicado abajo en los ajustes de Island para activar hasta 4 dispositivos.
+Telegram 用户 ID	Telegram user ID	Identifiant utilisateur Telegram	Telegram 사용자 ID	ID de usuario de Telegram
+会员验证尚未开放，此处仅用于预览。	Member verification is not available yet. This is a preview.	La vérification des membres n’est pas encore disponible. Ceci est un aperçu.	회원 자격 확인은 아직 제공되지 않습니다. 미리보기입니다.	La verificación de miembros aún no está disponible. Esto es una vista previa.
 关闭	Close	Fermer	닫기	Cerrar
 终身权益	Lifetime access	Accès à vie	평생 이용	Acceso de por vida
 免费使用	Free access	Accès gratuit	무료 이용	Acceso gratuito
