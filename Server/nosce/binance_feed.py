@@ -14,11 +14,21 @@ NAMES = {"BTC":"Bitcoin / 比特币","ETH":"Ethereum / 以太坊","SOL":"Solana"
     "POPMART":"Pop Mart / 泡泡玛特"}
 
 
-def instrument(asset):
-    if asset.get("status") != "TRADING" or asset.get("contractType") != "PERPETUAL" or asset.get("quoteAsset") != "USDT":
+def contract_category(asset):
+    if asset.get("status") != "TRADING" or asset.get("quoteAsset") != "USDT":
         return None
     category = asset.get("underlyingType")
-    if category not in {"COIN", "EQUITY", "HK_EQUITY"}:
+    contract = asset.get("contractType")
+    if category == "COIN" and contract == "PERPETUAL":
+        return category
+    if category in {"EQUITY", "HK_EQUITY"} and contract in {"PERPETUAL", "TRADIFI_PERPETUAL"}:
+        return category
+    return None
+
+
+def instrument(asset):
+    category = contract_category(asset)
+    if category is None:
         return None
     symbol = asset["symbol"]
     # HK-numbered quanto contracts preserve HKD numerical price units while settling in USDT.

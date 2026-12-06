@@ -8,6 +8,8 @@ import httpx
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
+from .binance_feed import contract_category
+
 HL = "https://api.hyperliquid.xyz/info"
 BINANCE = "https://fapi.binance.com/fapi/v1"
 COINLORE = "https://api.coinlore.net/api"
@@ -99,12 +101,11 @@ async def binance_rows(client):
     volumes = {row["symbol"]: numeric_value(row.get("quoteVolume"), allow_zero=True) for row in tickers}
     rows = {}
     for asset in meta["symbols"]:
-        kind = asset.get("underlyingType")
-        if (asset.get("status"), asset.get("contractType"), asset.get("quoteAsset")) != ("TRADING", "PERPETUAL", "USDT"):
+        kind = contract_category(asset)
+        if kind is None:
             continue
-        if kind in {"COIN", "EQUITY", "HK_EQUITY"}:
-            symbol = asset["symbol"]
-            rows["bn:" + symbol] = (asset["baseAsset"] if kind == "COIN" else None, volumes.get(symbol))
+        symbol = asset["symbol"]
+        rows["bn:" + symbol] = (asset["baseAsset"] if kind == "COIN" else None, volumes.get(symbol))
     return rows
 
 

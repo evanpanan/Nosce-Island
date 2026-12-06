@@ -169,7 +169,9 @@ def test_binance_currency_contract_identity_and_event_time():
         return {"symbol":symbol,"baseAsset":base,"quoteAsset":"USDT","marginAsset":"USDT","status":"TRADING","contractType":"PERPETUAL","underlyingType":category}
     hk=instrument(asset("HK0700USDT","HK_EQUITY","HK0700"))
     usd=instrument(asset("TENCENTUSDT","HK_EQUITY","TENCENT"))
-    nvda=instrument(asset("NVDAUSDT","EQUITY","NVDA"))
+    nvda=instrument(dict(asset("NVDAUSDT","EQUITY","NVDA"),contractType="TRADIFI_PERPETUAL"))
+    assert instrument(dict(asset("BTCUSDT","COIN","BTC"),contractType="TRADIFI_PERPETUAL")) is None
+    assert instrument(dict(asset("NVDAUSDT","EQUITY","NVDA"),contractType="CURRENT_QUARTER")) is None
     assert hk.currency=="HKD" and hk.settlement_currency=="USDT"
     assert usd.currency=="USDT" and hk.id != usd.id
     assert nvda.market=="Contracts" and nvda.region=="US"

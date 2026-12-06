@@ -373,8 +373,11 @@ struct MarketRankings: Codable {
             let symbol: String; let baseAsset: String; let status: String; let contractType: String
             let quoteAsset: String; let underlyingType: String?; let marginAsset: String?
             var instrument: Instrument? {
-                guard status == "TRADING", contractType == "PERPETUAL", quoteAsset == "USDT",
-                      let kind = underlyingType, ["COIN","EQUITY","HK_EQUITY"].contains(kind) else { return nil }
+                guard status == "TRADING", quoteAsset == "USDT", let kind = underlyingType else { return nil }
+                let equity = kind == "EQUITY" || kind == "HK_EQUITY"
+                let cryptoPerpetual = kind == "COIN" && contractType == "PERPETUAL"
+                let equityPerpetual = equity && ["PERPETUAL", "TRADIFI_PERPETUAL"].contains(contractType)
+                guard cryptoPerpetual || equityPerpetual else { return nil }
                 let number = String(symbol.dropFirst(2).dropLast(4))
                 let hk = kind == "HK_EQUITY" && symbol.hasPrefix("HK") && !number.isEmpty && number.allSatisfy(\.isNumber)
                 return Instrument(publicID:"bn:" + symbol,symbol:baseAsset,market:kind == "COIN" ? "Crypto" : "Contracts",

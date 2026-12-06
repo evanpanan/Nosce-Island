@@ -260,10 +260,13 @@ final class MarketData {
             for (int i = 0; i < list.length(); i++) {
                 JSONObject raw = list.optJSONObject(i);
                 if (raw == null || !"TRADING".equals(raw.optString("status"))
-                        || !"PERPETUAL".equals(raw.optString("contractType"))
                         || !"USDT".equals(raw.optString("quoteAsset"))) continue;
                 String kind = raw.optString("underlyingType");
-                if (!"COIN".equals(kind) && !"EQUITY".equals(kind) && !"HK_EQUITY".equals(kind)) continue;
+                String contractType = raw.optString("contractType");
+                boolean equity = "EQUITY".equals(kind) || "HK_EQUITY".equals(kind);
+                boolean cryptoPerpetual = "COIN".equals(kind) && "PERPETUAL".equals(contractType);
+                boolean equityPerpetual = equity && ("PERPETUAL".equals(contractType) || "TRADIFI_PERPETUAL".equals(contractType));
+                if (!cryptoPerpetual && !equityPerpetual) continue;
                 String symbol = raw.optString("symbol");
                 if (symbol.isEmpty()) continue;
                 String id = "bn:" + symbol;

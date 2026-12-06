@@ -27,7 +27,7 @@ def test_contract_turnover_preserves_venue_and_does_not_infer_equity_caps():
                     {"symbol": "BTCUSDT", "baseAsset": "BTC", "underlyingType": "COIN",
                      "status": "TRADING", "contractType": "PERPETUAL", "quoteAsset": "USDT"},
                     {"symbol": "AAPLUSDT", "baseAsset": "AAPL", "underlyingType": "EQUITY",
-                     "status": "TRADING", "contractType": "PERPETUAL", "quoteAsset": "USDT"},
+                     "status": "TRADING", "contractType": "TRADIFI_PERPETUAL", "quoteAsset": "USDT"},
                 ]})
             return httpx.Response(200, json=[{"symbol": "BTCUSDT", "quoteVolume": "45"},
                                              {"symbol": "AAPLUSDT", "quoteVolume": "15"}])

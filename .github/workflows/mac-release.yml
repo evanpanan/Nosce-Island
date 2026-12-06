@@ -72,7 +72,7 @@ jobs:
 
           Open the DMG and drag **Nosce Island** into **Applications**. Eject the DMG and then open Nosce Island from Applications.
 
-          Crypto data connects to the existing live sources. US stocks require the operator's personal-test authorization for this Mac's installation ID. Island Pro is planned as a NOSCE membership benefit. Standalone subscriptions are closed; NOSCE account linking and membership claims are not available yet. Existing verified Apple purchases can still be restored.
+          Binance stock perpetuals such as AAPLUSDT, NVDAUSDT, and TSLAUSDT are searchable in Markets under Contracts. Contract prices and volume are supplied by Binance Futures.
           NOTES
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'This immutable beta release already exists; leaving its assets unchanged.'
