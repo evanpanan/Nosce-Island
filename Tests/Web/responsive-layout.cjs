@@ -98,12 +98,47 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
  const desktopBounds=await page.locator('.mac-screen').evaluate(e=>({left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right}));
  assert(desktopBounds.left>=0&&desktopBounds.right<=width,JSON.stringify({width,desktopBounds}));
  await page.locator('.mac-screen').scrollIntoViewIfNeeded();
- await page.evaluate(()=>{publicFeed.stop();feedState='stream';for(const [symbol,price] of [['BTC',44000],['ETH',1400]])liveQuotes[symbol]={symbol,price,change:1.2,receivedAt:Date.now()};renderMarket();});
+ await page.evaluate(()=>{publicFeed.stop();feedState='stream';for(const [symbol,price] of [['BTC',44000],['ETH',1400]])publicFeed.publishQuote({symbol,price,change:1.2,receivedAt:Date.now()});renderMarket();});
  assert((await page.locator('.mac-float [data-list-price="BTC"]').textContent())===money.format(44000));
- await page.evaluate(()=>{liveQuotes.BTC.price=44001;liveQuotes.BTC.change=-.4;renderMarket();});
+ assert.equal(await page.locator('[data-mac-price]').getAttribute('data-quote-tone'),'neutral');
+ await page.evaluate(()=>{publicFeed.publishQuote({symbol:'BTC',price:44001,change:-.4,receivedAt:Date.now()});renderMarket();});
  assert((await page.locator('.mac-float [data-list-price="BTC"]').textContent())===money.format(44001));
- assert(await page.locator('[data-mac-price]').evaluate(e=>e.classList.contains('down')&&getComputedStyle(e).color===getComputedStyle(document.querySelector('.mac-float [data-list-price=BTC]')).color));
+ assert.equal(await page.locator('[data-mac-price]').getAttribute('data-quote-tone'),'up');
+ assert.equal(await page.locator('.mac-float [data-list-change="BTC"]').getAttribute('data-quote-tone'),'down');
+ assert(await page.locator('[data-mac-price]').evaluate(e=>getComputedStyle(e).color===getComputedStyle(document.querySelector('.mac-float [data-list-price=BTC]')).color));
  if(width===1440){
+  await page.evaluate(()=>selectAsset('BTC'));
+  const contrast=await page.evaluate(()=>{
+   const tones=(amount,change)=>[amount,change].map(s=>{
+    const element=document.querySelector(s);
+    return [element.dataset.quoteTone,getComputedStyle(element).color];
+   });
+   return [
+    tones('[data-mac-price]','.mac-float [data-list-change=BTC]'),
+    tones('.island-compact [data-price]','#island-change'),
+    tones('[data-widget-price=BTC]','[data-widget-change=BTC]'),
+    tones('[data-android-asset=BTC] [data-android-price]','[data-android-asset=BTC] [data-android-change]'),
+    tones('.pass-row strong','.pass-row small'),
+   ];
+  });
+  for(const [[priceTone,priceColor],[changeTone,changeColor]] of contrast){
+   assert.equal(priceTone,'up');
+   assert.equal(changeTone,'down');
+   assert.notEqual(priceColor,changeColor);
+  }
+  const links=page.locator('.footer-icons a');
+  assert.equal(await links.count(),3);
+  const source=page.url();
+  for(const link of await links.all()){
+   const href=await link.getAttribute('href');
+   assert.equal(await link.getAttribute('target'),'_blank');
+   assert.match(await link.getAttribute('rel'),/\bnoopener\b/);
+   await page.context().route(href,route=>route.fulfill({body:'External destination fixture'}));
+   const [popup]=await Promise.all([page.waitForEvent('popup'),link.click()]);
+   await popup.waitForURL(href);
+   assert.equal(page.url(),source);
+   await popup.close();
+  }
   await page.evaluate(()=>{feedState='reconnecting';renderMarket();});
   assert.match(await page.locator('#mac-feed-state').textContent(),/正在重连.*收到/);
   await page.evaluate(()=>{liveQuotes.BTC.receivedAt-=30000;renderMarket();});
@@ -116,7 +151,7 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
  await page.locator('.mac-menu-app').click();assert(await page.locator('.mac-menu-panel').isHidden());
  await card.focus();await page.keyboard.press('ArrowRight');
  const moved=await card.evaluate(e=>e.style.getPropertyValue('--card-x'));assert(moved==='8px');
- assert(await page.locator('.mac-replay').isHidden());
+ assert.equal(await page.locator('.mac-replay').count(),0);
  await page.locator('[data-mac-lock]').click();await card.focus();await page.keyboard.press('ArrowRight');
  assert((await card.evaluate(e=>e.style.getPropertyValue('--card-x')))===moved);
  await page.locator('[data-mac-lock]').click();
@@ -136,13 +171,19 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
   await page.mouse.move(start.x-25,start.y+20,{steps:5});
   await page.mouse.up();
   assert((await card.boundingBox()).x<start.x-35);
+  await page.mouse.move(0,0);
+  await page.evaluate(async()=>{
+   document.activeElement.blur();
+   window.scrollTo({top:document.body.scrollHeight,behavior:'instant'});
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  });
   await page.emulateMedia({reducedMotion:'no-preference'});
-  await page.locator('.mac-replay').click();
+  await page.locator('.mac-screen').evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
   await page.waitForFunction(()=>document.querySelector('.mac-screen').dataset.step==='menu');
   assert(await page.locator('.mac-menu-panel').isVisible());
   await page.waitForFunction(()=>document.querySelector('[data-mac-lock]').getAttribute('aria-pressed')==='true');
   assert(parseFloat(await card.evaluate(e=>e.style.getPropertyValue('--card-x')))<0);
-  await page.locator('.mac-replay').click();
+  await page.locator('.mac-screen').hover();
   assert(await page.locator('.mac-screen').evaluate(e=>!e.classList.contains('demo-running')));
   if(process.env.MAC_DEMO_SCREENSHOT)await page.locator('#mac').screenshot({path:process.env.MAC_DEMO_SCREENSHOT});
  }

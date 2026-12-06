@@ -9,6 +9,11 @@ function parseContext(symbol,ctx,receivedAt,transport){
  return {symbol,price,change:Number.isFinite(previous)&&previous>0?(price/previous-1)*100:null,receivedAt,transport};
 }
 const QUOTE_MAX_AGE=15000;
+function priceMovement(quote,previous){
+ if(!previous||quote.symbol!==previous.symbol||quote.receivedAt<previous.receivedAt||
+    quote.receivedAt-previous.receivedAt>=QUOTE_MAX_AGE)return null;
+ return quote.price===previous.price?(previous.movement??null):quote.price-previous.price;
+}
 function quoteHealth(quotes,now,transport){
  const observed=quotes.filter(Boolean);
  const lastReceived=observed.length?Math.min(...observed.map(quote=>quote.receivedAt)):null;
@@ -40,6 +45,11 @@ class PublicMarketFeed{
   if(this.state===state&&!force)return;
   this.state=state;this.onState(state);
  }
+ publishQuote(quote){
+  quote.movement=priceMovement(quote,this.latest[quote.symbol]);
+  this.latest[quote.symbol]=quote;
+  this.onQuote(quote);
+ }
  transportState(){
   const now=this.now();
   if(this.socket&&this.lastStream!=null&&now-this.lastStream<10000)return 'stream';
@@ -53,12 +63,12 @@ class PublicMarketFeed{
  scheduleReconnect(){if(!this.running||this.retry)return;this.retry=setTimeout(()=>{this.retry=null;this.connect();},this.retryDelay);this.retryDelay=Math.min(30000,this.retryDelay*2);this.setState(this.transportState());}
  connect(){if(!this.running||this.socket)return;const epoch=this.epoch;this.connectedAt=this.now();this.lastStream=null;let ws;try{ws=new this.WebSocket('wss://api.hyperliquid.xyz/ws');}catch{this.scheduleReconnect();return;}this.socket=ws;
   ws.onopen=()=>{if(!this.running||epoch!==this.epoch||ws!==this.socket)return;for(const coin of SYMBOLS)ws.send(JSON.stringify({method:'subscribe',subscription:{type:'activeAssetCtx',coin}}));this.ping=setInterval(()=>{if(ws===this.socket&&ws.readyState===1)ws.send(JSON.stringify({method:'ping'}));},20000);};
-  ws.onmessage=event=>{if(!this.running||epoch!==this.epoch||ws!==this.socket)return;try{const frame=JSON.parse(event.data);if(frame.channel!=='activeAssetCtx')return;const quote=parseContext(frame.data?.coin,frame.data?.ctx,this.now(),'stream');if(!quote)return;this.lastStream=quote.receivedAt;this.retryDelay=5000;this.latest[quote.symbol]=quote;this.onQuote(quote);this.setState('stream');}catch{/* Ignore malformed upstream frames, never fabricate a quote. */}};
+  ws.onmessage=event=>{if(!this.running||epoch!==this.epoch||ws!==this.socket)return;try{const frame=JSON.parse(event.data);if(frame.channel!=='activeAssetCtx')return;const quote=parseContext(frame.data?.coin,frame.data?.ctx,this.now(),'stream');if(!quote)return;this.lastStream=quote.receivedAt;this.retryDelay=5000;this.publishQuote(quote);this.setState('stream');}catch{/* Ignore malformed upstream frames, never fabricate a quote. */}};
   ws.onclose=()=>{if(ws!==this.socket)return;this.disconnect();this.scheduleReconnect();};ws.onerror=()=>{if(ws!==this.socket)return;this.disconnect();this.scheduleReconnect();};
  }
  async poll(){if(!this.running||this.pending)return;const epoch=this.epoch,started=this.now();this.lastPoll=started;const controller=new AbortController();this.pending=controller;const timeout=setTimeout(()=>controller.abort(),7000);
   try{const response=await this.fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'metaAndAssetCtxs'}),credentials:'omit',signal:controller.signal});if(!response.ok)throw Error('Quote source unavailable');const payload=await response.json();if(!this.running||epoch!==this.epoch||!Array.isArray(payload)||!Array.isArray(payload[0]?.universe)||!Array.isArray(payload[1]))return;
-   const receivedAt=this.now();payload[0].universe.forEach((asset,index)=>{const quote=parseContext(asset.name,payload[1][index],receivedAt,'snapshot');if(!quote||(this.latest[quote.symbol]?.receivedAt??0)>=started)return;this.latest[quote.symbol]=quote;this.onQuote(quote);});
+   const receivedAt=this.now();payload[0].universe.forEach((asset,index)=>{const quote=parseContext(asset.name,payload[1][index],receivedAt,'snapshot');if(!quote||(this.latest[quote.symbol]?.receivedAt??0)>=started)return;this.publishQuote(quote);});
    this.setState(this.transportState());
   }catch{if(this.running&&epoch===this.epoch)this.setState(this.transportState());}
   finally{clearTimeout(timeout);if(this.pending===controller)this.pending=null;}

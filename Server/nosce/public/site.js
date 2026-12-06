@@ -257,6 +257,9 @@ function showHealth(element,quotes,{time=false,source=false}={}){
 const percent=new Intl.NumberFormat(pageLocale,{style:'percent',signDisplay:'always',minimumFractionDigits:2,maximumFractionDigits:2});
 const formatPercent=value=>Number.isFinite(value)?percent.format(value/100):'—';
 const formatChange=value=>Number.isFinite(value)?copy('24h {0}',formatPercent(value)):'—';
+function setQuoteTone(element,value){
+ element.dataset.quoteTone=!Number.isFinite(value)||value===0?'neutral':value>0?'up':'down';
+}
 function chartPath(values,height){if(values.length<2)return '';const low=Math.min(...values),high=Math.max(...values),span=high-low;return values.map((value,index)=>`${index?'L':'M'}${(index*300/(values.length-1)).toFixed(2)} ${(span?height-4-(value-low)/span*(height-8):height/2).toFixed(2)}`).join(' ');}
 function recordHistory(quote){const values=histories[quote.symbol];values.push(quote.price);if(values.length>60)values.shift();}
 function scheduleMarketRender(){if(!marketRenderTimer)marketRenderTimer=setTimeout(()=>{marketRenderTimer=null;renderMarket();},700);}
@@ -269,16 +272,16 @@ function renderAndroidQuotes(){
   const changeLabel=quote?formatPercent(quote.change):'—';
   amount.textContent=formatted;
   change.textContent=changeLabel;
-  for(const item of [amount,change]){
-   item.classList.toggle('quoted',!!quote&&Number.isFinite(quote.change));
-   item.classList.toggle('down',!!quote&&quote.change<0);
-  }
+  setQuoteTone(amount,quote?.movement);
+  setQuoteTone(change,quote?.change);
   button.toggleAttribute('data-quote-outdated',state==='outdated');
   button.setAttribute('aria-label',[symbol,formatted,quote?formatChange(quote.change):healthLabels[state],copy('查看走势')].join(' · '));
  }
  if(!androidSelected)return;
  const quote=liveQuotes[androidSelected],values=histories[androidSelected];
- $('android-trend-price').textContent=quote?currency.format(quote.price):'—';
+ const trendPrice=$('android-trend-price');
+ trendPrice.textContent=quote?currency.format(quote.price):'—';
+ setQuoteTone(trendPrice,quote?.movement);
  $('android-trend-chart').querySelector('path').setAttribute('d',chartPath(values,92));
  $('android-trend-history').textContent=values.length>1?copy('本次浏览走势'):copy('等待本次浏览行情');
 }
@@ -286,9 +289,26 @@ function renderMarket(){
  const quotes=liveQuotes,quote=quotes[current],modeHistory=histories;
  document.querySelectorAll('[data-symbol]').forEach(item=>item.textContent=current);
  document.querySelectorAll('[data-island-logo]').forEach(item=>item.setAttribute('src','/site-assets/asset-'+current.toLowerCase()+'.svg'));
- document.querySelectorAll('[data-price]').forEach(item=>{item.textContent=quote?currency.format(quote.price):'—';item.classList.toggle('down',!!quote&&quote.change<0);});
- $('island-change').textContent=quote?formatChange(quote.change):'—';$('island-change').classList.toggle('down',!!quote&&quote.change<0);
- document.querySelectorAll('[data-widget-price],[data-list-price],[data-widget-change],[data-list-change]').forEach(item=>{const symbol=item.dataset.widgetPrice||item.dataset.listPrice||item.dataset.widgetChange||item.dataset.listChange,q=quotes[symbol],isPrice=item.hasAttribute('data-widget-price')||item.hasAttribute('data-list-price');const text=q?(isPrice?currency.format(q.price):formatChange(q.change)):'—';if(item.closest('.mac-screen')&&item.textContent!==text&&q&&isPrice){animateMacPrice(item);}item.textContent=text;item.classList.toggle('down',!!q&&q.change<0);if(item.hasAttribute('data-list-price')){const parent=item.closest('.quote-value');const row=parent.closest('.mac-demo-row');row?.toggleAttribute('data-quote-outdated',NoscePublicMarket.quoteHealth([q],Date.now(),feedState).state==='outdated');parent.classList.toggle('negative',!!q&&q.change<0);parent.classList.toggle('positive',!q||q.change>=0);}});
+ for(const item of document.querySelectorAll('[data-price]')){
+  item.textContent=quote?currency.format(quote.price):'—';
+  setQuoteTone(item,quote?.movement);
+ }
+ const islandChange=$('island-change');
+ islandChange.textContent=formatChange(quote?.change);
+ setQuoteTone(islandChange,quote?.change);
+ for(const item of document.querySelectorAll('[data-widget-price],[data-list-price],[data-widget-change],[data-list-change]')){
+  const {widgetPrice,listPrice,widgetChange,listChange}=item.dataset;
+  const q=quotes[widgetPrice||listPrice||widgetChange||listChange];
+  const isPrice=Boolean(widgetPrice||listPrice);
+  const label=isPrice?(q?currency.format(q.price):'—'):formatChange(q?.change);
+  if(listPrice){
+   if(q&&item.textContent!==label)animateMacPrice(item);
+   const outdated=NoscePublicMarket.quoteHealth([q],Date.now(),feedState).state==='outdated';
+   item.closest('.mac-demo-row').toggleAttribute('data-quote-outdated',outdated);
+  }
+  item.textContent=label;
+  setQuoteTone(item,isPrice?q?.movement:q?.change);
+ }
  renderMacQuote();
  const islandGraph=$('island-chart').querySelector('path');islandGraph.setAttribute('d',chartPath(modeHistory[current],44));
  document.querySelectorAll('.widget-asset').forEach(item=>{const symbol=item.querySelector('[data-widget-price]').dataset.widgetPrice,path=item.querySelector('.sparkline path');if(path)path.setAttribute('d',chartPath(modeHistory[symbol],48));});
@@ -369,7 +389,8 @@ function renderMacQuote(){
  const quote=liveQuotes[macCurrent],price=document.querySelector('[data-mac-price]');
  const text=quote?currency.format(quote.price):'—';
  if(price.textContent!==text&&quote){animateMacPrice(price);}
- price.textContent=text;price.classList.toggle('down',!!quote&&quote.change<0);
+ price.textContent=text;
+ setQuoteTone(price,quote?.movement);
  document.querySelector('[data-mac-symbol]').textContent=macCurrent;
  document.querySelector('[data-mac-logo]').src='/site-assets/asset-'+macCurrent.toLowerCase()+'.svg';
  const health=showHealth($('mac-menu-feed-state'),[quote],{time:true});

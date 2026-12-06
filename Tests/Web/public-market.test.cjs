@@ -21,6 +21,31 @@ test('public HTTP fallback decodes the same real mark price and change',async()=
  const feed=new PublicMarketFeed(q=>quotes.push(q),()=>{},{WebSocket:WS,now:()=>500,fetch:async()=>({ok:true,json:async()=>[{universe:[{name:'BTC'},{name:'ETH'},{name:'UNSUPPORTED'}]},[{markPx:'88000',prevDayPx:'80000'},{markPx:'2000',prevDayPx:'2500'},{markPx:'123'}]]})});
  feed.start();await new Promise(resolve=>setImmediate(resolve));feed.stop();assert.deepEqual(quotes.map(q=>q.symbol),['BTC','ETH']);assert(Math.abs(quotes[0].change-10)<1e-8);assert(Math.abs(quotes[1].change+20)<1e-8);assert.equal(quotes[0].transport,'snapshot');
 });
+test('latest movement is independent of 24h change and survives identical ticks',()=>{
+ const quotes=[];
+ let clock=100;
+ class WS{constructor(){WS.last=this;}send(){}close(){}}
+ const feed=new PublicMarketFeed(q=>quotes.push(q),()=>{},{WebSocket:WS,now:()=>clock,fetch:async()=>({ok:false})});
+ feed.start();
+ try{
+  function tick(symbol,price,prevDayPx){
+   clock++;
+   WS.last.onmessage({data:JSON.stringify({channel:'activeAssetCtx',data:{coin:symbol,ctx:{markPx:price,prevDayPx}}})});
+   return quotes.at(-1);
+  }
+  assert.equal(tick('BTC',100,80).movement,null);
+  let quote=tick('BTC',99,80);
+  assert.equal(quote.movement,-1);
+  assert(quote.change>0);
+  assert.equal(tick('ETH',120,130).movement,null);
+  assert.equal(tick('BTC',99,80).movement,-1);
+  quote=tick('BTC',101,110);
+  assert.equal(quote.movement,2);
+  assert(quote.change<0);
+  clock+=15000;
+  assert.equal(tick('BTC',100,110).movement,null);
+ }finally{feed.stop();}
+});
 test('quote health retains the last successful time through reconnect and expiry',()=>{
  const quote={receivedAt:1000};
  assert.deepEqual(quoteHealth([undefined],2000,'connecting'),{state:'connecting',lastReceived:null});

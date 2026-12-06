@@ -54,12 +54,6 @@
   justify-content: space-between;
   font-variant-numeric: tabular-nums;
 }
-.mobile-trend-values strong {
-  color: #a74850;
-}
-.mobile-trend-values span {
-  color: #267a5d;
-}
 .mobile-trend-tools {
   display: flex;
   flex-wrap: wrap;
