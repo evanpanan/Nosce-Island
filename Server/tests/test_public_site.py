@@ -18,11 +18,13 @@ def test_public_home_assets_and_live_downloads_are_separate_from_admin(tmp_path)
         home = client.get('/')
         assert home.status_code == 200 and '菜单栏里的' in home.text
         assert home.text.index('id="mac"') < home.text.index('id="phone"')
-        assert 'id="ios-hero-status" class="platform-availability" hidden' in home.text
+        assert 'class="nav-download" href="#download">下载 Island' in home.text
+        assert 'id="android-phone-download" class="button primary" href="#android-download-card">下载 Android 测试版' in home.text
+        assert 'iPhone 版暂未开放' in home.text
         assert 'iOS 下载准备中' in home.text
         assert 'data-phone-mode="android"' in home.text
         assert 'data-android-asset="BTC"' in home.text
-        assert '获取 Android 测试版' in home.text
+        assert '下载 Android 测试版' in home.text
         assert re.search(r'<script src="/site-assets/hero-texture\.js\?v=\d+" defer></script>', home.text)
         assert home.text.index('id="phone-demo-screen"') < home.text.index('class="phone-mode-switch"')
         assert 'aria-pressed="true">灵动岛</button>' in home.text

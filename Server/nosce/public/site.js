@@ -9,17 +9,16 @@ function showPhoneHero(section, title){
   heading.id=id;heading.append(...previous.childNodes);previous.replaceWith(heading);
  }
 }
-const androidVisitor=/Android/i.test(navigator.userAgent);
-if (/iPhone|iPod/i.test(navigator.userAgent)) {
+const androidVisitor=/Android/i.test(navigator.userAgent),iphoneVisitor=/iPhone|iPod/i.test(navigator.userAgent);
+if (iphoneVisitor) {
+ document.querySelector('.phone-downloads').prepend($('ios-hero-status'));
+ $('android-phone-download').classList.remove('primary');
  showPhoneHero('phone','hero-title');
 }else if(androidVisitor){
  showPhoneHero('phone','hero-title');
  $('widgets-title').textContent='把自选行情放到桌面。';
  $('widget-description').textContent='Android 自选与桌面小组件。';
- const download=document.querySelector('.nav-download');
- download.href='#android-download-card';download.textContent='获取 Android 版 ↗';
  document.querySelector('.android-hero-action').hidden=false;
- $('android-phone-download').hidden=false;
  document.querySelector('.widget-controls').hidden=true;
  const widget=document.querySelector('.market-widget');
  widget.dataset.size='small';widget.setAttribute('aria-label','Android 小号组件示例');
@@ -144,6 +143,19 @@ if('IntersectionObserver' in window)new IntersectionObserver(entries=>{rotationV
 // Section entrances happen once; there are no decorative animation loops.
 if('IntersectionObserver' in window&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const observer=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){entry.target.classList.add('visible');observer.unobserve(entry.target);}}},{threshold:.08});document.querySelectorAll('.widget-copy,.download-heading,.faq>div:first-child').forEach(item=>{item.classList.add('reveal');observer.observe(item);});}
 function safeHTTPS(value){try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:null;}catch{return null;}}
+function syncAndroidPhoneDownload(){
+ const published=$('android-download'),entry=$('android-phone-download');
+ const href=published.getAttribute('href');
+ if(!href)return;
+ entry.setAttribute('href',href);
+ for(const attribute of ['download','target','rel']){
+  const value=published.getAttribute(attribute);
+  if(value===null)entry.removeAttribute(attribute);
+  else entry.setAttribute(attribute,value);
+ }
+ entry.textContent=published.hasAttribute('download')?'下载 Android 测试版':published.textContent;
+}
+syncAndroidPhoneDownload();
 function applyDownload(platform,value){
  const url=safeHTTPS(value);
  if(!url)return false;
@@ -156,9 +168,10 @@ function applyDownload(platform,value){
  if(isIOS){
   const entry=link.cloneNode(true);
   entry.removeAttribute('id');
-  entry.className='button primary';
+  entry.className=iphoneVisitor?'button primary':'button';
   $('ios-hero-status').replaceChildren(entry);
-  $('ios-hero-status').hidden=androidVisitor;
+ }else{
+  syncAndroidPhoneDownload();
  }
  return true;
 }

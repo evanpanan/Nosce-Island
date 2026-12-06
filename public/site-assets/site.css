@@ -309,7 +309,9 @@
 /* The same phone frame shows iPhone's lock screen and Android's floating watchlist. */
 .android-rail:focus-visible,.android-quote:focus-visible,.android-trend button:focus-visible{outline:2px solid #5a9b7d;outline-offset:3px}
 .phone-description{margin:15px 0 18px;color:var(--muted);line-height:1.65}
-#android-phone-download[hidden],.android-scene[hidden],.android-trend[hidden],.android-home[hidden],#island[hidden]{display:none}
+.phone-downloads{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px}
+.phone-ios-status>span{display:inline-block;color:var(--muted);font-size:13px}
+.android-scene[hidden],.android-trend[hidden],.android-home[hidden],#island[hidden]{display:none}
 #experience .asset-switch[hidden]{display:flex;visibility:hidden}
 .phone-mode-switch{display:inline-flex;align-items:center;gap:5px;padding:4px;margin-top:6px;border:1px solid #b8c8b4;border-radius:13px;background:#f4f7ef}
 .phone-mode-switch button{min-width:85px;min-height:44px;padding:6px 14px;border:0;border-radius:9px;background:transparent;font-size:13px;font-weight:600;color:#526c56}

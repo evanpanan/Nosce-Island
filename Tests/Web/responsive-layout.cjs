@@ -12,6 +12,7 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
  const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce',isMobile:mobile,hasTouch:mobile,userAgent});
  const serve=route=>{let p=new URL(route.request().url()).pathname;if(p==='/site-assets/mac-release.json')return route.fulfill({json:macRelease});if(p==='/api/public/downloads')return route.fulfill({json:{mac:macRelease,
   ios:width===430?'https://testflight.apple.com/join/fixture':null,
+  android:width===1024?'https://example.com/official-android.apk':null,
   privacy:width===430?'https://example.com/privacy':null,
   terms:'javascript:alert(1)'}});if(p.startsWith('/api/'))return route.fulfill({json:{}});let file=path.join(__dirname,'../../Server/nosce/public',p==='/'?'index.html':p.replace('/site-assets/',''));if(!fs.existsSync(file))return route.abort();return route.fulfill({path:file});};
  await page.routeWebSocket('wss://api.hyperliquid.xyz/ws',()=>{});
@@ -19,6 +20,17 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
  await page.goto('http://nosce.test');
  assert.equal(await page.locator('main > section').first().getAttribute('id'),mobile?'phone':'mac');
  assert.equal(await page.locator('h1').count(),1);
+ assert.equal(await page.locator('.nav-download').getAttribute('href'),'#download');
+ assert.match(await page.locator('.nav-download').textContent(),/下载 Island/);
+ assert(await page.locator('#android-phone-download').isVisible());
+ if(width===1024){
+  await page.waitForFunction(()=>document.getElementById('android-phone-download').href==='https://example.com/official-android.apk');
+  assert.equal(await page.locator('#android-phone-download').getAttribute('download'),null);
+ }else{
+  assert.match(await page.locator('#android-phone-download').getAttribute('href'),/^\/site-assets\/Nosce-Island-Android-.*\.apk$/);
+  assert.equal(await page.locator('#android-phone-download').getAttribute('download'),'');
+ }
+ if(mobile)assert.equal(await page.locator('.phone-downloads').evaluate(node=>node.firstElementChild.id),'ios-hero-status');
  assert.equal(await page.locator('footer a[href="/admin"]').count(),0);
  assert.equal(await page.locator('footer #terms-link').count(),0);
  if(width===430){
@@ -26,8 +38,9 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
   assert(await page.locator('#ios-hero-status a').isVisible());
   assert.equal(await page.locator('footer #privacy-link').getAttribute('href'),'https://example.com/privacy');
  }else{
-  assert(await page.locator('#ios-hero-status').isHidden());
-  assert.equal(await page.locator('#ios-hero-status').textContent(),'');
+  assert(await page.locator('#ios-hero-status').isVisible());
+  assert.match(await page.locator('#ios-hero-status').textContent(),/iPhone 版暂未开放/);
+  assert.equal(await page.locator('#ios-hero-status a').count(),0);
   assert.equal(await page.locator('#ios-download').getAttribute('aria-disabled'),'true');
   assert.equal(await page.locator('footer #privacy-link').count(),0);
  }
