@@ -27,10 +27,8 @@
     playing = 0,
     cursor = null,
     selectedLine = false;
-  const playButton = action("play");
   const deleteButton = action("delete");
-  const playTitle = playButton.textContent;
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let nextCycle;
   function project() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight,
@@ -108,10 +106,10 @@
   }
   function stop() {
     cancelAnimationFrame(playing);
+    clearTimeout(nextCycle);
     playing = 0;
     cursor = null;
     deleteButton.classList.remove("demo-active");
-    playButton.textContent = playTitle;
   }
   function reset() {
     stop();
@@ -199,12 +197,12 @@
     message(mode ? "drawing" : "stopped");
   };
   action("reset").onclick = reset;
-  function removeLine() {
+  function removeLine(announce = true) {
     stop();
     line = null;
     selectedLine = false;
     deleteButton.disabled = true;
-    message("deleted");
+    if (announce) message("deleted");
     project();
   }
 
@@ -223,18 +221,7 @@
 
   function play() {
     reset();
-    if (reduced.matches) {
-      line = [lowAt(15), lowAt(34)];
-      selectedLine = true;
-      deleteButton.disabled = false;
-      message("done");
-      project();
-      return;
-    }
     const start = performance.now();
-    playButton.textContent = root.querySelector('[data-trend-message="pause-label"]').textContent;
-    message("drawing-low");
-    let phase = "drawing-low";
     function tick(now) {
       const seconds = (now - start) / 1000;
       const first = lowAt(15);
@@ -252,18 +239,16 @@
         line = [first, second];
         cursor = null;
       } else if (seconds < 3.85) {
-        if (phase !== "adjusting") { phase = "adjusting"; message(phase); }
         const point = mix(second, adjusted, (seconds - 2.88) / 0.85);
         cursor = { point, press: seconds >= 2.88 };
         line = [first, point];
       } else if (seconds < 4.9) {
-        if (phase !== "adjusted") { phase = "adjusted"; message(phase); }
         line = [first, adjusted];
         cursor = null;
         deleteButton.classList.toggle("demo-active", seconds >= 4.45);
       } else {
-        deleteButton.classList.remove("demo-active");
-        removeLine();
+        removeLine(false);
+        nextCycle = setTimeout(play, 1400);
         return;
       }
       project();
@@ -271,22 +256,15 @@
     }
     playing = requestAnimationFrame(tick);
   }
-  playButton.onclick = () => {
-    if (playing) {
+  deleteButton.onclick = () => removeLine();
+  const device = root.querySelector(".mobile-trend-device");
+  observeDemo(device, {
+    start: play,
+    pause() {
       stop();
-      deleteButton.classList.remove("demo-active");
-      message("paused");
       project();
-    } else play();
-  };
-  deleteButton.onclick = removeLine;
-  const observer = new IntersectionObserver(([entry]) => {
-    if (entry.isIntersecting && !reduced.matches) {
-      observer.disconnect();
-      play();
-    }
-  }, { threshold: 0.45 });
-  observer.observe(root.querySelector(".mobile-trend-device"));
+    },
+  });
   new ResizeObserver(project).observe(canvas);
   project();
 })();

@@ -105,8 +105,8 @@
     }
   }
 
+  bindDemoOptions(tabs, select);
   for (const [index, tab] of tabs.entries()) {
-    tab.addEventListener("click", () => select(tab));
     tab.addEventListener("keydown", (event) => {
       const next = {
         ArrowLeft: (index - 1 + tabs.length) % tabs.length,
@@ -124,5 +124,16 @@
     clearParticles();
     cardAnimation?.cancel();
     tabAnimation?.cancel();
+  });
+  let rotation;
+  observeDemo(root, {
+    target: stage,
+    start() {
+      rotation = setInterval(() => {
+        const next = tabs.find(tab => tab.dataset.plan !== root.dataset.plan);
+        select(next);
+      }, 5800);
+    },
+    pause() { clearInterval(rotation); },
   });
 })();

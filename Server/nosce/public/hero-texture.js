@@ -93,11 +93,10 @@
   }
   const initialMode = phoneMode;
   const alternateMode = initialMode === 'ios' ? 'android' : 'ios';
-  const scenes = [initialMode, alternateMode, initialMode];
-  let visible = false;
-  let stopped = false;
+  const scenes = [initialMode, alternateMode];
   let scene = 0;
   let sceneTimer;
+  let played = false;
   let timers = [];
 
   function resetEffects() {
@@ -140,64 +139,34 @@
     resetEffects();
   }
 
-  function sync() {
-    if (stopped || !visible || document.hidden || !motion.matches) {
-      pause();
-      return;
-    }
-    if (sceneTimer !== undefined) return;
+  function advance() {
+    played = true;
     playScene(scenes[scene]);
-    sceneTimer = setTimeout(() => {
-      sceneTimer = undefined;
-      scene += 1;
-      if (scene < scenes.length) sync();
-      else stopped = true;
-    }, 4600);
+    scene = (scene + 1) % scenes.length;
+    sceneTimer = setTimeout(advance, 4600);
   }
 
-  function takeOver() {
-    stopped = true;
-    pause();
-  }
-
-  if ('IntersectionObserver' in window) {
-    new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting && entry.intersectionRatio >= .45;
-      sync();
-    }, {threshold:.45}).observe(screen);
-  }
-  function chooseMode(button) {
+  bindDemoOptions(phoneModeButtons, button => {
     const mode = button.dataset.phoneMode;
-    stopped = true;
-    clearTimeout(sceneTimer);
-    sceneTimer = undefined;
-    if (mode !== phoneMode) playScene(mode);
-  }
-
-  for (const button of phoneModeButtons) {
-    button.addEventListener('click', () => chooseMode(button));
-    button.addEventListener('pointerenter', event => {
-      if (event.pointerType === 'mouse') chooseMode(button);
-    });
-  }
-  for (const event of ['pointerdown', 'keydown', 'focusin']) {
-    phoneStage.addEventListener(event, e => {
-      if (e.target.closest('button[data-phone-mode]')) return;
-      if (event !== 'focusin' || e.target.matches(':focus-visible')) takeOver();
-    });
-  }
-  island.addEventListener('pointerenter', event => {
-    if (event.pointerType === 'mouse') takeOver();
-  });
-  window.addEventListener('pagehide', pause);
-  window.addEventListener('pageshow', sync);
-  document.addEventListener('visibilitychange', sync);
-  motion.addEventListener('change', () => {
-    if (!motion.matches && !stopped) {
-      pause();
-      scene = 0;
-      if (phoneMode !== initialMode) setPhoneMode(initialMode);
+    if (mode !== phoneMode) {
+      resetEffects();
+      setPhoneMode(mode);
+      scene = scenes.indexOf(mode);
     }
-    sync();
+  });
+  observeDemo(phoneStage, {
+    target: screen,
+    threshold: .45,
+    start(freshVisit) {
+      if (freshVisit) {
+        if (androidSelected) showAndroidTrend(null);
+        pinned = false;
+        scene = 0;
+        played = false;
+      }
+      if (played) sceneTimer = setTimeout(advance, 4600);
+      else advance();
+    },
+    pause,
   });
 })();

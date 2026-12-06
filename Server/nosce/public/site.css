@@ -91,7 +91,7 @@
 .mac-menu-quote strong{font-size:11px;color:var(--green);font-variant-numeric:tabular-nums}
 .mac-menu-quote strong.down{color:var(--red)}
 .mac-float{z-index:4;padding:25px 15px 12px;transform:translate(calc(-50% + var(--card-x,0px)),var(--card-y,0px));background:#f1f5eee0;backdrop-filter:blur(24px);cursor:grab;touch-action:none;user-select:none}
-.mac-float[hidden],.mac-menu-panel[hidden],.mac-replay[hidden]{display:none}
+.mac-float[hidden],.mac-menu-panel[hidden]{display:none}
 .mac-window-close{position:absolute;left:13px;top:8px;width:12px;height:12px;display:grid;place-content:center;border:0;border-radius:50%;background:#ff6259;color:#6a1612;padding:0}
 .mac-window-close:is(:hover,:focus-visible)::after{content:"×";font-size:11px;line-height:1}
 .mac-float-head{align-items:center;padding-bottom:6px}
@@ -126,9 +126,7 @@
 .mac-float.not-pinned{z-index:2;box-shadow:0 8px 20px -12px #173a2a60}
 .mac-float.is-locked{cursor:default}
 .mac-float.is-dragging{cursor:grabbing;box-shadow:0 24px 40px -12px #173a2a70}
-.mac-replay{position:absolute;right:0;bottom:0;display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--line);border-radius:50%;background:var(--paper,#f4f6ef);color:var(--ink);font-size:12px}
-.mac-replay:hover{background:#e3ece0}
-.mac-screen button:focus-visible,.mac-float:focus-visible,.mac-replay:focus-visible{outline:2px solid #176852;outline-offset:2px}
+.mac-screen button:focus-visible,.mac-float:focus-visible{outline:2px solid #176852;outline-offset:2px}
 .mac-demo-cursor{display:none;position:absolute;z-index:6;left:var(--cursor-x,80%);top:var(--cursor-y,6%);width:12px;height:16px;pointer-events:none;background:#fff;clip-path:polygon(0 0,100% 68%,60% 70%,71% 95%,52% 100%,39% 74%,4% 100%);filter:drop-shadow(0 1px 2px #163027)}
 @keyframes mac-menu-open{from{opacity:0;transform:translateY(-5px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes mac-window-open{from{opacity:0;scale:.96}to{opacity:1;scale:1}}
@@ -157,7 +155,6 @@
  .mac-menu-panel{top:23px;width:170px;padding:8px}
  .mac-menu-quote strong{font-size:9px}
  .mac-dock-island{width:17px;height:17px;border-radius:4px}
- .mac-replay{width:31px;height:31px}
 }
 @media(max-width:360px){
  .mac-float{top:28px}

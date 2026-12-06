@@ -47,7 +47,6 @@ function setPhoneMode(mode){
   if(railPosition)moveAndroidRail(railPosition.x,railPosition.y);
  }
  renderMarket();
- syncRotation();
 }
 
 function showAndroidTrend(symbol){
@@ -128,21 +127,46 @@ island.addEventListener('blur',()=>{focused=false;renderIsland();});
 island.addEventListener('click',()=>{pinned=!pinned;if(!pinned){hovered=false;focused=false;}renderIsland();});
 island.addEventListener('keydown',event=>{if(event.key==='Escape'){pinned=false;focused=false;hovered=false;renderIsland();}});
 function selectAsset(symbol){current=symbol;document.querySelectorAll('[data-asset]').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.asset===symbol)));renderMarket();renderIsland();}
-document.querySelectorAll('[data-asset]').forEach(button=>button.addEventListener('click',()=>{rotationPausedUntil=Date.now()+12000;selectAsset(button.dataset.asset);}));
-document.querySelectorAll('[data-size][type=button]').forEach(button=>button.addEventListener('click',()=>{const size=button.dataset.size;document.querySelectorAll('[data-size][type=button]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));const widget=document.querySelector('.market-widget');widget.dataset.size=size;widget.setAttribute('aria-label',({small:copy('小号小组件示例'),medium:copy('中号小组件示例'),large:copy('大号小组件示例')}[size]));renderMarket();}));
-// Quiet asset rotation while the phone is visible; manual selection takes priority.
-const rotationAllowed=matchMedia('(prefers-reduced-motion: no-preference)');
-let rotation=null,rotationVisible=false,rotationPausedUntil=0;
-function syncRotation(){
- clearInterval(rotation);rotation=null;
- if(phoneMode!=='ios'||document.hidden||!rotationVisible||!rotationAllowed.matches)return;
- rotation=setInterval(()=>{if(Date.now()<rotationPausedUntil)return;const symbols=['BTC','ETH','SOL'];selectAsset(symbols[(symbols.indexOf(current)+1)%symbols.length]);},6000);
+const assetButtons = [...phoneStage.querySelectorAll('button[data-asset]')];
+bindDemoOptions(assetButtons, button => selectAsset(button.dataset.asset));
+const widget = document.querySelector('.market-widget');
+const sizeButtons = [...document.querySelectorAll('.size-switch button')];
+function selectWidgetSize(button) {
+ const size = button.dataset.size;
+ if (size === widget.dataset.size) return;
+ for (const item of sizeButtons) item.setAttribute('aria-pressed', String(item === button));
+ widget.dataset.size = size;
+ widget.setAttribute('aria-label', ({ small: copy('小号小组件示例'),
+  medium: copy('中号小组件示例'), large: copy('大号小组件示例') })[size]);
+ renderMarket();
 }
-document.addEventListener('visibilitychange',syncRotation);
-rotationAllowed.addEventListener('change',syncRotation);
-window.addEventListener('pagehide',()=>{clearInterval(rotation);rotation=null;});
-window.addEventListener('pageshow',syncRotation);
-if('IntersectionObserver' in window)new IntersectionObserver(entries=>{rotationVisible=entries[0].isIntersecting;syncRotation();},{threshold:.2}).observe($('experience'));
+if (!androidVisitor) {
+ bindDemoOptions(sizeButtons, selectWidgetSize);
+ let widgetTimer;
+ observeDemo(document.querySelector('.widget-demo'), {
+  target: document.querySelector('.widget-stage'),
+  start() {
+   widgetTimer = setInterval(() => {
+    const index = sizeButtons.findIndex(button => button.dataset.size === widget.dataset.size);
+    selectWidgetSize(sizeButtons[(index + 1) % sizeButtons.length]);
+   }, 4600);
+  },
+  pause() { clearInterval(widgetTimer); },
+ });
+}
+const rotationAllowed = matchMedia('(prefers-reduced-motion: no-preference)');
+let rotation;
+observeDemo(phoneStage, {
+ target: phoneMotion,
+ start() {
+  rotation = setInterval(() => {
+   if (phoneMode !== 'ios') return;
+   const index = assetButtons.findIndex(button => button.dataset.asset === current);
+   selectAsset(assetButtons[(index + 1) % assetButtons.length].dataset.asset);
+  }, 6000);
+ },
+ pause() { clearInterval(rotation); },
+});
 // Section entrances happen once; there are no decorative animation loops.
 if('IntersectionObserver' in window&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const observer=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){entry.target.classList.add('visible');observer.unobserve(entry.target);}}},{threshold:.08});document.querySelectorAll('.widget-copy,.download-heading,.faq>div:first-child').forEach(item=>{item.classList.add('reveal');observer.observe(item);});}
 function safeHTTPS(value){try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:null;}catch{return null;}}
@@ -164,7 +188,7 @@ function applyDownload(platform,value){
  if(!url)return false;
  const link=$(platform+'-download');
  const isIOS=platform==='ios';
- const label=isIOS?(new URL(url).hostname==='testflight.apple.com'?copy('加入 iOS TestFlight 测试 ↗'):copy('获取 iOS 版本 ↗')):copy('获取 Android 版本 ↗');
+ const label=isIOS?(new URL(url).hostname==='testflight.apple.com'?copy('加入 iOS TestFlight 测试'):copy('获取 iOS 版本')):copy('获取 Android 版本');
  link.removeAttribute('download');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.removeAttribute('aria-disabled');link.textContent=label;
  $(platform+'-status').textContent=copy('可获取');
  $(platform+'-description').textContent=isIOS?copy('灵动岛与桌面小组件。'):copy('自选行情、悬浮窗、走势图与桌面小组件。');
@@ -363,8 +387,7 @@ function renderMacQuote(){
  const pin = screen.querySelector('[data-mac-pin]');
  const toggles = screen.querySelectorAll('[data-mac-toggle]');
  const dock = screen.querySelector('.mac-dock-island');
- const replay = document.querySelector('.mac-replay');
- let visible = false, paused = false, timer = null, step = 0;
+ let timer, step = 0;
  let drag = null, x = 0, y = 0;
 
  function showMenu(open) {
@@ -401,57 +424,35 @@ function renderMacQuote(){
   [2300, 'menu', () => { macCurrent = macCurrent === 'BTC' ? 'ETH' : 'BTC'; renderMacQuote(); }],
   [2600, 'drag', () => { setLocked(false); move(0, 0); }],
  ];
- function sync() {
-  clearTimeout(timer);
-  replay.hidden = !rotationAllowed.matches;
-  const label = paused ? copy('播放自动演示') : copy('暂停自动演示');
-  replay.setAttribute('aria-label', label);
-  replay.title = label;
-  replay.firstElementChild.textContent = paused ? '▶' : 'Ⅱ';
-  const playing = visible && !document.hidden && rotationAllowed.matches && !paused;
-  screen.classList.toggle('demo-running', playing);
-  if (!playing) return;
+ function nextStep() {
   const [delay, phase, action] = actions[step];
   timer = setTimeout(() => {
    screen.dataset.step = phase;
    action();
    step = (step + 1) % actions.length;
-   sync();
+   nextStep();
   }, delay);
  }
- function pause() {
-  if (paused) return;
-  paused = true;
-  sync();
- }
- replay.addEventListener('click', () => {
-  if (paused) {
-   showMenu(false);
-   showCard(true);
-   setLocked(false);
-   setPinned(true);
-   move(0, 0);
-   step = 0;
-   delete screen.dataset.step;
-  }
-  paused = !paused;
-  sync();
+ observeDemo(screen, {
+  start(freshVisit) {
+   if (freshVisit) {
+    showMenu(false);
+    showCard(true);
+    setLocked(false);
+    setPinned(true);
+    move(0, 0);
+    step = 0;
+    delete screen.dataset.step;
+   }
+   screen.classList.add('demo-running');
+   nextStep();
+  },
+  pause() { clearTimeout(timer); screen.classList.remove('demo-running'); },
  });
- if ('IntersectionObserver' in window) {
-  new IntersectionObserver(entries => { visible = entries[0].isIntersecting; sync(); }, { threshold: .5 }).observe(screen);
- } else { visible = true; sync(); }
- document.addEventListener('visibilitychange', sync);
- rotationAllowed.addEventListener('change', sync);
- window.addEventListener('pagehide', () => { clearTimeout(timer); screen.classList.remove('demo-running'); });
- window.addEventListener('pageshow', sync);
 
- screen.addEventListener('pointerdown', pause);
- screen.addEventListener('keydown', pause);
- screen.addEventListener('focusin', event => { if (event.target.matches(':focus-visible')) pause(); });
  menu.addEventListener('click', () => showMenu(panel.hidden));
  document.addEventListener('pointerdown', event => {
   if (!panel.hidden && !panel.contains(event.target) && !menu.contains(event.target)) {
-   if (screen.contains(event.target)) pause();
    showMenu(false);
   }
  });

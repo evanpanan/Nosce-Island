@@ -26,7 +26,6 @@ Mac 桌面演示	Mac desktop demo	Démo du bureau Mac	Mac 데스크탑 데모	De
 固定位置	Lock position	Verrouiller la position	위치 고정	Bloquear posición
 第一位优先	First asset first	Premier actif prioritaire	첫 종목 우선	Primer activo primero
 显示或隐藏 Nosce Island 悬浮卡片	Show or hide the Nosce Island floating card	Afficher ou masquer la carte flottante Nosce Island	Nosce Island 플로팅 카드 표시 또는 숨기기	Mostrar u ocultar la tarjeta flotante de Nosce Island
-暂停自动演示	Pause autoplay	Mettre la démo en pause	자동 데모 일시 정지	Pausar demo automática
 随手看一眼，	One glance.	Un coup d’œil,	한눈에 보는	De un vistazo,
 行情就在眼前。	Your quotes are there.	vos cours sont là.	나의 관심 종목.	tus cotizaciones.
 iPhone 灵动岛，Android 悬浮窗。	Dynamic Island on iPhone. A floating overlay on Android.	Dynamic Island sur iPhone. Fenêtre flottante sur Android.	iPhone은 다이내믹 아일랜드, Android는 플로팅 창.	Dynamic Island en iPhone. Ventana flotante en Android.
@@ -42,7 +41,7 @@ iPhone 版暂未开放	iPhone version not yet available	Version iPhone pas encor
 天气	Weather	Météo	날씨	Tiempo
 音乐	Music	Musique	음악	Música
 返回 Android 桌面演示	Back to the Android home screen demo	Retour à la démo de l’écran d’accueil Android	Android 홈 화면 데모로 돌아가기	Volver a la demo de la pantalla de inicio de Android
-‹ 返回	‹ Back	‹ Retour	‹ 뒤로	‹ Atrás
+返回	Back	Retour	뒤로	Atrás
 BTC 走势	BTC chart	Graphique BTC	BTC 차트	Gráfico de BTC
 等待本次浏览行情	Waiting for quotes in this session	En attente de cours pour cette session	이번 세션의 시세 대기 중	Esperando cotizaciones de esta sesión
 Android 悬浮窗，可拖动或用方向键移动	Android overlay. Drag it or use the arrow keys.	Fenêtre flottante Android. Déplacez-la en la faisant glisser ou avec les touches fléchées.	Android 플로팅 창. 드래그하거나 방향키로 이동하세요.	Ventana flotante de Android. Arrástrala o usa las teclas de flecha.
@@ -77,7 +76,7 @@ Android 悬浮窗，可拖动或用方向键移动	Android overlay. Drag it or u
 Mac 菜单栏显示单资产，悬浮卡片最多 3 个	One asset in the Mac menu bar, up to 3 on the floating card	Un actif dans la barre des menus Mac, jusqu’à 3 sur la carte flottante	Mac 메뉴 막대에 종목 1개, 플로팅 카드에 최대 3개	Un activo en la barra de menús de Mac y hasta 3 en la tarjeta flotante
 涨跌配色、五种语言与明暗主题	Up/down colors, five languages and light/dark themes	Couleurs de hausse et de baisse, cinq langues et thèmes clair et sombre	상승·하락 색상, 5개 언어, 라이트·다크 테마	Colores de subida y bajada, cinco idiomas y temas claro y oscuro
 无广告	No ads	Sans publicité	광고 없음	Sin anuncios
-免费获取 App ↗	Get the app for free ↗	Obtenir l’app gratuitement ↗	앱 무료 다운로드 ↗	Descargar la app gratis ↗
+免费获取 App	Get the app for free	Obtenir l’app gratuitement	앱 무료 다운로드	Descargar la app gratis
 把自选，放在一起。	See your assets together.	Retrouvez vos actifs au même endroit.	관심 종목을 한곳에.	Reúne tus activos.
 NOSCE 会员权益	NOSCE membership benefit	Avantage membre NOSCE	NOSCE 멤버십 혜택	Ventaja de la membresía de NOSCE
 会员绑定暂未开放	Membership linking not yet available	Liaison de l’abonnement pas encore disponible	멤버십 연결 준비 중	Vinculación de membresía aún no disponible
@@ -126,9 +125,9 @@ Android 小号组件示例	Small Android widget example	Exemple de petit widget 
 展开 {0} 灵动岛演示；点击固定	Expand the {0} Dynamic Island demo. Click to pin.	Développer la démo de la Dynamic Island pour {0}. Cliquez pour l’épingler.	{0} 다이내믹 아일랜드 데모 펼치기. 클릭하여 고정하세요.	Desplegar la demo de Dynamic Island para {0}. Pulsa para fijarla.
 小号小组件示例	Small widget example	Exemple de petit widget	소형 위젯 예시	Ejemplo de widget pequeño
 大号小组件示例	Large widget example	Exemple de grand widget	대형 위젯 예시	Ejemplo de widget grande
-加入 iOS TestFlight 测试 ↗	Join the iOS TestFlight beta ↗	Rejoindre la bêta iOS sur TestFlight ↗	iOS TestFlight 베타 참여 ↗	Unirse a la beta de iOS en TestFlight ↗
-获取 iOS 版本 ↗	Get the iOS version ↗	Obtenir la version iOS ↗	iOS 버전 받기 ↗	Descargar la versión para iOS ↗
-获取 Android 版本 ↗	Get the Android version ↗	Obtenir la version Android ↗	Android 버전 받기 ↗	Descargar la versión para Android ↗
+加入 iOS TestFlight 测试	Join the iOS TestFlight beta	Rejoindre la bêta iOS sur TestFlight	iOS TestFlight 베타 참여	Unirse a la beta de iOS en TestFlight
+获取 iOS 版本	Get the iOS version	Obtenir la version iOS	iOS 버전 받기	Descargar la versión para iOS
+获取 Android 版本	Get the Android version	Obtenir la version Android	Android 버전 받기	Descargar la versión para Android
 可获取	Available	Disponible	이용 가능	Disponible
 下载 Mac 测试版（DMG）	Download Mac beta (DMG)	Télécharger la bêta Mac (DMG)	Mac 베타 다운로드 (DMG)	Descargar beta para Mac (DMG)
 macOS {0}+ · Apple 芯片与 Intel	macOS {0}+ · Apple silicon and Intel	macOS {0}+ · Puce Apple et Intel	macOS {0} 이상 · Apple Silicon 및 Intel	macOS {0} o posterior · Chip de Apple e Intel
@@ -142,7 +141,6 @@ Hyperliquid · 合约标记价	Hyperliquid · Perpetual mark price	Hyperliquid �
 收到 {0}	Received {0}	Reçu à {0}	수신 {0}	Recibido a las {0}
 查看走势	View chart	Voir le graphique	차트 보기	Ver gráfico
 本次浏览走势	Chart for this session	Graphique de cette session	이번 세션의 차트	Gráfico de esta sesión
-播放自动演示	Play autoplay	Lancer la démo automatique	자동 데모 재생	Reproducir demo automática
 下载	Download	Télécharger	다운로드	Descargar
 24h {0}	24h {0}	24 h {0}	24시간 {0}	24 h {0}
 两种方式，	Two ways to	Deux façons de	두 가지 방법으로	Dos formas de
@@ -162,7 +160,6 @@ NOSCE 会员	NOSCE membership	Abonnement NOSCE	NOSCE 멤버십	Membresía NOSCE
 看走势，	See the trend,	Suivez la tendance,	차트를 보고	Mira la tendencia,
 也能画趋势线。	and draw it.	et tracez vos lignes.	추세선도 그려 보세요.	y dibújala.
 向左拖动 K 线，为最新行情留出右侧空间。选择「画线」，点两个位置或按住拖动，画出一条线段。	Drag the candles left to leave room on the right. Choose Draw, then tap two points or drag to place a segment.	Faites glisser les bougies vers la gauche. Choisissez Tracer, puis touchez deux points ou faites glisser.	캔들을 왼쪽으로 끌어 오른쪽 여백을 만드세요. 그리기를 누른 후 두 점을 탭하거나 끌어서 선분을 그리세요.	Desliza las velas a la izquierda. Elige Dibujar y toca dos puntos o arrastra para trazar un segmento.
-播放示范	Play demo	Voir la démo	예시 재생	Ver demostración
 在图中点两个位置，或直接拖画。	Tap two points or drag to draw.	Touchez deux points ou faites glisser.	두 점을 누르거나 끌어서 그리세요.	Toca dos puntos o arrastra para dibujar.
 已退出绘制。	Drawing canceled.	Tracé annulé.	그리기를 취소했습니다.	Dibujo cancelado.
 趋势线已绘制。	Trend line drawn.	Ligne de tendance tracée.	추세선을 그렸습니다.	Línea de tendencia trazada.
@@ -175,11 +172,7 @@ BTC / USD · 15 分钟	BTC / USD · 15 min	BTC / USD · 15 min	BTC / USD · 15�
 示例行情	Sample quotes	Cours d’exemple	예시 시세	Cotizaciones de ejemplo
 Android 测试版	Android beta	Bêta Android	Android 베타	Beta de Android
 连接两个 K 线低点，拖动端点调整，再删除趋势线。	Connect two candle lows, drag an endpoint, then delete the trend line.	Reliez deux creux des bougies, déplacez une extrémité, puis supprimez la ligne.	캔들 저점 두 개를 연결하고 끝점을 끈 다음 추세선을 삭제합니다.	Une dos mínimos de las velas, arrastra un extremo y borra la línea de tendencia.
-沿两个 K 线低点画出趋势线。	Draw a trend line through two candle lows.	Tracez une ligne reliant deux creux.	캔들 저점 두 개를 이어 추세선을 그립니다.	Traza la línea entre dos mínimos de las velas.
-拖动右端点到相邻低点。	Drag the right endpoint to the nearby low.	Déplacez l’extrémité droite vers le creux voisin.	오른쪽 끝점을 인접한 저점으로 끕니다.	Arrastra el extremo derecho al mínimo cercano.
 端点已调整。	Endpoint adjusted.	Extrémité ajustée.	끝점을 조정했습니다.	Extremo ajustado.
 趋势线已删除。	Trend line deleted.	Ligne de tendance supprimée.	추세선을 삭제했습니다.	Línea de tendencia eliminada.
-示范已暂停。	Demo paused.	Démo en pause.	데모를 일시 중지했습니다.	Demostración en pausa.
-暂停示范	Pause demo	Mettre la démo en pause	데모 일시 중지	Pausar demostración
 删除	Delete	Supprimer	삭제	Eliminar
 购买 Island Pro	Buy Island Pro	Acheter Island Pro	Island Pro 구매	Comprar Island Pro
