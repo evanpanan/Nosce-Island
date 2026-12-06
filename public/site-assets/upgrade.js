@@ -46,11 +46,12 @@
         radius: 0.65 + Math.random() * 1.05,
       };
     });
+    const color = getComputedStyle(stage).getPropertyValue("--upgrade-particle-color").trim();
     const started = performance.now();
     function draw(time) {
       const fraction = Math.min((time - started) / 440, 1);
       context.clearRect(0, 0, width, height);
-      context.fillStyle = "#d2edcc";
+      context.fillStyle = color;
       context.globalAlpha = Math.sin(fraction * Math.PI) * 0.68;
       for (const dot of dots) {
         context.beginPath();

@@ -192,13 +192,20 @@
   outline-offset: 3px;
 }
 .upgrade-stage {
+  --nosce-accent: #ef4444;
+  --nosce-mark: #ff7478;
+  --upgrade-particle-color: #d2edcc;
+  --upgrade-grid-color: #b6ceb9;
   min-width: 0;
   position: relative;
   z-index: 0;
   isolation: isolate;
   display: grid;
+  grid-template-rows: auto minmax(min-content, 1fr) auto;
   place-items: center;
-  height: clamp(280px, 26vw, 340px);
+  gap: 12px;
+  min-height: clamp(280px, 26vw, 340px);
+  padding: 20px;
   border-radius: 20px;
   overflow: hidden;
   border: 1px solid #355747;
@@ -213,11 +220,18 @@
   z-index: -1;
   inset: 0;
   opacity: 0;
-  background: radial-gradient(ellipse at 33% 64%, #51735a 0, transparent 74%);
+  background:
+    radial-gradient(ellipse at 73% 36%, color-mix(in srgb, var(--nosce-accent) 54%, transparent) 0, transparent 72%),
+    linear-gradient(140deg, #291319, #53242a);
   transition: opacity 440ms ease-out;
 }
+[data-plan="nosce"] .upgrade-stage {
+  --upgrade-particle-color: var(--nosce-mark);
+  --upgrade-grid-color: #eeb3bc;
+  border-color: #8a454d;
+}
 [data-plan="nosce"] .upgrade-stage::before {
-  opacity: 0.65;
+  opacity: 1;
 }
 .upgrade-grid {
   position: absolute;
@@ -225,14 +239,12 @@
   z-index: -1;
   opacity: 0.38;
   transform: rotate(-11deg);
-  background: radial-gradient(circle, #b6ceb9 0 0.7px, transparent 1px) 0 0/12px
+  background: radial-gradient(circle, var(--upgrade-grid-color) 0 0.7px, transparent 1px) 0 0/12px
     12px;
   mask-image: radial-gradient(ellipse at 50% 48%, #000 4%, transparent 65%);
 }
 .upgrade-stage .stage-label {
-  position: absolute;
-  top: 21px;
-  left: 22px;
+  justify-self: start;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -253,7 +265,7 @@
   background: #adc6b485;
 }
 .stage-pass {
-  width: min(calc(100% - 42px), 333px);
+  width: min(100%, 333px);
   padding: 17px;
   border: 1px solid #b4c8b17a;
   border-radius: 17px;
@@ -266,8 +278,32 @@
     border-color 360ms ease;
 }
 [data-plan="nosce"] .stage-pass {
-  background: #284a3bed;
-  border-color: #b4d0ab9c;
+  background: #55282eef;
+  border-color: #ef777799;
+  box-shadow:
+    0 27px 53px -23px #25080eb3,
+    0 1px 0 #ffb5b336 inset;
+}
+[data-plan="nosce"] :is(.upgrade-stage .stage-label, .pass-header small, .pass-lifetime, .stage-caption) {
+  color: #ffdedc;
+}
+[data-plan="nosce"] .upgrade-stage .stage-label span:first-child {
+  background: var(--nosce-mark);
+}
+[data-plan="nosce"] .stage-divider {
+  background: #eeb3bc85;
+}
+[data-plan="nosce"] .pass-icon {
+  background: #ffd0cd;
+}
+[data-plan="nosce"] .pass-icon svg {
+  stroke: #a52c33;
+}
+[data-plan="nosce"] .pass-lifetime {
+  border-color: #df858b;
+}
+[data-plan="nosce"] .pass-row {
+  border-top-color: #f5b9ba45;
 }
 .pass-header {
   display: grid;
@@ -283,6 +319,7 @@
 }
 .pass-header strong {
   font-size: 16px;
+  overflow-wrap: anywhere;
 }
 .pass-header small {
   font-size: 11px;
@@ -333,9 +370,6 @@
   font-size: 10px;
 }
 .stage-caption {
-  position: absolute;
-  bottom: 20px;
-  max-width: calc(100% - 28px);
   text-align: center;
   font-size: 10px;
   letter-spacing: 0.05em;
@@ -354,13 +388,21 @@
     gap: 24px;
   }
   .upgrade-stage {
-    height: 315px;
+    min-height: 315px;
   }
   .upgrade-panel {
     min-height: 125px;
   }
 }
 @media (max-width: 590px) {
+  .pass-header {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 6px;
+  }
+  .pass-lifetime {
+    grid-column: 2;
+    justify-self: start;
+  }
   .pricing-plans .pricing-grid {
     grid-template-columns: 1fr;
     gap: 20px;
@@ -375,11 +417,11 @@
     padding: 16px;
   }
   .upgrade-stage {
-    height: 286px;
+    min-height: 286px;
+    padding: 14px 12px;
     border-radius: 15px;
   }
   .stage-pass {
-    width: calc(100% - 24px);
     padding: 11px;
   }
   .pass-row {
