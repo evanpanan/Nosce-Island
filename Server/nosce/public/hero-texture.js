@@ -5,8 +5,47 @@
     const wash = document.createElement('div');
     wash.className = 'hero-wash';
     wash.setAttribute('aria-hidden', 'true');
+    const ridges = document.createElement('canvas');
+    wash.append(ridges);
     hero.classList.add('hero-wash-host');
     hero.prepend(wash);
+
+    const context = ridges.getContext('2d');
+    function drawRidges() {
+      if (!context) return;
+      const {width, height} = wash.getBoundingClientRect();
+      if (!width || !height) return;
+      const ratio = Math.min(devicePixelRatio || 1, 2);
+      ridges.width = Math.ceil(width * ratio);
+      ridges.height = Math.ceil(height * ratio);
+      context.scale(ratio, ratio);
+
+      const ink = context.createLinearGradient(0, height * .16, width, height * .75);
+      ink.addColorStop(0, 'rgba(48,100,76,.035)');
+      ink.addColorStop(.52, 'rgba(48,100,76,.22)');
+      ink.addColorStop(.79, 'rgba(48,100,76,.32)');
+      ink.addColorStop(1, 'rgba(48,100,76,.12)');
+      context.strokeStyle = ink;
+      context.lineWidth = .85;
+
+      for (let line = 0; line < 16; line++) {
+        const depth = line / 15;
+        context.beginPath();
+        for (let x = -4; x <= width + 6; x += 5) {
+          const across = x / width;
+          const swell = Math.sin(across * 9.5 + depth * .55 - .68);
+          const crest = Math.cos(across * 16 + depth * .95 + .4);
+          const y = height * (.28 + depth * .39 + across * .075
+            + swell * (.073 + .028 * depth) + crest * (.025 + .015 * depth));
+          if (x === -4) context.moveTo(x, y);
+          else context.lineTo(x, y);
+        }
+        context.stroke();
+      }
+    }
+    new ResizeObserver(drawRidges).observe(wash);
+    drawRidges();
+
     let frame = 0;
     let x = 0;
     let y = 0;
@@ -16,19 +55,22 @@
       wash.style.removeProperty('--wash-x');
       wash.style.removeProperty('--wash-y');
     }
-    hero.addEventListener('pointermove', event => {
-      if (!motion.matches || event.pointerType !== 'mouse') return;
+    function moveWash(event) {
+      if (!motion.matches || (event.type === 'pointermove' && event.pointerType !== 'mouse')) return;
       x = event.clientX;
       y = event.clientY;
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
         const box = hero.getBoundingClientRect();
-        wash.style.setProperty('--wash-x', ((x - box.left) / box.width - .5) * 138 + 'px');
-        wash.style.setProperty('--wash-y', ((y - box.top) / box.height - .5) * 80 + 'px');
+        wash.style.setProperty('--wash-x', ((x - box.left) / box.width - .5) * 30 + 'px');
+        wash.style.setProperty('--wash-y', ((y - box.top) / box.height - .5) * 20 + 'px');
       });
-    }, {passive:true});
-    hero.addEventListener('pointerleave', resetWash);
+    }
+    hero.addEventListener('pointermove', moveWash, {passive:true});
+    hero.addEventListener('pointerdown', moveWash, {passive:true});
+    hero.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse') resetWash(); });
+    hero.addEventListener('pointercancel', resetWash);
     motion.addEventListener('change', resetWash);
   }
 
