@@ -85,9 +85,12 @@ struct MacMainView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HSplitView {
-                trendPane.frame(minWidth: 415, idealWidth: 660, maxWidth: .infinity)
-                instrumentsPane.frame(minWidth: 310, idealWidth: 355, maxWidth: 520)
+            GeometryReader { geometry in
+                HStack(spacing: 0) {
+                    trendPane.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    Divider()
+                    instrumentsPane.frame(width: min(440, max(294, geometry.size.width * 0.33)))
+                }
             }
             if store.removal != nil || updates.available != nil {
                 Divider()
@@ -120,15 +123,11 @@ struct MacMainView: View {
 
     private var trendPane: some View {
         let item = displayedTrend
-        return GeometryReader { geometry in
-            ScrollView {
-                MarketTrendView(item: item, range: $trendRange, plotHeight: max(250, geometry.size.height - 183),
-                                redUp: store.redUp)
-                    .id(item.id)
-                    .padding(24)
-            }
-        }
-        .background(Color(nsColor: .windowBackgroundColor))
+        return MarketTrendView(item: item, range: $trendRange, plotHeight: nil, redUp: store.redUp)
+            .id(item.id)
+            .padding(20)
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private var instrumentsPane: some View {
@@ -411,6 +410,7 @@ struct MacFloatingView: View {
 struct MacSettingsView: View {
     @AppStorage(IslandLanguage.preference) private var language = "system"
     @ObservedObject var store: MacMarketStore
+    @State private var showFeedback = false
     var body: some View {
         Form {
             Section(tr("显示", "Display")) {
@@ -444,8 +444,13 @@ struct MacSettingsView: View {
                 Text(tr("后台需授权这台 Mac 的编号。IEX 个人测试资格与 Pro 分开。", "Authorize this Mac's ID in the admin console. Personal IEX testing is separate from Pro.")).font(.caption).foregroundStyle(.secondary)
                 Button(tr("重新检查", "Check again")) { Task { await store.commerce.refresh(); store.reloadCatalog() } }
             }
+            Section {
+                Button { showFeedback = true } label: { Label(tr("意见反馈", "Feedback"), systemImage: "bubble.left") }
+            }
             Section { Text("Nosce Island · Mac " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")).font(.caption).foregroundStyle(.secondary) }
-        }.formStyle(.grouped).frame(width: 480, height: 650).onAppear { store.refreshLoginStatus() }
+        }.formStyle(.grouped).frame(width: 480, height: 650)
+            .sheet(isPresented: $showFeedback) { NavigationStack { IslandFeedbackView() } }
+            .onAppear { store.refreshLoginStatus() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.refreshLoginStatus() }
     }
 }

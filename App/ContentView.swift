@@ -440,6 +440,7 @@ struct ContentView: View {
                 NavigationLink { widgetHelp } label: { Label(tr("桌面小组件", "Home Screen widgets"), systemImage: "square.grid.2x2") }
                 NavigationLink { marketDetails } label: { Label(tr("行情与更新", "Market & updates"), systemImage: "waveform.path") }
                 NavigationLink { personalTesting } label: { Label(tr("美股个人测试", "Personal US testing"), systemImage: "person.crop.circle") }
+                NavigationLink { IslandFeedbackView() } label: { Label(tr("意见反馈", "Feedback"), systemImage: "bubble.left") }
                 NavigationLink { about } label: { Label(tr("关于", "About"), systemImage: "info.circle") }
             }
         }.navigationTitle(tr("设置", "Settings"))

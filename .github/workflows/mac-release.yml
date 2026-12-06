@@ -50,6 +50,8 @@ jobs:
 
           Nosce Island checks for updates automatically. The main window shows an Update button along the bottom when a compatible release is available, with progress and retry in the same place.
 
+          The Mac window gives more room to the chart without a middle scrollbar. Candlesticks support pointer-centered wheel zoom, horizontal panning, MA and Bollinger overlays, and a separate MACD pane. Settings includes a feedback form.
+
           Remove an asset and use Undo to restore its original position. A drop target opens a small gap as you reorder the watchlist. Versions before Beta 14 need a one-time DMG upgrade.
 
           **Apple silicon and Intel — one Universal package. macOS 13 or later.**

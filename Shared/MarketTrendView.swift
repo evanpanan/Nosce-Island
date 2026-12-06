@@ -4,7 +4,7 @@ import Charts
 struct MarketTrendView: View {
     let item: Instrument
     @Binding var range: MarketTrendRange
-    var plotHeight: CGFloat = 230
+    var plotHeight: CGFloat? = 230
     var redUp = false
     #if os(macOS)
     @AppStorage("mac.trendCandlesticks") private var candlesticks = false
@@ -60,10 +60,16 @@ struct MarketTrendView: View {
                 case .complete(let history):
                     let points = candlesticks ? history.filter { $0.candle != nil } : history
                     if let first = points.first, let last = points.last, points.count >= (candlesticks ? 1 : 2) {
-                        MarketTrendPlot(points: points, first: first, last: last, range: range,
-                                        marketName: marketName, currencySuffix: currencySuffix,
-                                        plotHeight: plotHeight, candlesticks: candlesticks, redUp: redUp)
-                            .id(candlesticks)
+                        #if os(macOS)
+                        if candlesticks {
+                            MacCandleChart(points: points, range: range, currencySuffix: currencySuffix, redUp: redUp)
+                                .id(range)
+                        } else {
+                            linePlot(points: points, first: first, last: last)
+                        }
+                        #else
+                        linePlot(points: points, first: first, last: last)
+                        #endif
                     } else {
                         message(candlesticks
                             ? tr("所选周期内的已收盘 K 线不足", "Not enough completed candles in this period")
@@ -93,6 +99,11 @@ struct MarketTrendView: View {
         }
     }
 
+    private func linePlot(points: [MarketTrendPoint], first: MarketTrendPoint, last: MarketTrendPoint) -> some View {
+        MarketTrendPlot(points: points, first: first, last: last, range: range,
+                        marketName: marketName, currencySuffix: currencySuffix, plotHeight: plotHeight)
+    }
+
     private func message(_ text: String) -> some View {
         VStack(spacing: 10) {
             Text(text).foregroundStyle(.secondary)
@@ -109,19 +120,16 @@ private struct MarketTrendPlot: View {
     let range: MarketTrendRange
     let marketName: String
     let currencySuffix: String
-    let plotHeight: CGFloat
-    let candlesticks: Bool
-    let redUp: Bool
+    let plotHeight: CGFloat?
     @State private var hovered: MarketTrendPoint?
 
     private var xDomain: ClosedRange<Date> {
-        let padding = candlesticks ? range.candleDuration * 0.5 : 0
-        return first.time.addingTimeInterval(-padding)...last.time.addingTimeInterval(padding)
+        first.time...last.time
     }
 
     private var yDomain: ClosedRange<Double> {
-        let low = points.map { candlesticks ? $0.candle?.low ?? $0.close : $0.close }.min() ?? last.close
-        let high = points.map { candlesticks ? $0.candle?.high ?? $0.close : $0.close }.max() ?? last.close
+        let low = points.map(\.close).min() ?? last.close
+        let high = points.map(\.close).max() ?? last.close
         let inset = high == low ? high * 0.005 : (high - low) * 0.08
         return max(0, low - inset)...(high + inset)
     }
@@ -157,25 +165,19 @@ private struct MarketTrendPlot: View {
     private var chart: some View {
         Chart {
             ForEach(points) { point in
-                if candlesticks, let candle = point.candle {
-                    candleMarks(point, candle: candle)
-                } else if !candlesticks {
-                    LineMark(x: .value(tr("时间", "Time"), point.time),
-                             y: .value(tr("收盘价", "Close"), point.close))
-                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                        .foregroundStyle(MarketPalette.accent)
-                }
+                LineMark(x: .value(tr("时间", "Time"), point.time),
+                         y: .value(tr("收盘价", "Close"), point.close))
+                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    .foregroundStyle(MarketPalette.accent)
             }
             if let hovered {
                 RuleMark(x: .value(tr("时间", "Time"), hovered.time))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3])).foregroundStyle(.secondary)
                 RuleMark(y: .value(tr("收盘价", "Close"), hovered.close))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3])).foregroundStyle(.secondary)
-                if !candlesticks {
-                    PointMark(x: .value(tr("时间", "Time"), hovered.time),
-                              y: .value(tr("收盘价", "Close"), hovered.close))
-                        .symbolSize(42).foregroundStyle(MarketPalette.accent)
-                }
+                PointMark(x: .value(tr("时间", "Time"), hovered.time),
+                          y: .value(tr("收盘价", "Close"), hovered.close))
+                    .symbolSize(42).foregroundStyle(MarketPalette.accent)
             }
         }
         .chartXScale(domain: xDomain)
@@ -183,64 +185,20 @@ private struct MarketTrendPlot: View {
         .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) }
         .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
         .frame(height: plotHeight)
-        .accessibilityLabel(candlesticks
-            ? tr("\(marketName) \(range.label) K 线图", "\(marketName) candlestick chart for \(range.label)")
-            : tr("\(marketName) \(range.label) 历史收盘价", "\(marketName) historical closes for \(range.label)"))
-    }
-
-    @ChartContentBuilder
-    private func candleMarks(_ point: MarketTrendPoint, candle: MarketTrendPoint.Candle) -> some ChartContent {
-        let start = point.time.addingTimeInterval(-range.candleDuration * 0.31)
-        let end = point.time.addingTimeInterval(range.candleDuration * 0.31)
-        let color = candleColor(open: candle.open, close: point.close)
-        RuleMark(x: .value(tr("时间", "Time"), point.time),
-                 yStart: .value(tr("最低", "Low"), candle.low), yEnd: .value(tr("最高", "High"), candle.high))
-            .lineStyle(StrokeStyle(lineWidth: 1)).foregroundStyle(color)
-        if candle.open == point.close {
-            RuleMark(xStart: .value(tr("时间", "Time"), start), xEnd: .value(tr("时间", "Time"), end),
-                     y: .value(tr("收盘价", "Close"), point.close))
-                .lineStyle(StrokeStyle(lineWidth: 1)).foregroundStyle(color)
-        } else {
-            RectangleMark(xStart: .value(tr("时间", "Time"), start), xEnd: .value(tr("时间", "Time"), end),
-                          yStart: .value(tr("价格", "Price"), min(candle.open, point.close)),
-                          yEnd: .value(tr("价格", "Price"), max(candle.open, point.close)))
-                .foregroundStyle(color)
-        }
+        .accessibilityLabel(tr("\(marketName) \(range.label) 历史收盘价", "\(marketName) historical closes for \(range.label)"))
     }
 
     private func readout(_ point: MarketTrendPoint) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            if candlesticks, let candle = point.candle {
-                HStack(spacing: 10) {
-                    priceCell(tr("开盘", "Open"), candle.open)
-                    priceCell(tr("最高", "High"), candle.high)
-                    priceCell(tr("最低", "Low"), candle.low)
-                    priceCell(tr("收盘", "Close"), point.close)
-                }
-            } else {
-                Text(price(point.close) + currencySuffix).font(.title2.monospacedDigit().weight(.semibold))
-            }
+            Text(price(point.close) + currencySuffix).font(.title2.monospacedDigit().weight(.semibold))
             Text((hovered != nil ? tr("收盘时间", "Close time") : tr("最近收盘", "Latest close"))
-                 + " · " + point.time.formatted(date: .abbreviated, time: .shortened)
-                 + (candlesticks && !currencySuffix.isEmpty ? " ·" + currencySuffix : ""))
+                 + " · " + point.time.formatted(date: .abbreviated, time: .shortened))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
-    }
-
-    private func priceCell(_ label: String, _ value: Double) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
-            Text(price(value)).font(.subheadline.monospacedDigit().weight(.semibold))
-                .lineLimit(1).minimumScaleFactor(0.75)
-        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func price(_ value: Double) -> String {
         value.formatted(.number.precision(.significantDigits(1...12)))
     }
 
-    private func candleColor(open: Double, close: Double) -> Color {
-        guard open != close else { return .secondary }
-        return (redUp ? close < open : close > open) ? MarketPalette.accent : MarketPalette.loss
-    }
 }

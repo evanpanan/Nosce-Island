@@ -8,5 +8,5 @@ swiftc Mac/MacWatchlist.swift Shared/WatchlistRemoval.swift Tests/Mac/WatchlistC
 swiftc Mac/MacUpdateRelease.swift Tests/Mac/UpdateChecks.swift -o "$task_bin/update-checks"
 "$task_bin/update-checks"
 
-swiftc Shared/IslandLanguage.swift Shared/MarketTrendHistory.swift Tests/Mac/TrendChecks.swift -o "$task_bin/trend-checks"
+swiftc Shared/IslandLanguage.swift Shared/IslandQuote.swift Shared/MarketPalette.swift Shared/MarketTrendHistory.swift Mac/MacCandleChart.swift Tests/Mac/TrendChecks.swift -o "$task_bin/trend-checks"
 "$task_bin/trend-checks"

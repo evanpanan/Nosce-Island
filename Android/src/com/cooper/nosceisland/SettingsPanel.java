@@ -108,6 +108,8 @@ final class SettingsPanel extends ScrollView {
         divider(tools);
         addAction(tools, IslandLanguage.text(activity, "检查更新"), ui.text(AndroidUpdates.versionName(activity), 12, ui.secondary, false),
                 () -> AndroidUpdates.check(activity, true));
+        divider(tools);
+        addAction(tools, IslandLanguage.text(activity, "意见反馈"), null, () -> new FeedbackDialog(activity, ui).show());
     }
 
     boolean overlayPermissionPending() {

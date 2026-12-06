@@ -11,8 +11,8 @@ import AppKit
         let locale = IslandLanguage.locale(for: language)
         Window("Nosce Island", id: "watchlist") {
             MacMainView(store: store).environmentObject(updates).environment(\.locale, locale).preferredColorScheme(store.colorScheme)
-                .frame(minWidth: 750, minHeight: 480).task { startWatching() }
-        }.defaultSize(width: 1050, height: 650)
+                .frame(minWidth: 850, minHeight: 525).task { startWatching() }
+        }.defaultSize(width: 1180, height: 700)
             .commands { CommandGroup(replacing: .appSettings) {
                 Button(tr("设置…", "Settings…")) { openWindow(id: "preferences") }
                     .keyboardShortcut(",", modifiers: [.command])
