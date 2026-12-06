@@ -235,6 +235,15 @@ struct Instrument: Codable, Identifiable, Hashable {
         self.currency = currency; self.provider = provider; self.region = region
         settlementCurrency = settlement; exchange = ""; delaySeconds = 0
     }
+    var quoteSourceName: String {
+        if id.hasPrefix("bn:") { return "Binance Futures" }
+        if id.hasPrefix("hl:") { return "Hyperliquid" }
+        switch provider {
+        case "alpaca": return "Alpaca IEX"
+        case "twelvedata": return "Twelve Data"
+        default: return "—"
+        }
+    }
     var typeLabel: String {
         switch market {
         case "US": return tr("美股", "US stock")
@@ -245,6 +254,71 @@ struct Instrument: Codable, Identifiable, Hashable {
     }
 }
 
+
+enum MarketSort: String, CaseIterable, Identifiable {
+    case marketCap, turnover
+
+    var id: Self { self }
+    var label: String {
+        switch self {
+        case .marketCap: return tr("市值", "Market cap")
+        case .turnover: return tr("24h 成交额", "24h turnover")
+        }
+    }
+}
+
+struct MarketRankings: Codable {
+    let updatedAt: TimeInterval
+    let marketCap: [String: Double]
+    let turnover: [String: Double]
+
+    private static let cacheKey = "market-rankings-v1"
+    private static let empty = Self(updatedAt: 0, marketCap: [:], turnover: [:])
+
+    @MainActor static func cached() -> Self {
+        guard let data = UserDefaults.standard.data(forKey: cacheKey),
+              let decoded = try? JSONDecoder().decode(Self.self, from: data),
+              Date().timeIntervalSince1970 - decoded.updatedAt < 1800 else { return .empty }
+        return decoded
+    }
+
+    @MainActor static func refresh() async -> Self {
+        let current = cached()
+        guard Date().timeIntervalSince1970 - current.updatedAt >= 300 else { return current }
+        do {
+            let url = URL(string: "https://island.nosce.xyz/api/public/market-rankings")!
+            let request = URLRequest(url: url, timeoutInterval: 22)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            try Task.checkCancellation()
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return current }
+            let next = try JSONDecoder().decode(Self.self, from: data)
+            UserDefaults.standard.set(data, forKey: cacheKey)
+            return next
+        } catch { return current }
+    }
+
+    func value(for item: Instrument, by sort: MarketSort) -> Double? {
+        let amount = (sort == .marketCap ? marketCap : turnover)[item.id]
+        guard let amount, amount.isFinite, amount >= 0 else { return nil }
+        return amount
+    }
+
+    func ordered(_ items: [Instrument], by sort: MarketSort) -> [Instrument] {
+        items.sorted { lhs, rhs in
+            let first = value(for: lhs, by: sort) ?? -1
+            let second = value(for: rhs, by: sort) ?? -1
+            if first != second { return first > second }
+            if lhs.symbol != rhs.symbol { return lhs.symbol < rhs.symbol }
+            return lhs.id < rhs.id
+        }
+    }
+
+    func label(for item: Instrument, by sort: MarketSort) -> String {
+        guard let amount = value(for: item, by: sort) else { return "—" }
+        let currency = sort == .turnover && item.id.hasPrefix("bn:") ? "USDT" : "USD"
+        return amount.formatted(.number.notation(.compactName).precision(.fractionLength(0...2))) + " " + currency
+    }
+}
 
 // Public foreground quotes are independent of Nosce's APNs and purchase services.
 // No credentials, fake quotes, local timers pretending to be live, or user setup.

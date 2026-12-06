@@ -103,18 +103,6 @@ final class SettingsPanel extends ScrollView {
             WatchWidget.renderAll(activity);
         });
 
-        LinearLayout sources = group(body, IslandLanguage.text(activity, "行情数据源"));
-        addAction(sources, IslandLanguage.text(activity, "行情数据源"), null, () -> {
-            StringBuilder text = new StringBuilder();
-            for (String id : new MarketData(activity).watchlist()) {
-                if (text.length() > 0) text.append("\n");
-                text.append(new MarketData.Asset(id).symbol).append(" · ").append(MarketData.source(id))
-                        .append(" · ").append(IslandLanguage.text(activity, "合约标记价"));
-            }
-            new android.app.AlertDialog.Builder(activity).setTitle(IslandLanguage.text(activity, "行情数据源"))
-                    .setMessage(text).setPositiveButton(android.R.string.ok, null).show();
-        });
-
         LinearLayout tools = group(body, IslandLanguage.text(activity, "桌面与更新"));
         addAction(tools, IslandLanguage.text(activity, "添加桌面小组件"), null, () -> WidgetSetup.show(activity));
         divider(tools);

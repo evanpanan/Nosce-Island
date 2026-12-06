@@ -104,6 +104,57 @@ final class MarketData {
         }
     }
 
+    enum MarketSort {
+        MARKET_CAP("marketCap", "市值"), TURNOVER("turnover", "24h 成交额");
+
+        final String key;
+        final String label;
+        MarketSort(String key, String label) { this.key = key; this.label = label; }
+    }
+
+    static final class Rankings {
+        final JSONObject snapshot;
+        Rankings(JSONObject snapshot) { this.snapshot = snapshot; }
+
+        double value(Asset asset, MarketSort sort) {
+            JSONObject values = snapshot.optJSONObject(sort.key);
+            String key = isBinance(asset.id) ? asset.id : "hl:" + asset.id;
+            double amount = values == null ? -1 : values.optDouble(key, -1);
+            return Double.isFinite(amount) && amount >= 0 ? amount : -1;
+        }
+
+        String label(Asset asset, MarketSort sort, Locale locale) {
+            double amount = value(asset, sort);
+            if (amount < 0) return "—";
+            android.icu.text.CompactDecimalFormat compact = android.icu.text.CompactDecimalFormat.getInstance(
+                    locale, android.icu.text.CompactDecimalFormat.CompactStyle.SHORT);
+            compact.setMaximumSignificantDigits(4);
+            return compact.format(amount) + (sort == MarketSort.TURNOVER && isBinance(asset.id) ? " USDT" : " USD");
+        }
+
+        boolean recentFor(long seconds) {
+            long age = System.currentTimeMillis() / 1000 - snapshot.optLong("updatedAt");
+            return age >= 0 && age < seconds;
+        }
+    }
+
+    Rankings cachedRankings() {
+        Rankings cached = new Rankings(readObject(preferences.getString("rankings", "{}")));
+        return cached.recentFor(1800) ? cached : new Rankings(new JSONObject());
+    }
+
+    Rankings refreshRankings() {
+        Rankings cached = cachedRankings();
+        if (cached.recentFor(300)) return cached;
+        try {
+            String body = response("https://island.nosce.xyz/api/public/market-rankings", null, 22_000);
+            Rankings latest = new Rankings(new JSONObject(body));
+            if (!latest.recentFor(1800)) return cached;
+            preferences.edit().putString("rankings", body).apply();
+            return latest;
+        } catch (IOException | JSONException ignored) { return cached; }
+    }
+
     static final class Quote {
         final double price;
         final Double change, movement;
@@ -427,10 +478,14 @@ final class MarketData {
     }
 
     private static String response(String url, String payload) throws IOException {
+        return response(url, payload, 4_000);
+    }
+
+    private static String response(String url, String payload, int readTimeout) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         try {
             connection.setConnectTimeout(3_000);
-            connection.setReadTimeout(4_000);
+            connection.setReadTimeout(readTimeout);
             connection.setInstanceFollowRedirects(false);
             if (payload != null) {
                 connection.setRequestMethod("POST");

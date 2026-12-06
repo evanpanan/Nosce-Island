@@ -75,6 +75,8 @@ struct MacMainView: View {
     @EnvironmentObject private var updates: MacUpdateStore
     @State private var search = ""
     @State private var market = "All"
+    @AppStorage("marketSort") private var marketSort = MarketSort.marketCap
+    @State private var rankings = MarketRankings.cached()
     @State private var dragging: String?
     @State private var dropTarget: String?
     @State private var showMembership = false
@@ -111,6 +113,8 @@ struct MacMainView: View {
             .onAppear(perform: filterMarkets)
             .onChange(of: search) { _ in filterMarkets() }
             .onChange(of: market) { _ in filterMarkets() }
+            .onChange(of: marketSort) { _ in filterMarkets() }
+            .onChange(of: rankings.updatedAt) { _ in filterMarkets() }
             .onChange(of: store.catalogRevision) { _ in filterMarkets() }
             .task(id: readyVersion) {
                 showUpdateReminder = false
@@ -286,7 +290,17 @@ struct MacMainView: View {
                 Text(tr("加密", "Crypto")).tag("Crypto")
                 Text(tr("合约", "Contracts")).tag("Contracts")
                 Text(tr("美股", "US")).tag("US")
-            }.pickerStyle(.segmented).labelsHidden().padding(16)
+            }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 16).padding(.top, 12)
+            HStack {
+                Picker(tr("排序", "Sort by"), selection: $marketSort) {
+                    ForEach(MarketSort.allCases) { sort in Text(sort.label).tag(sort) }
+                }.fixedSize()
+                Spacer(minLength: 4)
+                if marketSort == .marketCap {
+                    Text("CoinLore").font(.caption2).foregroundStyle(.secondary)
+                        .accessibilityLabel(tr("加密市值来源 · CoinLore", "Crypto market caps · CoinLore"))
+                }
+            }.padding(.horizontal, 16).padding(.vertical, 8)
             if store.loadingCatalog {
                 ProgressView().controlSize(.small)
                     .frame(maxWidth: .infinity).padding(.bottom, 8)
@@ -307,6 +321,8 @@ struct MacMainView: View {
                                 Text([item.name == item.symbol ? "" : item.name, item.typeLabel, item.exchange]
                                     .filter { !$0.isEmpty }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                Text(rankings.label(for: item, by: marketSort))
+                                    .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 4)
                         }.contentShape(Rectangle())
@@ -321,14 +337,15 @@ struct MacMainView: View {
                 Text(tr("没有匹配结果", "No matches")).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).padding()
             }
-        }
+        }.task { rankings = await MarketRankings.refresh() }
     }
 
     private func filterMarkets() {
-        matches = store.catalog.filter { item in
+        let filtered = store.catalog.filter { item in
             (market == "All" || item.market == market) && (search.isEmpty ||
                 [item.symbol, item.name, item.id].joined(separator: " ").localizedCaseInsensitiveContains(search))
         }
+        matches = rankings.ordered(filtered, by: marketSort)
     }
 }
 

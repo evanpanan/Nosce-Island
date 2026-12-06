@@ -12,6 +12,8 @@ struct ContentView: View {
     @AppStorage("appearanceV1") private var appearance = "dark"
     @State private var search = ""
     @State private var market = "All"
+    @AppStorage("marketSort") private var marketSort = MarketSort.marketCap
+    @State private var rankings = MarketRankings.cached()
     @State private var activityActionPending = false
     @State private var endingWatch = false
     @State private var activityError: String?
@@ -231,29 +233,10 @@ struct ContentView: View {
                     Text(tr("本次浏览", "This visit")).font(.caption2).foregroundStyle(.tertiary)
                 }
             }
-            if store.activeSelected.contains(item.id) { quoteMetadata(item) }
+            Text(store.quotes[item.id]?.source ?? item.quoteSourceName)
+                .font(.caption2).foregroundStyle(.secondary)
         }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
-    }
-    private func quoteMetadata(_ item: Instrument) -> some View {
-        TimelineView(.periodic(from: .now, by: 5)) { context in
-            let quote = store.quotes[item.id]
-            let health = QuoteHealth(quote: quote, at: context.date, reconnecting: store.errors[item.id] != nil)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Label(health.label, systemImage: health == .outdated ? "clock" : "circle.fill")
-                        .foregroundStyle(health == .current ? MarketPalette.accent : Color.secondary)
-                    if let quote {
-                        Spacer(minLength: 4)
-                        Text(quote.lastReceivedLabel).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
-                    }
-                }
-                if let quote {
-                    let market = quoteNotes(quote)
-                    if !market.isEmpty { Text(market) }
-                }
-            }.font(.caption2).foregroundStyle(.secondary)
-        }
     }
     private func quoteNotes(_ quote: IslandQuote) -> String {
         var notes: [String] = []
@@ -274,7 +257,14 @@ struct ContentView: View {
         .navigationTitle(tr("市场", "Markets"))
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: tr("搜索代码或名称", "Symbol or name"))
         .scrollDismissesKeyboard(.interactively)
-        .refreshable { await store.refreshCatalog() }
+        .task(id: tab) {
+            if tab == 1 { rankings = await MarketRankings.refresh() }
+        }
+        .refreshable {
+            async let refreshedRankings = MarketRankings.refresh()
+            await store.refreshCatalog()
+            rankings = await refreshedRankings
+        }
     }
     private var marketPickerSection: some View {
         Section {
@@ -284,6 +274,11 @@ struct ContentView: View {
                 Text(tr("合约", "Perps")).tag("Contracts")
                 Text(tr("美股", "US")).tag("US")
             }.pickerStyle(.segmented)
+            Picker(tr("排序", "Sort by"), selection: $marketSort) {
+                ForEach(MarketSort.allCases) { sort in Text(sort.label).tag(sort) }
+            }.pickerStyle(.menu)
+        } footer: {
+            if marketSort == .marketCap { Text(tr("加密市值来源 · CoinLore", "Crypto market caps · CoinLore")) }
         }
     }
     private var stockMarketIsEmpty: Bool { market == "US" && store.stockNotice == nil && !store.catalog.contains { $0.market == market } }
@@ -323,10 +318,11 @@ struct ContentView: View {
           footer: { Text(store.isPro ? tr("灵动岛与小组件按此顺序显示。", "The Island and widgets follow this order.") : tr("第一位显示在灵动岛和小号小组件。", "The first asset appears in the Island and small widget.")) }
     }
     private var matchingAssets: [Instrument] {
-        store.catalog.filter { item in
+        let filtered = store.catalog.filter { item in
             guard market == "All" || item.market == market else { return false }
             return search.isEmpty || [item.id, item.symbol, item.name].joined(separator: " ").localizedCaseInsensitiveContains(search)
         }
+        return rankings.ordered(filtered, by: marketSort)
     }
     private var availableAssetsSection: some View {
         let matches = matchingAssets
@@ -354,7 +350,10 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.symbol).font(.headline).foregroundStyle(.primary)
                     Text(assetDescription(item)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    if saved && !store.activeSelected.contains(item.id) {
+                    if !saved {
+                        Text(rankings.label(for: item, by: marketSort))
+                            .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                    } else if !store.activeSelected.contains(item.id) {
                         Text(tr("已保留 · Pro 启用", "Saved · needs Pro")).font(.caption2).foregroundStyle(.secondary)
                     }
                 }
@@ -480,22 +479,6 @@ struct ContentView: View {
                 LabeledContent(tr("App 行情", "App feed")) { Text(store.connection).multilineTextAlignment(.trailing) }
                 LabeledContent(tr("灵动岛", "Dynamic Island"), value: store.activityRunning ? tr("已开启", "Active") : tr("未开启", "Inactive"))
                 if store.activityRunning { Text(store.lastActivityResult).font(.footnote).foregroundStyle(.secondary) }
-            }
-            Section(tr("行情来源", "Quote sources")) {
-                Text(tr("加密合约：Binance / Hyperliquid 标记价。美股：Alpaca IEX 仅供指定用户个人测试。", "Perpetuals use Binance / Hyperliquid mark prices. Alpaca IEX US stocks are restricted to personal testing."))
-                Text(tr("IEX 为单一交易所报价，涨跌以前一交易日 IEX 收盘价为基准，可能与全市场价格不同。", "IEX is a single-exchange feed. Changes use the previous IEX daily close and can differ from consolidated quotes.")).foregroundStyle(.secondary)
-                ForEach(store.savedInstruments) { item in
-                    LabeledContent(item.symbol) {
-                        if let quote = store.quotes[item.id] {
-                            Text(quote.source + " · " + quote.basisLabel)
-                        } else if let source = MarketTrendHistory.source(for: item.id) {
-                            Text(source + " · " + tr("合约标记价", "Perp mark price"))
-                        } else {
-                            Text("—")
-                        }
-                    }
-                }
-                Text(tr("轻点行情卡片可查看历史收盘走势和资产详情。", "Tap a quote card for historical closes and instrument details.")).font(.footnote).foregroundStyle(.secondary)
             }
             Section(tr("后台更新", "Background updates")) {
                 Text(tr("离开 App 后，灵动岛持续更新需要服务器推送；未启用时返回 App 更新。小组件由 iOS 调度刷新。", "After leaving the app, continuous Island updates need server push. Without it, open the app for updates. iOS schedules widget refreshes."))

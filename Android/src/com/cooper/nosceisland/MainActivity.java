@@ -62,8 +62,6 @@ public final class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService quoteWorker = Executors.newSingleThreadExecutor();
     private final ExecutorService directoryWorker = Executors.newSingleThreadExecutor();
-    private final Set<String> updated = new LinkedHashSet<>();
-    private final Set<String> attempted = new LinkedHashSet<>();
     private final Runnable tick = () -> refreshQuotes();
 
     private MarketData data;
@@ -74,14 +72,17 @@ public final class MainActivity extends Activity {
     private boolean busyQuotes;
     private boolean queuedRefresh;
     private boolean busyDirectory;
+    private boolean busyRankings;
     private boolean watchRefreshQueued, watchRefreshRunning, marketRefreshRequested;
     private boolean directoryFailed;
-    private LinearLayout watchTab, marketTab, settingsTab, filters, searchBar;
-    private TextView title, count, refresh, clearSearch, overlayButton;
+    private LinearLayout watchTab, marketTab, settingsTab, filters, searchBar, sorting;
+    private TextView title, count, refresh, clearSearch, overlayButton, sortButton, sortSource;
     private final Map<String, QuoteCard> quoteCards = new LinkedHashMap<>();
     private final Map<String, List<Double>> sessionPrices = new LinkedHashMap<>();
     private final Map<String, Long> sessionTimes = new LinkedHashMap<>();
     private String venueFilter = "全部";
+    private MarketData.MarketSort marketSort;
+    private MarketData.Rankings rankings;
     private EditText search;
     private LinearLayout root;
     private LinearLayout list;
@@ -106,6 +107,9 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         data = new MarketData(this);
         catalog = data.cachedDirectory();
+        rankings = data.cachedRankings();
+        String savedSort = DisplayOptions.settings(this).getString("market_sort", "");
+        marketSort = "turnover".equals(savedSort) ? MarketData.MarketSort.TURNOVER : MarketData.MarketSort.MARKET_CAP;
         watchlist = data.watchlist();
         if (state != null) {
             screen = Screen.valueOf(state.getString("screen", state.getBoolean("market") ? "MARKET" : "WATCHLIST"));
@@ -122,6 +126,7 @@ public final class MainActivity extends Activity {
         if (state != null) search.setText(state.getString("query", ""));
         redraw();
         refreshDirectory();
+        if (screen == Screen.MARKET) refreshRankings();
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -272,6 +277,14 @@ public final class MainActivity extends Activity {
             filters.addView(filter, spacing);
         }
         ui.add(root, filters, 7);
+        sorting = ui.row();
+        sorting.setGravity(Gravity.CENTER_VERTICAL);
+        sortButton = ui.button("", 13, this::chooseMarketSort);
+        sorting.addView(sortButton);
+        sortSource = ui.text(IslandLanguage.text(this, "加密市值来源 · CoinLore"), 11, ui.secondary, false);
+        sortSource.setGravity(Gravity.END);
+        sorting.addView(sortSource, new LinearLayout.LayoutParams(0, -2, 1));
+        ui.add(root, sorting, 5);
         count = ui.text("", 12, ui.secondary, true);
         ui.add(root, count, 12);
 
@@ -379,6 +392,7 @@ public final class MainActivity extends Activity {
         screen = next;
         updatePullPage();
         redraw();
+        if (next == Screen.MARKET) refreshRankings();
         if (next != Screen.SETTINGS) scroll.scrollTo(0, 0);
     }
 
@@ -396,6 +410,7 @@ public final class MainActivity extends Activity {
         searchBar.setVisibility(market ? View.VISIBLE : View.GONE);
         clearSearch.setVisibility(search.length() == 0 ? View.GONE : View.VISIBLE);
         filters.setVisibility(market ? View.VISIBLE : View.GONE);
+        sorting.setVisibility(market ? View.VISIBLE : View.GONE);
         count.setVisibility(settings ? View.GONE : View.VISIBLE);
         pull.setVisibility(settings ? View.GONE : View.VISIBLE);
         settingsPanel.setVisibility(settings ? View.VISIBLE : View.GONE);
@@ -428,6 +443,8 @@ public final class MainActivity extends Activity {
     }
 
     private void renderMarket() {
+        sortButton.setText(IslandLanguage.text(this, "排序") + " · " + IslandLanguage.text(this, marketSort.label));
+        sortSource.setVisibility(marketSort == MarketData.MarketSort.MARKET_CAP ? View.VISIBLE : View.GONE);
         String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
         List<MarketData.Asset> results = new ArrayList<>();
         for (MarketData.Asset asset : catalog) {
@@ -437,7 +454,9 @@ public final class MainActivity extends Activity {
                 results.add(asset);
             }
         }
-        if (!query.isEmpty()) results.sort(Comparator.comparingInt(asset -> matchRank(asset, query)));
+        results.sort(Comparator.comparingDouble((MarketData.Asset asset) -> rankings.value(asset, marketSort))
+                .reversed().thenComparingInt(asset -> matchRank(asset, query))
+                .thenComparing(asset -> asset.symbol).thenComparing(asset -> asset.id));
         count.setText(busyDirectory ? IslandLanguage.text(this, "正在更新市场目录…") : directoryFailed
                 ? IslandLanguage.text(this, "目录暂未更新 · 可点刷新") : results.size() + IslandLanguage.text(this, " 个结果"));
         int displayCount = Math.min(60, results.size());
@@ -451,6 +470,20 @@ public final class MainActivity extends Activity {
         if (results.size() > displayCount) {
             ui.add(list, ui.text(IslandLanguage.text(this, "输入代码可缩小结果范围"), 12, ui.secondary, false), 10);
         }
+    }
+
+    private void chooseMarketSort() {
+        MarketData.MarketSort[] choices = MarketData.MarketSort.values();
+        String[] labels = new String[choices.length];
+        for (int i = 0; i < choices.length; i++) labels[i] = IslandLanguage.text(this, choices[i].label);
+        new android.app.AlertDialog.Builder(this).setTitle(IslandLanguage.text(this, "排序"))
+                .setSingleChoiceItems(labels, marketSort.ordinal(), (dialog, index) -> {
+                    marketSort = choices[index];
+                    DisplayOptions.settings(this).edit().putString("market_sort", marketSort.key).apply();
+                    dialog.dismiss();
+                    renderList(true);
+                    refreshRankings();
+                }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private int matchRank(MarketData.Asset asset, String query) {
@@ -482,6 +515,10 @@ public final class MainActivity extends Activity {
         identity.setBackground(ui.interactive(Color.TRANSPARENT, 12, Color.TRANSPARENT));
         identity.setOnClickListener(view -> openTrend(asset.id));
         card.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView rankValue = ui.text(rankings.label(asset, marketSort, IslandLanguage.locale(this)), 11, ui.secondary, false);
+        rankValue.setGravity(Gravity.END);
+        rankValue.setPadding(0, 0, ui.dp(6), 0);
+        card.addView(rankValue);
         boolean selected = watchlist.contains(asset.id);
         TextView action = ui.button(selected ? "✓" : "+", 20, () -> toggle(asset.id));
         action.setContentDescription((selected ? IslandLanguage.text(this, "移除 ") : IslandLanguage.text(this, "添加 ")) + asset.id);
@@ -530,9 +567,8 @@ public final class MainActivity extends Activity {
         plot.setVisibility(View.GONE);
         ui.add(card, plot, 9);
 
-        TextView status = ui.text("", 11, ui.secondary, false);
-        ui.add(card, status, 9);
-        quoteCards.put(id, new QuoteCard(amount, change, status, plot, chart));
+        ui.add(card, ui.text(MarketData.source(id), 11, ui.secondary, false), 9);
+        quoteCards.put(id, new QuoteCard(amount, change, plot, chart));
 
         FrameLayout wrapper = new FrameLayout(this);
         TextView delete = ui.text(IslandLanguage.text(this, "删除"), 14, Color.WHITE, true);
@@ -573,12 +609,6 @@ public final class MainActivity extends Activity {
             card.change.setTextColor(color);
             card.change.setText(quote == null ? "" : quote.changeLabel());
             card.change.setVisibility(quote != null && quote.change != null ? View.VISIBLE : View.GONE);
-            boolean fresh = quote != null && !quote.stale() && updated.contains(id);
-            String status = quote != null && quote.stale() ? IslandLanguage.text(this, "数据暂未更新")
-                    : fresh ? IslandLanguage.text(this, "已更新")
-                    : attempted.contains(id) ? IslandLanguage.text(this, "正在重试") : IslandLanguage.text(this, "正在连接");
-            card.status.setTextColor(fresh ? ui.accent : ui.secondary);
-            card.status.setText(quote == null ? status : status + IslandLanguage.text(this, "  ·  收到 ") + quote.timeLabel());
             List<Double> prices = sessionPrices.get(id);
             if (prices != null && prices.size() > 1) {
                 card.chart.update(prices, quote == null || quote.change == null ? ui.accent : color);
@@ -625,14 +655,13 @@ public final class MainActivity extends Activity {
     }
 
     private static final class QuoteCard {
-        final TextView amount, change, status;
+        final TextView amount, change;
         final View plot;
         final QuoteSparkline chart;
 
-        QuoteCard(TextView amount, TextView change, TextView status, View plot, QuoteSparkline chart) {
+        QuoteCard(TextView amount, TextView change, View plot, QuoteSparkline chart) {
             this.amount = amount;
             this.change = change;
-            this.status = status;
             this.plot = plot;
             this.chart = chart;
         }
@@ -714,6 +743,7 @@ public final class MainActivity extends Activity {
             marketRefreshRequested = true;
             updateRefreshButton();
             refreshDirectory();
+            refreshRankings();
         } else if (screen == Screen.WATCHLIST) {
             watchRefreshQueued = true;
             refreshQuotes();
@@ -745,6 +775,20 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void refreshRankings() {
+        if (busyRankings || isDestroyed() || rankings.recentFor(300)) return;
+        busyRankings = true;
+        directoryWorker.execute(() -> {
+            MarketData.Rankings snapshot = data.refreshRankings();
+            handler.post(() -> {
+                if (isDestroyed()) return;
+                busyRankings = false;
+                rankings = snapshot;
+                if (screen == Screen.MARKET) renderList(false);
+            });
+        });
+    }
+
     private void refreshQuotes() {
         if (!active || isDestroyed()) return;
         handler.removeCallbacks(tick);
@@ -764,9 +808,6 @@ public final class MainActivity extends Activity {
             handler.post(() -> {
                 if (isDestroyed()) return;
                 busyQuotes = false;
-                attempted.addAll(request);
-                updated.removeAll(request);
-                updated.addAll(completed);
                 collectSessionSamples(completed);
                 watchRefreshRunning = false;
                 if (screen == Screen.WATCHLIST) {

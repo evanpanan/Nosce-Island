@@ -34,6 +34,17 @@ import Foundation
         precondition(reference.change(for: quote("110", at: now.addingTimeInterval(-60))) == nil)
         precondition(reference.change(for: quote("110", at: now.addingTimeInterval(180))) == nil)
         precondition(IslandQuote.priceTone(change: nil, redUp: false) == .neutral)
+        let bitcoin = Instrument(id: "hl:BTC")
+        let stock = Instrument(publicID: "stock:NYSE:TEST", symbol: "TEST", market: "US",
+                               currency: "USD", provider: "alpaca")
+        let rankings = MarketRankings(updatedAt: now.timeIntervalSince1970,
+                                      marketCap: [bitcoin.id: 1_000, ether.id: 450],
+                                      turnover: [bitcoin.id: 50, ether.id: 80])
+        precondition(rankings.ordered([stock, ether, bitcoin], by: .marketCap) == [bitcoin, ether, stock])
+        precondition(rankings.ordered([stock, bitcoin, ether], by: .turnover) == [ether, bitcoin, stock])
+        precondition(rankings.label(for: stock, by: .marketCap) == "—")
+        precondition(rankings.label(for: ether, by: .turnover).hasSuffix(" USDT"))
+        precondition(ether.quoteSourceName == "Binance Futures" && stock.quoteSourceName == "Alpaca IEX")
         print("Binance 24h mark-price reference and up/down color checks passed")
     }
 }
