@@ -118,22 +118,44 @@ import AppKit
 @MainActor final class FloatingPanelController: NSObject, NSWindowDelegate {
     private weak var store: MacMarketStore?
     private var panel: NSPanel?
+    private var displayedRows = 0
+    private let frameName = "NosceIslandCompactFloatingCard"
+
     init(store: MacMarketStore) { self.store = store }
+
     func update() {
         guard let store else { return }
         if !store.floatingVisible { panel?.orderOut(nil); return }
+        let count = store.displayItems.count
+        let height = MacFloatingView.height(for: count)
         if panel == nil {
-            let window = NSPanel(contentRect: NSRect(x: 160, y: 220, width: 324, height: 200),
+            let window = NSPanel(contentRect: NSRect(x: 160, y: 220, width: MacFloatingView.width, height: height),
                 styleMask: [.titled, .closable, .resizable, .nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: false)
             window.title = "Nosce Island"
             window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true
             window.hidesOnDeactivate = false; window.isReleasedWhenClosed = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            window.minSize = NSSize(width: 280, height: 160); window.maxSize = NSSize(width: 520, height: 680)
+            window.minSize = NSSize(width: MacFloatingView.minimumWidth, height: MacFloatingView.height(for: 1))
+            window.maxSize = NSSize(width: 520, height: 680)
             window.delegate = self
-            window.contentView = NSHostingView(rootView: MacFloatingView(store: store))
-            window.setFrameAutosaveName("NosceIslandFloatingCard")
+            let content = NSHostingView(rootView: MacFloatingView(store: store))
+            content.sizingOptions = []
+            window.contentView = content
+            if !window.setFrameUsingName(frameName), window.setFrameUsingName("NosceIslandFloatingCard") {
+                var frame = window.frame
+                frame.origin.y = frame.maxY - height
+                frame.size = NSSize(width: MacFloatingView.width, height: height)
+                window.setFrame(window.constrainFrameRect(frame, to: window.screen), display: false)
+            }
+            window.setFrameAutosaveName(frameName)
+            displayedRows = count
             panel = window
+        } else if let window = panel, count != displayedRows {
+            var frame = window.frame
+            frame.origin.y = frame.maxY - height
+            frame.size.height = height
+            displayedRows = count
+            window.setFrame(window.constrainFrameRect(frame, to: window.screen), display: true)
         }
         panel?.level = store.floatingPinned ? .floating : .normal
         panel?.isMovable = !store.floatingLocked

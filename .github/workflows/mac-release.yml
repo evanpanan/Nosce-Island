@@ -48,7 +48,9 @@ jobs:
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
           <!-- nosce-macos-minimum: 13.0 -->
 
-          This build introduces in-app updates for subsequent Mac releases. Nosce Island downloads and verifies future updates and uses macOS to authorize replacing the installed application and reopening it. Update from an older build by installing this DMG once.
+          The desktop floating card has a tighter layout with one line per asset and grows with your watchlist. The pin and lock controls remain in the header.
+
+          This beta supports in-app updates for subsequent Mac releases. Nosce Island downloads and verifies future updates and uses macOS to authorize replacing the installed application and reopening it. Update from an older build by installing this DMG once.
 
           **Apple silicon and Intel — one Universal package. macOS 13 or later.**
 

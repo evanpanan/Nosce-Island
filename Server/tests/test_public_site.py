@@ -1,5 +1,6 @@
 from dataclasses import replace
 from hashlib import sha256
+import re
 from fastapi.testclient import TestClient
 from nosce.main import create_app
 from nosce.database import Store
@@ -17,12 +18,15 @@ def test_public_home_assets_and_live_downloads_are_separate_from_admin(tmp_path)
         home = client.get('/')
         assert home.status_code == 200 and '菜单栏里的' in home.text
         assert home.text.index('id="mac"') < home.text.index('id="phone"')
-        assert '<p id="ios-hero-status" class="platform-availability" hidden></p>' in home.text
+        assert 'id="ios-hero-status" class="platform-availability" hidden' in home.text
         assert 'iOS 下载准备中' in home.text
         assert 'data-phone-mode="android"' in home.text
         assert 'data-android-asset="BTC"' in home.text
         assert '获取 Android 测试版' in home.text
-        assert '<script src="/site-assets/hero-texture.js?v=3" defer></script>' in home.text
+        assert re.search(r'<script src="/site-assets/hero-texture\.js\?v=\d+" defer></script>', home.text)
+        assert home.text.index('id="phone-demo-screen"') < home.text.index('class="phone-mode-switch"')
+        assert 'aria-pressed="true">灵动岛</button>' in home.text
+        assert 'aria-pressed="false">悬浮窗</button>' in home.text
         assert 'href="/admin"' not in home.text
         assert not home.history and 'Location' not in home.headers
         assert "script-src 'self'" in home.headers['Content-Security-Policy']

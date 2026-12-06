@@ -109,7 +109,7 @@ import ServiceManagement
     private func applyProfile(_ profile: AccountProfile?) {
         expiry = profile?.pro == true ? profile?.expiresAt.map(Date.init(timeIntervalSince1970:)) : nil
         let next = expiry.map { $0 > Date() } ?? false
-        if next != isPro { isPro = next; restartFeeds() }
+        if next != isPro { isPro = next; restartFeeds(); panel?.update() }
     }
     private func persistPreferences() {
         let defaults = UserDefaults.standard
@@ -133,7 +133,7 @@ import ServiceManagement
     }
     private func saveSelection() {
         UserDefaults.standard.set(watchlist.ids, forKey: "mac.watchlist")
-        actionNotice = nil; restartFeeds()
+        actionNotice = nil; restartFeeds(); panel?.update()
     }
     func reloadCatalog() {
         guard !loadingCatalog else { return }

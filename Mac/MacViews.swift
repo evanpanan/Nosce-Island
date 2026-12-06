@@ -281,32 +281,77 @@ struct MacMenuView: View {
 }
 
 struct MacFloatingView: View {
+    static let width: CGFloat = 252
+    static let minimumWidth: CGFloat = 230
+    static let rowHeight: CGFloat = 33
+    static func height(for rows: Int) -> CGFloat {
+        61 + CGFloat(max(1, rows)) * rowHeight
+    }
+
     @AppStorage(IslandLanguage.preference) private var language = "system"
     @ObservedObject var store: MacMarketStore
+
     var body: some View {
         let _ = language
-        VStack(spacing: 8) {
-            HStack {
-                Image(systemName: "waveform.path").foregroundStyle(MarketPalette.accent)
-                Text("NOSCE ISLAND").font(.caption.weight(.semibold))
-                Spacer()
-                Button { store.floatingPinned.toggle() } label: { Image(systemName: store.floatingPinned ? "pin.fill" : "pin") }.help(tr("置顶", "Keep on top"))
-                Button { store.floatingLocked.toggle() } label: { Image(systemName: store.floatingLocked ? "lock.fill" : "lock.open") }.help(tr("固定／移动位置", "Lock or move position"))
-            }.buttonStyle(.borderless).padding(.bottom, 4)
+        VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                Button { store.openWatchlist?() } label: {
+                    Label("Nosce Island", systemImage: "waveform.path")
+                        .font(.caption.weight(.semibold))
+                }
+                .help(tr("自选", "Watchlist"))
+                Spacer(minLength: 4)
+                Button { store.floatingPinned.toggle() } label: {
+                    Image(systemName: store.floatingPinned ? "pin.fill" : "pin")
+                }.help(tr("置顶", "Keep on top"))
+                Button { store.floatingLocked.toggle() } label: {
+                    Image(systemName: store.floatingLocked ? "lock.fill" : "lock.open")
+                }.help(tr("固定／移动位置", "Lock or move position"))
+            }.buttonStyle(.borderless).frame(height: 20)
+            Divider()
             ScrollView {
-                LazyVStack(spacing: 2) { ForEach(store.displayItems) { item in
-                    Button { store.requestTrend(item); store.openWatchlist?() } label: {
-                        MacQuoteRow(store: store, item: item, compact: true).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
-                } }
-            }
-            HStack {
-                Text(tr("第一位优先", "Watchlist order")).font(.caption2).foregroundStyle(.secondary)
-                Spacer()
-                Button(tr("自选", "Watchlist")) { store.openWatchlist?() }.font(.caption2).buttonStyle(.plain)
-            }
-        }.padding(.horizontal, 16).padding(.top, 30).padding(.bottom, 14)
+                VStack(spacing: 0) {
+                    ForEach(store.displayItems) { item in
+                        Button {
+                            store.requestTrend(item)
+                            store.openWatchlist?()
+                        } label: {
+                            quoteRow(item).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
+                    }
+                }
+            }.scrollIndicators(.hidden)
+        }.padding(.horizontal, 10).padding(.top, 27).padding(.bottom, 7)
             .background(.ultraThinMaterial).preferredColorScheme(store.colorScheme).tint(MarketPalette.accent)
+    }
+
+    private func quoteRow(_ item: Instrument) -> some View {
+        let quote = store.quotes[item.id]
+        let health = store.health(for: item.id)
+        let price = quote?.formattedPrice ?? "—"
+        let change = quote?.change == nil ? nil : quote?.changeWithPeriod
+        let color = health == .current ? store.color(quote?.change) : Color.secondary
+        let details = [item.symbol, price, change, health.label, quote?.lastReceivedLabel, quote?.source, quote?.basisLabel]
+            .compactMap { $0 }.joined(separator: " · ")
+        return HStack(spacing: 5) {
+            MacAssetLogo(item: item, size: 19)
+            Text(item.symbol).font(.subheadline.weight(.semibold)).lineLimit(1)
+                .minimumScaleFactor(0.7)
+            if health != .current {
+                Image(systemName: health == .outdated ? "clock" : "arrow.clockwise")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 3)
+            Text(price).font(.subheadline.monospacedDigit().weight(.semibold))
+                .foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+            if let change {
+                Text(change).font(.caption2.monospacedDigit()).foregroundStyle(color)
+                    .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+            }
+        }.frame(height: Self.rowHeight)
+            .help(details)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(details))
     }
 }
 
