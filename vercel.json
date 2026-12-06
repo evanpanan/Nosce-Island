@@ -7,7 +7,7 @@
     }
   },
   "regions": [
-    "sin1"
+    "hkg1"
   ],
   "buildCommand": "python Scripts/build-public-site.py",
   "rewrites": [
