@@ -28,20 +28,44 @@
   min-height: 52px;
   margin-top: 0;
 }
-@media (min-width: 591px) {
-  .pricing-plans .pricing-card {
-    display: grid;
-    grid-row: span 3;
-    grid-template-rows: subgrid;
-    align-items: start;
-  }
-}
 .pricing-section .pricing-card ul {
   margin: 14px 0 22px;
   line-height: 1.8;
 }
 .pricing-section .pricing-card li + li {
   margin-top: 6px;
+}
+.upgrade-benefit {
+  margin: 0 0 14px;
+  color: var(--upgrade-muted);
+  font-size: 13px;
+  line-height: 1.8;
+  visibility: hidden;
+}
+[data-plan="nosce"] .upgrade-benefit {
+  visibility: visible;
+}
+@media (min-width: 591px) {
+  .pricing-plans .pricing-card {
+    display: grid;
+    grid-row: span 8;
+    grid-template-rows: subgrid;
+    align-items: start;
+  }
+  .pricing-section .pricing-card ul {
+    display: grid;
+    grid-row: span 6;
+    grid-template-rows: subgrid;
+    margin-bottom: 0;
+    align-self: stretch;
+  }
+  .pricing-section .pro-card ul {
+    grid-row: span 5;
+  }
+  .upgrade-benefit {
+    padding-top: 6px;
+    margin-bottom: 22px;
+  }
 }
 .pricing-section .pricing-terms {
   margin-top: 16px;
@@ -290,8 +314,8 @@
 [data-plan="nosce"] .pass-icon svg {
   display: none;
 }
-[data-plan="nosce"] .pass-icon img {
-  display: block;
+[data-plan="nosce"] .pass-owl {
+  display: grid;
 }
 [data-plan="nosce"] .pass-lifetime {
   border-color: #df858b;
@@ -335,8 +359,9 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.pass-icon img {
+.pass-owl {
   display: none;
+  place-items: center;
 }
 .pass-lifetime {
   font-size: 10px;
@@ -389,6 +414,7 @@
   }
 }
 @media (max-width: 590px) {
+  .pricing-section .pro-card ul { margin-bottom: 10px; }
   .pass-header {
     grid-template-columns: auto minmax(0, 1fr);
     row-gap: 6px;
