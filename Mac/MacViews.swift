@@ -394,7 +394,7 @@ struct MacFloatingView: View {
         let health = store.health(for: item.id)
         let price = quote?.formattedPrice ?? "—"
         let change = quote?.change == nil ? nil : quote?.changeWithPeriod
-        let color = health == .current ? store.color(quote?.change) : Color.secondary
+        let color = store.color(quote?.change)
         let details = [item.symbol, price, change, health.label, quote?.lastReceivedLabel, quote?.source, quote?.basisLabel]
             .compactMap { $0 }.joined(separator: " · ")
         return HStack(spacing: 5) {

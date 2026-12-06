@@ -262,8 +262,7 @@ import ServiceManagement
         }
     }
     func color(_ change: Double?) -> Color {
-        guard let change, change != 0 else { return .secondary }
-        return (redUp ? change < 0 : change > 0) ? MarketPalette.accent : MarketPalette.loss
+        MarketPalette.price(IslandQuote.priceTone(change: change, redUp: redUp))
     }
     func setLogin(_ enabled: Bool) {
         loginNotice = nil

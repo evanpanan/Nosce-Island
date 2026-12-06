@@ -1,0 +1,39 @@
+import Foundation
+
+@main struct BinanceQuoteChecks {
+    @MainActor static func main() {
+        let now = Date(timeIntervalSince1970: 1_700_000_025)
+        let end = PublicMarketFeed.BinanceMarkReference.endTime(for: now)
+        precondition(end == 1_699_913_579_999)
+
+        func candle(_ price: String, endingAt: Int64) -> Data {
+            Data("""
+            [[\(endingAt - 59_999),"100","101","99","\(price)","0",\(endingAt)]]
+            """.utf8)
+        }
+
+        typealias Reference = PublicMarketFeed.BinanceMarkReference
+        let reference = Reference(data: candle("100", endingAt: end), endTime: end)!
+        precondition(Reference(data: candle("0", endingAt: end), endTime: end) == nil)
+        precondition(Reference(data: candle("NaN", endingAt: end), endTime: end) == nil)
+        precondition(Reference(data: candle("100", endingAt: end - 60_000), endTime: end) == nil)
+        precondition(Reference(data: Data("[]".utf8), endTime: end) == nil)
+
+        let ether = Instrument(publicID: "bn:ETHUSDT", symbol: "ETH", market: "Crypto",
+                               currency: "USDT", provider: "binance")
+        func quote(_ price: String, at stamp: Date = now) -> IslandQuote {
+            PublicMarketFeed.binanceQuote(ether, symbol: "ETHUSDT", price: price,
+                                        milliseconds: stamp.timeIntervalSince1970 * 1000)!
+        }
+        let gain = reference.change(for: quote("125"))
+        let loss = reference.change(for: quote("75"))
+        precondition(gain == 25 && loss == -25 && reference.change(for: quote("100")) == 0)
+        precondition(IslandQuote.priceTone(change: gain, redUp: false) == .green)
+        precondition(IslandQuote.priceTone(change: loss, redUp: false) == .red)
+        precondition(IslandQuote.priceTone(change: gain, redUp: true) == .red)
+        precondition(reference.change(for: quote("110", at: now.addingTimeInterval(-60))) == nil)
+        precondition(reference.change(for: quote("110", at: now.addingTimeInterval(180))) == nil)
+        precondition(IslandQuote.priceTone(change: nil, redUp: false) == .neutral)
+        print("Binance 24h mark-price reference and up/down color checks passed")
+    }
+}

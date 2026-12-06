@@ -10,3 +10,7 @@ swiftc Mac/MacUpdateRelease.swift Tests/Mac/UpdateChecks.swift -o "$task_bin/upd
 
 swiftc Shared/IslandLanguage.swift Shared/IslandQuote.swift Shared/MarketPalette.swift Shared/MarketTrendHistory.swift Mac/MacCandleChart.swift Tests/Mac/TrendChecks.swift -o "$task_bin/trend-checks"
 "$task_bin/trend-checks"
+
+swiftc App/NosceAPI.swift App/CommerceStore.swift Shared/IslandLanguage.swift Shared/IslandQuote.swift \
+  Shared/HyperliquidWire.swift Shared/WidgetSnapshot.swift Tests/Mac/BinanceQuoteChecks.swift -o "$task_bin/binance-quote-checks"
+"$task_bin/binance-quote-checks"

@@ -28,7 +28,8 @@ enum CandleIndicator: String, CaseIterable, Identifiable {
     var colors: [Color] {
         switch self {
         case .ma: return [.orange, .blue, .purple]
-        case .bollinger: return [.teal, .indigo, .teal]
+        case .bollinger: return [Color(red: 0.70, green: 0.39, blue: 0.12),
+                                 Color(red: 0.28, green: 0.41, blue: 0.76), .purple]
         case .macd: return [.blue, .orange, .secondary]
         case .volume: return [.secondary]
         }
@@ -335,8 +336,7 @@ struct MacCandleChart: View {
                     let point = CGPoint(x: x(i), y: y(value))
                     if started { path.addLine(to: point) } else { path.move(to: point); started = true }
                 }
-                plot.stroke(path, with: .color(indicator.colors[slot]),
-                            style: StrokeStyle(lineWidth: 1.5, dash: indicator == .bollinger && slot != 1 ? [4, 2] : []))
+                plot.stroke(path, with: .color(indicator.colors[slot]), lineWidth: 1.5)
             }
         }
         if let cursor, visible.contains(cursor) {

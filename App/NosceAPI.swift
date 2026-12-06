@@ -291,6 +291,34 @@ struct Instrument: Codable, Identifiable, Hashable {
     struct BinanceMark: Decodable {
         let symbol: String; let markPrice: String; let time: Double
     }
+    struct BinanceMarkReference: Sendable {
+        private static let day: TimeInterval = 86_400
+        private let price: Double
+        private let closedAt: Date
+
+        static func endTime(for date: Date) -> Int64 {
+            let previousMinute = floor((date.timeIntervalSince1970 - day) / 60)
+            return Int64(previousMinute) * 60_000 - 1
+        }
+
+        init?(data: Data, endTime: Int64) {
+            guard let rows = (try? JSONSerialization.jsonObject(with: data)) as? [[Any]],
+                  let candle = rows.first, candle.count > 6,
+                  let closeTime = candle[6] as? Int64, closeTime == endTime,
+                  let rawPrice = candle[4] as? String, let price = Double(rawPrice),
+                  price.isFinite, price > 0 else { return nil }
+            self.price = price
+            closedAt = Date(timeIntervalSince1970: Double(closeTime) / 1000)
+        }
+
+        func change(for quote: IslandQuote) -> Double? {
+            let offset = quote.updatedAt.timeIntervalSince(closedAt) - Self.day
+            guard (0..<180).contains(offset) else { return nil }
+            let change = (quote.price / price - 1) * 100
+            return change.isFinite ? change : nil
+        }
+    }
+
     static func binanceQuote(_ item: Instrument, symbol: String, price: String, milliseconds: Double) -> IslandQuote? {
         let received = Date(), timestamp = Date(timeIntervalSince1970:milliseconds / 1000)
         guard item.id == "bn:" + symbol, let price = Double(price), price.isFinite, price > 0,
@@ -362,11 +390,46 @@ struct Instrument: Codable, Identifiable, Hashable {
         },onCancel:{ ws.cancel(with:.goingAway,reason:nil) })
     }
     private static func binance(_ items: [Instrument], accept: @escaping @MainActor (IslandQuote) -> Void) async throws {
+        var references: [String: BinanceMarkReference] = [:]
+        var latestQuotes: [String: IslandQuote] = [:]
+        func publish(_ mark: IslandQuote) {
+            var quote = mark
+            quote.change = references[quote.id]?.change(for: quote)
+            latestQuotes[quote.id] = quote
+            accept(quote)
+        }
+
+        // Keep the 24-hour reference on the same mark-price basis as the live stream.
+        let refreshReferences = Task { @MainActor in
+            while !Task.isCancelled {
+                let end = BinanceMarkReference.endTime(for: Date())
+                await withTaskGroup(of: (String, BinanceMarkReference?).self) { group in
+                    for item in items {
+                        group.addTask {
+                            let symbol = String(item.id.dropFirst(3))
+                            let data = try? await get("/fapi/v1/markPriceKlines?symbol=\(symbol)&interval=1m&startTime=\(end - 59_999)&endTime=\(end)&limit=1")
+                            return (item.id, data.flatMap { BinanceMarkReference(data: $0, endTime: end) })
+                        }
+                    }
+                    for await (id, reference) in group {
+                        guard !Task.isCancelled else { return }
+                        guard let reference else { continue }
+                        references[id] = reference
+                        // Fill in the change even if the next mark tick hasn't arrived yet.
+                        if let mark = latestQuotes[id], let change = reference.change(for: mark), change != mark.change {
+                            publish(mark)
+                        }
+                    }
+                }
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            }
+        }
+        defer { refreshReferences.cancel() }
         for item in items {
             let symbol = String(item.id.dropFirst(3))
             if let data = try? await get("/fapi/v1/premiumIndex?symbol=" + symbol),
                let mark = try? JSONDecoder().decode(BinanceMark.self,from:data),
-               let quote = binanceQuote(item,symbol:mark.symbol,price:mark.markPrice,milliseconds:mark.time) { accept(quote) }
+               let quote = binanceQuote(item,symbol:mark.symbol,price:mark.markPrice,milliseconds:mark.time) { publish(quote) }
             try Task.checkCancellation()
         }
         let streams = items.map { String($0.id.dropFirst(3)).lowercased() + "@markPrice@1s" }.joined(separator:"/")
@@ -392,7 +455,7 @@ struct Instrument: Codable, Identifiable, Hashable {
                 guard let symbol = value["s"] as? String,let price = value["p"] as? String,
                       let stamp = value["E"] as? Double,let item = items.first(where:{ $0.id == "bn:" + symbol }),
                       let quote = binanceQuote(item,symbol:symbol,price:price,milliseconds:stamp) else { continue }
-                lastQuote[item.id] = Date(); accept(quote)
+                lastQuote[item.id] = Date(); publish(quote)
             }
         },onCancel:{ ws.cancel(with:.goingAway,reason:nil) })
     }
