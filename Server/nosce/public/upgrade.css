@@ -8,7 +8,8 @@
 }
 .pricing-plans .pricing-grid {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  gap: clamp(18px, 3vw, 38px);
+  column-gap: clamp(18px, 3vw, 38px);
+  row-gap: 0;
 }
 .pricing-plans .pricing-card {
   min-width: 0;
@@ -18,20 +19,22 @@
   border-radius: 0;
 }
 .pricing-section .pricing-card > h3 {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
   margin: 0;
   font-weight: 650;
 }
 .pricing-plans .pricing-card > .button {
+  justify-self: start;
   min-width: 0;
+  min-height: 52px;
   margin-top: 0;
 }
-.pricing-free-price {
-  color: var(--muted);
-  font-size: 0.65em;
-  font-variant-numeric: tabular-nums;
+@media (min-width: 591px) {
+  .pricing-plans .pricing-card {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    align-items: start;
+  }
 }
 .pricing-section .pricing-card ul {
   margin: 14px 0 22px;
@@ -71,6 +74,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   width: min(100%, 291px);
+  min-height: 52px;
   padding: 4px;
   border: 1px solid #c6d3c2;
   border-radius: 13px;
@@ -119,32 +123,11 @@
   display: block;
   visibility: hidden;
 }
-.upgrade-panel h3 {
-  margin: 0 0 6px;
-  font-size: 19px;
-  font-weight: 700;
-}
 .upgrade-panel p {
   margin: 0 0 15px;
   color: var(--upgrade-muted);
   font-size: 14px;
   line-height: 1.65;
-}
-.upgrade-panel .upgrade-offer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
-}
-.upgrade-offer strong {
-  color: var(--upgrade-ink);
-  font-size: 26px;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-}
-.upgrade-offer small {
-  font-size: 11px;
 }
 .upgrade-cta {
   display: inline-flex;
