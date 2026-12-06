@@ -66,8 +66,11 @@ struct MacQuoteRow: View {
     }
 }
 
+enum MacRightTab: Hashable { case watchlist, market, settings }
+
 struct MacMainView: View {
     @ObservedObject var store: MacMarketStore
+    @Binding var rightTab: MacRightTab
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var updates: MacUpdateStore
     @State private var search = ""
@@ -76,12 +79,8 @@ struct MacMainView: View {
     @State private var dropTarget: String?
     @State private var showMembership = false
     @State private var trendRange: MarketTrendRange = .quarterHour
-    @State private var rightTab: RightTab = .watchlist
     @State private var matches: [Instrument] = []
     @State private var showUpdateReminder = false
-    @Environment(\.openWindow) private var openWindow
-
-    private enum RightTab: Hashable { case watchlist, market }
     private var displayedTrend: Instrument { store.trendInstrument ?? store.activeItems.first ?? store.primary }
     private var readyVersion: String? { updates.installing ? nil : updates.ready?.releaseVersion }
 
@@ -109,10 +108,7 @@ struct MacMainView: View {
                 }
             }
         }.tint(MarketPalette.accent)
-            .onAppear {
-                filterMarkets()
-                store.openWatchlist = { openWindow(id: "watchlist"); NSApp.activate(ignoringOtherApps: true) }
-            }
+            .onAppear(perform: filterMarkets)
             .onChange(of: search) { _ in filterMarkets() }
             .onChange(of: market) { _ in filterMarkets() }
             .onChange(of: store.catalogRevision) { _ in filterMarkets() }
@@ -139,23 +135,33 @@ struct MacMainView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Picker(tr("右侧视图", "Right pane"), selection: $rightTab) {
-                    Text(tr("自选", "Watchlist")).tag(RightTab.watchlist)
-                    Text(tr("市场", "Markets")).tag(RightTab.market)
+                    Text(tr("自选", "Watchlist")).tag(MacRightTab.watchlist)
+                    Text(tr("市场", "Markets")).tag(MacRightTab.market)
+                    Text(tr("设置", "Settings")).tag(MacRightTab.settings)
                 }
-                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 220)
-                Spacer()
-                if rightTab == .watchlist {
+                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 260)
+                Spacer(minLength: 8)
+                switch rightTab {
+                case .watchlist:
                     Text("\(store.activeIDs.count)/\(store.isPro ? 8 : 3)")
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                } else if store.loadingCatalog {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Button { store.reloadCatalog() } label: { Image(systemName: "arrow.clockwise") }
-                        .help(tr("刷新市场列表", "Reload markets"))
+                case .market:
+                    if store.loadingCatalog {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button { store.reloadCatalog() } label: { Image(systemName: "arrow.clockwise") }
+                            .help(tr("刷新市场列表", "Reload markets"))
+                    }
+                case .settings:
+                    EmptyView()
                 }
             }.padding(16)
 
-            if rightTab == .watchlist { watchlistPane } else { marketPane }
+            switch rightTab {
+            case .watchlist: watchlistPane
+            case .market: marketPane
+            case .settings: MacSettingsView(store: store)
+            }
 
             Divider()
             VStack(alignment: .trailing, spacing: 6) {
@@ -196,8 +202,9 @@ struct MacMainView: View {
             MacUpdateControl()
             Button(store.isPro ? "Pro" : tr("查看 Pro", "View Pro")) { showMembership = true }
                 .lineLimit(1).fixedSize()
-            Button { openWindow(id: "preferences") } label: { Image(systemName: "slider.horizontal.3") }
+            Button { rightTab = .settings } label: { Image(systemName: "slider.horizontal.3") }
                 .help(tr("设置", "Settings"))
+                .accessibilityLabel(tr("设置", "Settings"))
         }
     }
 
@@ -335,7 +342,7 @@ struct MacMainView: View {
 
 struct MacMenuView: View {
     @ObservedObject var store: MacMarketStore
-    @Environment(\.openWindow) private var openWindow
+    let showMain: (MacRightTab) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack { Text("Nosce Island").font(.headline); Spacer(); if store.isPro { Text("Pro").font(.caption).foregroundStyle(.secondary) } }
@@ -343,8 +350,7 @@ struct MacMenuView: View {
             ScrollView { VStack(spacing: 0) { ForEach(store.activeItems) { item in
                 Button {
                     store.requestTrend(item)
-                    openWindow(id: "watchlist")
-                    NSApp.activate(ignoringOtherApps: true)
+                    showMain(.watchlist)
                 } label: { MacQuoteRow(store: store, item: item, compact: true).contentShape(Rectangle()) }
                     .buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
             } } }
@@ -352,8 +358,8 @@ struct MacMenuView: View {
             Divider()
             Toggle(tr("悬浮卡片", "Floating card"), isOn: $store.floatingVisible)
             HStack {
-                Button(tr("自选", "Watchlist")) { openWindow(id: "watchlist"); NSApp.activate(ignoringOtherApps: true) }
-                Button(tr("设置", "Settings")) { openWindow(id: "preferences"); NSApp.activate(ignoringOtherApps: true) }
+                Button(tr("自选", "Watchlist")) { showMain(.watchlist) }
+                Button(tr("设置", "Settings")) { showMain(.settings) }
                 Spacer()
                 Button(tr("退出", "Quit")) { NSApp.terminate(nil) }
             }.font(.caption).padding(.top, 6)
@@ -456,7 +462,12 @@ struct MacSettingsView: View {
                 Toggle(tr("显示卡片", "Show card"), isOn: $store.floatingVisible)
                 Toggle(tr("始终置顶", "Keep on top"), isOn: $store.floatingPinned)
                 Toggle(tr("固定位置", "Lock position"), isOn: $store.floatingLocked)
-                HStack { Text(tr("不透明度", "Opacity")); Slider(value: $store.floatingOpacity, in: 0.4...1); Text("\(Int(store.floatingOpacity * 100))%").monospacedDigit().frame(width: 40) }
+                HStack(spacing: 8) {
+                    Text(tr("不透明度", "Opacity"))
+                    Slider(value: $store.floatingOpacity, in: 0.4...1)
+                        .accessibilityLabel(tr("不透明度", "Opacity"))
+                    Text("\(Int(store.floatingOpacity * 100))%").monospacedDigit().frame(width: 38, alignment: .trailing)
+                }
                 Text(tr("免费版显示第一个自选；Pro 可显示全部有效自选。", "Free shows the first asset; Pro shows all active watchlist assets.")).font(.caption).foregroundStyle(.secondary)
             }
             Section(tr("启动", "Startup")) {
@@ -476,7 +487,7 @@ struct MacSettingsView: View {
                 Button { showFeedback = true } label: { Label(tr("意见反馈", "Feedback"), systemImage: "bubble.left") }
             }
             Section { Text("Nosce Island · Mac " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")).font(.caption).foregroundStyle(.secondary) }
-        }.formStyle(.grouped).frame(width: 480, height: 650)
+        }.formStyle(.grouped).frame(maxWidth: .infinity, maxHeight: .infinity)
             .sheet(isPresented: $showFeedback) { NavigationStack { IslandFeedbackView() } }
             .onAppear { store.refreshLoginStatus() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.refreshLoginStatus() }

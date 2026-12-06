@@ -5,21 +5,26 @@ import AppKit
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var delegate
     @StateObject private var store = MacMarketStore()
     @StateObject private var updates = MacUpdateStore()
+    @State private var rightTab: MacRightTab = .watchlist
     @AppStorage(IslandLanguage.preference) private var language = "system"
     @Environment(\.openWindow) private var openWindow
     var body: some Scene {
         let locale = IslandLanguage.locale(for: language)
         Window("Nosce Island", id: "watchlist") {
-            MacMainView(store: store).environmentObject(updates).environment(\.locale, locale).preferredColorScheme(store.colorScheme)
+            MacMainView(store: store, rightTab: $rightTab).environmentObject(updates)
+                .environment(\.locale, locale).preferredColorScheme(store.colorScheme)
                 .frame(minWidth: 850, minHeight: 525).task { startWatching() }
         }.defaultSize(width: 1180, height: 700)
             .commands { CommandGroup(replacing: .appSettings) {
-                Button(tr("设置…", "Settings…")) { openWindow(id: "preferences") }
+                Button(tr("设置…", "Settings…")) { showMain(.settings) }
                     .keyboardShortcut(",", modifiers: [.command])
             }; CommandGroup(after: .windowArrangement) {
                 Button(tr("显示／隐藏悬浮卡片", "Toggle floating card")) { store.floatingVisible.toggle() }.keyboardShortcut("f", modifiers: [.command, .shift])
             } }
-        MenuBarExtra { MacMenuView(store: store).environment(\.locale, locale).preferredColorScheme(store.colorScheme).task { startWatching() } } label: {
+        MenuBarExtra {
+            MacMenuView(store: store, showMain: showMain).environment(\.locale, locale)
+                .preferredColorScheme(store.colorScheme).task { startWatching() }
+        } label: {
             // MenuBarExtra bridges a native title and icon, not an arbitrary HStack.
             // Keep symbol and price in one Text so the price cannot be dropped.
             Label {
@@ -29,13 +34,21 @@ import AppKit
             }.labelStyle(.titleAndIcon)
                 .accessibilityLabel(menuText + ", " + menuHealth.label).task { startWatching() }
         }.menuBarExtraStyle(.window)
-        Window(tr("Nosce Island 设置", "Nosce Island Settings"), id: "preferences") {
-            MacSettingsView(store: store).environment(\.locale, locale).preferredColorScheme(store.colorScheme)
-        }.windowResizability(.contentSize)
     }
+
+    private var showMain: (MacRightTab) -> Void {
+        { [selection = $rightTab, openWindow] tab in
+            selection.wrappedValue = tab
+            openWindow(id: "watchlist")
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
     private func startWatching() {
         guard !delegate.requiresInstallation else { return }
         delegate.store = store
+        let showMain = showMain
+        store.openWatchlist = { showMain(.watchlist) }
         store.start()
         updates.start()
     }
