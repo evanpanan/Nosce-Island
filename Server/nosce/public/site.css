@@ -613,3 +613,28 @@
     transition: none !important;
   }
 }
+
+.footer-icons .footer-social {
+  transition:transform .16s ease;
+}
+.footer-icons .footer-social-x {
+  --social-motion:translateY(-2px);
+}
+.footer-icons .footer-social-telegram {
+  --social-motion:translateY(-3px);
+}
+.footer-icons .footer-social > :is(svg,img) {
+  transition:transform .24s cubic-bezier(.2,.75,.3,1);
+}
+.footer-icons .footer-social:is(:hover,:focus-visible) > :is(svg,img) {
+  transform:var(--social-motion);
+}
+.footer-icons .footer-social:active {
+  transform:scale(.9);
+}
+@media(prefers-reduced-motion:reduce){
+  .footer-icons .footer-social,
+  .footer-icons .footer-social > :is(svg,img) {transition:none}
+  .footer-icons .footer-social:active,
+  .footer-icons .footer-social:is(:hover,:focus-visible) > :is(svg,img) {transform:none}
+}
