@@ -126,3 +126,34 @@ struct MacUpdateRelease: Decodable {
         }
     }
 }
+
+enum MacUpdateFeed {
+    private static let releasesURL = URL(string: "https://api.github.com/repos/evanpanan/Nosce-Island/releases?per_page=50")!
+    private static let manifestURL = URL(string: "https://island.nosce.xyz/site-assets/mac-release.json")!
+
+    static func offer(version: String, build: String, system: OperatingSystemVersion) async throws -> MacUpdateRelease? {
+        if let data = try? await fetch(Self.manifestURL, limit: 65536),
+           let release = try? JSONDecoder().decode(MacUpdateRelease.self, from: data),
+           release.isInstallable(on: system) {
+            // The manifest advances only after the public installer and its update archive have been verified.
+            return release.isNewer(than: version, build: build) ? release : nil
+        }
+
+        let data = try await fetch(Self.releasesURL, limit: 2 * 1024 * 1024)
+        return try MacUpdateRelease.publishedBetas(in: data).first {
+            $0.isNewer(than: version, build: build) && $0.isInstallable(on: system)
+        }
+    }
+
+    private static func fetch(_ url: URL, limit: Int) async throws -> Data {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        request.setValue(url == Self.releasesURL ? "application/vnd.github+json" : "application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let response = response as? HTTPURLResponse, response.statusCode == 200, response.url == url, data.count <= limit else {
+            throw URLError(.badServerResponse)
+        }
+        return data
+    }
+
+}

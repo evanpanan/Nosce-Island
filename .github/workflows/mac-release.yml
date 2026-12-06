@@ -48,9 +48,9 @@ jobs:
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
           <!-- nosce-macos-minimum: 13.0 -->
 
-          Nosce Island checks for updates automatically. The main window shows Update next to View Pro when a compatible release is available. Progress and retry stay in that position. The app checks on launch, periodically while open, and shortly after returning to the foreground.
+          Nosce Island checks for updates automatically. The main window shows Update next to View Pro when a compatible release is available. Progress and retry stay in that position. After the download is verified, choose Install and Restart to apply it in place. Betas 14–19 still use their original installer dialog for the transition to this release. The app checks on launch, periodically while open, and shortly after returning to the foreground.
 
-          The Mac window gives more room to the chart without a middle scrollbar. Candlesticks support pointer-centered wheel zoom, horizontal panning, MA and Bollinger overlays, and a separate MACD pane. Settings includes a feedback form.
+          The Mac window gives more room to the chart without a middle scrollbar. Candlesticks support pointer-centered wheel zoom, horizontal panning, MA and Bollinger overlays, and independently selectable volume and MACD panes beneath the chart. Use the Indicators menu beside Week to combine all four indicators. Settings includes a feedback form.
 
           Remove an asset and use Undo to restore its original position. A drop target opens a small gap as you reorder the watchlist. Versions before Beta 14 need a one-time DMG upgrade.
 

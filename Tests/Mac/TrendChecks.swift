@@ -30,7 +30,7 @@ struct Instrument {
         PublicMarketFeed.hyperliquid = Data("""
         [
           {"s":"xyz:CRCL","T":\(third),"o":"22","h":"20","l":"10","c":"21"},
-          {"s":"xyz:CRCL","T":\(second),"o":"20","h":"25","l":"19","c":"24"},
+          {"s":"xyz:CRCL","T":\(second),"o":"20","h":"25","l":"19","c":"24","v":"4.25"},
           {"s":"xyz:CRCL","T":\(second),"c":"24"},
           {"s":"xyz:CRCL","T":\(first),"o":"20","h":"22","l":"18","c":"20"},
           {"s":"xyz:CRCL","T":\(now+60_000),"o":"20","h":"25","l":"15","c":"19"},
@@ -50,8 +50,8 @@ struct Instrument {
         precondition(MarketTrendPoint.nearest(to: Date(), in: []) == nil)
         PublicMarketFeed.binance = Data("""
         [
-          [0,"12.5","14.1","10.4","11","0",\(first)],
-          [0,"NaN","14.1","10.4","10","0",\(second)],
+          [0,"12.5","14.1","10.4","11","18.5",\(first)],
+          [0,"NaN","14.1","10.4","10","-1",\(second)],
           [0,"12","15","10","NaN","0",\(third)]
         ]
         """.utf8)
@@ -70,7 +70,10 @@ struct Instrument {
         let macd = CandleIndicator.macd.series(closes)
         precondition(macd[0][24] == nil && macd[0][25] == 7)
         precondition(macd[1][32] == nil && macd[1][33] == 7 && macd[2][33] == 0)
-        precondition(CandleIndicator.none.series(closes).isEmpty)
+        precondition(CandleIndicator.selection("none").isEmpty)
+        precondition(CandleIndicator.selection("ma,volume,bollinger,macd") == Set(CandleIndicator.allCases))
+        precondition(points[1].volume == 4.25 && points[2].volume == nil)
+        precondition(binance[0].volume == 18.5 && binance[1].volume == nil)
 
         var viewport = CandleViewport(count: 100)
         precondition(viewport.visible == 36..<100 && viewport.index(at: 1) == 99)
@@ -85,6 +88,6 @@ struct Instrument {
         precondition(viewport.visible == 0..<100)
         let short = CandleViewport(count: 1)
         precondition(short.visible == 0..<1 && short.index(at: 1) == 0)
-        print("Completed OHLC, hover, moving averages, Bollinger Bands, MACD and anchored zoom checks passed")
+        print("Completed OHLCV, multiple indicators, hover, moving averages, Bollinger Bands, MACD and anchored zoom checks passed")
     }
 }

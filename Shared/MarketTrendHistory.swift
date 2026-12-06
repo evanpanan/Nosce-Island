@@ -47,11 +47,13 @@ struct MarketTrendPoint: Identifiable {
     let time: Date
     let close: Double
     let candle: Candle?
+    let volume: Double?
 
-    init?(time: Date, close: String, open: String?, high: String?, low: String?) {
+    init?(time: Date, close: String, open: String?, high: String?, low: String?, volume: String? = nil) {
         guard let close = Self.price(close) else { return nil }
         self.time = time
         self.close = close
+        self.volume = volume.flatMap(Double.init).flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
         if let open = Self.price(open), let high = Self.price(high), let low = Self.price(low),
            low <= min(open, close), high >= max(open, close) {
             candle = Candle(open: open, high: high, low: low)
@@ -89,6 +91,7 @@ struct MarketTrendPoint: Identifiable {
         let o: String?
         let h: String?
         let l: String?
+        let v: String?
     }
 
     static func source(for id: String) -> String? {
@@ -115,12 +118,16 @@ struct MarketTrendPoint: Identifiable {
         let to = Int64(end.timeIntervalSince1970 * 1_000)
         var points: [Int64: MarketTrendPoint] = [:]
 
-        func append(_ time: Int64, close: String, open: String?, high: String?, low: String?) {
+        func append(_ time: Int64, close: String, open: String?, high: String?, low: String?, volume: String? = nil) {
             guard (from...to).contains(time),
                   let point = MarketTrendPoint(time: Date(timeIntervalSince1970: Double(time) / 1_000),
-                                               close: close, open: open, high: high, low: low)
+                                               close: close, open: open, high: high, low: low, volume: volume)
             else { return }
-            if point.candle != nil || points[time]?.candle == nil { points[time] = point }
+            if let existing = points[time] {
+                if existing.candle != nil && point.candle == nil { return }
+                if (existing.candle != nil) == (point.candle != nil), existing.volume != nil, point.volume == nil { return }
+            }
+            points[time] = point
         }
 
         if id.hasPrefix("hl:") {
@@ -130,7 +137,7 @@ struct MarketTrendPoint: Identifiable {
             let candles = try await PublicMarketFeed.info(
                 ["type": "candleSnapshot", "req": request], as: [HyperliquidCandle].self)
             for candle in candles where candle.s == instrument {
-                append(candle.T, close: candle.c, open: candle.o, high: candle.h, low: candle.l)
+                append(candle.T, close: candle.c, open: candle.o, high: candle.h, low: candle.l, volume: candle.v)
             }
         } else {
             var url = URLComponents()
@@ -148,7 +155,7 @@ struct MarketTrendPoint: Identifiable {
             }
             for row in candles {
                 guard row.count > 6, let close = row[4] as? String, let time = row[6] as? NSNumber else { continue }
-                append(time.int64Value, close: close, open: row[1] as? String, high: row[2] as? String, low: row[3] as? String)
+                append(time.int64Value, close: close, open: row[1] as? String, high: row[2] as? String, low: row[3] as? String, volume: row[5] as? String)
             }
         }
 

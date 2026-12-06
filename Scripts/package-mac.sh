@@ -45,6 +45,18 @@ xcodebuild -project NosceIsland.xcodeproj -scheme NosceIslandMac -configuration 
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BETA_NUMBER" build
 app="$build_dir/Build/Products/Release/NosceIslandMac.app"
 test -d "$app"
+# The bundled XPC service only installs verified updates of its enclosing app.
+service="$app/Contents/XPCServices/com.cooper.nosceisland.updater.xpc"
+mkdir -p "$service/Contents/MacOS"
+cp Mac/Updater/Info.plist "$service/Contents/Info.plist"
+for arch in arm64 x86_64; do
+  xcrun swiftc -target "$arch-apple-macos13.0" -O \
+    Mac/Updater/InstallerService.swift Mac/Updater/UpdateConnection.swift \
+    Mac/MacUpdateRelease.swift Mac/MacUpdateInstaller.swift -o "$build_dir/IslandUpdater-$arch"
+done
+lipo -create "$build_dir"/IslandUpdater-{arm64,x86_64} -output "$service/Contents/MacOS/NosceUpdateInstaller"
+codesign "${app_sign[@]}" "$service"
+
 # Verify every embedded Mach-O using an architecture list supported by Apple and LLVM lipo.
 verify_universal() {
   local architectures

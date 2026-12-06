@@ -2,11 +2,11 @@ import AppKit
 import SwiftUI
 
 enum CandleIndicator: String, CaseIterable, Identifiable {
-    case none, ma, bollinger, macd
+    case ma, bollinger, volume, macd
     var id: Self { self }
     var label: String {
         switch self {
-        case .none: return tr("无指标", "None")
+        case .volume: return tr("量能", "Volume")
         case .ma: return "MA"
         case .bollinger: return tr("布林带", "Bollinger Bands")
         case .macd: return "MACD"
@@ -14,10 +14,23 @@ enum CandleIndicator: String, CaseIterable, Identifiable {
     }
     var names: [String] {
         switch self {
-        case .none: return []
+        case .volume: return [label]
         case .ma: return ["MA 5", "MA 10", "MA 20"]
         case .bollinger: return [tr("上轨", "Upper"), "SMA 20", tr("下轨", "Lower")]
         case .macd: return ["MACD", tr("信号线", "Signal"), tr("柱状图", "Histogram")]
+        }
+    }
+
+    static func selection(_ value: String) -> Set<Self> {
+        Set(value.split(separator: ",").compactMap { Self(rawValue: String($0)) })
+    }
+
+    var colors: [Color] {
+        switch self {
+        case .ma: return [.orange, .blue, .purple]
+        case .bollinger: return [.teal, .indigo, .teal]
+        case .macd: return [.blue, .orange, .secondary]
+        case .volume: return [.secondary]
         }
     }
 
@@ -29,7 +42,7 @@ enum CandleIndicator: String, CaseIterable, Identifiable {
             }
         }
         switch self {
-        case .none:
+        case .volume:
             return []
         case .ma:
             return [sma(5), sma(10), sma(20)]
@@ -114,31 +127,31 @@ struct MacCandleChart: View {
     let currencySuffix: String
     let redUp: Bool
     @Environment(\.locale) private var locale
-    @AppStorage("mac.candleIndicator") private var indicator = CandleIndicator.none
+    let indicators: Set<CandleIndicator>
     @State private var viewport: CandleViewport
     @State private var cursor: Int?
-    @State private var studies: [[Double?]] = []
+    @State private var studies: [CandleIndicator: [[Double?]]] = [:]
+
+    private enum Pane { case price, volume, macd }
+
+    private var overlays: [CandleIndicator] { [.ma, .bollinger].filter { indicators.contains($0) } }
 
     private let gutter: CGFloat = 68
-    private let colors: [Color] = [Color(red: 0.70, green: 0.39, blue: 0.12),
-                                   Color(red: 0.28, green: 0.41, blue: 0.76), .purple]
     private var displayedIndex: Int { cursor ?? min(viewport.visible.upperBound - 1, points.count - 1) }
 
-    init(points: [MarketTrendPoint], range: MarketTrendRange, currencySuffix: String, redUp: Bool) {
+    init(points: [MarketTrendPoint], range: MarketTrendRange, currencySuffix: String, redUp: Bool, indicators: Set<CandleIndicator>) {
         self.points = points
         self.range = range
         self.currencySuffix = currencySuffix
         self.redUp = redUp
+        self.indicators = indicators
         _viewport = State(initialValue: CandleViewport(count: points.count))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Picker(tr("指标", "Indicator"), selection: $indicator) {
-                    ForEach(CandleIndicator.allCases) { value in Text(value.label).tag(value) }
-                }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 420)
-                Spacer(minLength: 5)
+            HStack(alignment: .top, spacing: 8) {
+                readout
                 Button { viewport = CandleViewport(count: points.count); cursor = nil } label: {
                     Image(systemName: "arrow.counterclockwise")
                 }
@@ -146,14 +159,13 @@ struct MacCandleChart: View {
                 .accessibilityLabel(tr("重置 K 线视图", "Reset chart view"))
                 .disabled(viewport == CandleViewport(count: points.count))
             }
-            readout
             GeometryReader { geometry in
                 let height = min(geometry.size.height, max(220, geometry.size.width * 0.73))
-                panels.frame(height: max(150, height))
+                panels(height: max(150, height)).frame(height: max(150, height))
             }
         }
         .onAppear(perform: computeStudies)
-        .onChange(of: indicator) { _ in computeStudies() }
+        .onChange(of: indicators) { _ in computeStudies() }
     }
 
     private var readout: some View {
@@ -180,16 +192,25 @@ struct MacCandleChart: View {
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var panels: some View {
-        VStack(spacing: 0) {
-            surface(oscillator: false)
+    private func panels(height: CGFloat) -> some View {
+        let subplotCount = [.volume, .macd].filter { indicators.contains($0) }.count
+        let subplotHeight = min(95, height * (subplotCount == 2 ? 0.20 : 0.27))
+        return VStack(spacing: 0) {
+            surface(.price)
                 .overlay(alignment: .topLeading) {
-                    if ![.none, .macd].contains(indicator) { legend.padding(8).allowsHitTesting(false) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(overlays) { legend($0) }
+                    }.padding(6).allowsHitTesting(false)
                 }
-            if indicator == .macd {
+            if indicators.contains(.volume) {
                 Divider()
-                surface(oscillator: true).frame(height: 95)
-                    .overlay(alignment: .topLeading) { legend.padding(8).allowsHitTesting(false) }
+                surface(.volume).frame(height: subplotHeight)
+                    .overlay(alignment: .topLeading) { legend(.volume).padding(6).allowsHitTesting(false) }
+            }
+            if indicators.contains(.macd) {
+                Divider()
+                surface(.macd).frame(height: subplotHeight)
+                    .overlay(alignment: .topLeading) { legend(.macd).padding(6).allowsHitTesting(false) }
             }
             Canvas { context, size in drawTimeAxis(context, size: size) }.frame(height: 21)
         }
@@ -208,20 +229,20 @@ struct MacCandleChart: View {
         }
     }
 
-    private var legend: some View {
+    private func legend(_ indicator: CandleIndicator) -> some View {
         HStack(spacing: 8) {
             ForEach(Array(indicator.names.enumerated()), id: \.offset) { slot, name in
-                let value = studies.indices.contains(slot) ? studies[slot][displayedIndex] : nil
+                let value = studies[indicator]?[slot][displayedIndex]
                 Text(name + " " + (value.map { price($0) } ?? "—"))
-                    .font(.caption2.monospacedDigit()).foregroundStyle(colors[slot])
+                    .font(.caption2.monospacedDigit()).foregroundStyle(indicator.colors[slot])
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
         }.padding(.horizontal, 5).padding(.vertical, 3)
             .background(Color(nsColor: .controlBackgroundColor).opacity(0.90), in: RoundedRectangle(cornerRadius: 4))
     }
 
-    private func surface(oscillator: Bool) -> some View {
-        Canvas { context, size in drawPlot(context, size: size, oscillator: oscillator) }
+    private func surface(_ pane: Pane) -> some View {
+        Canvas { context, size in drawPlot(context, size: size, pane: pane) }
             .overlay {
                 CandlePointer(gutter: gutter, hover: { cursor = $0.map { viewport.index(at: $0) } },
                               zoom: { factor, at in
@@ -246,25 +267,28 @@ struct MacCandleChart: View {
         }
     }
 
-    private func drawPlot(_ context: GraphicsContext, size: CGSize, oscillator: Bool) {
+    private func drawPlot(_ context: GraphicsContext, size: CGSize, pane: Pane) {
         let width = max(1, size.width - gutter)
-        let paddingTop: CGFloat = oscillator ? 24 : 16
-        let area = CGRect(x: 0, y: paddingTop, width: width, height: max(1, size.height - paddingTop - 12))
+        let paddingTop: CGFloat = pane == .price ? CGFloat(16 + overlays.count * 12) : 21
+        let area = CGRect(x: 0, y: paddingTop, width: width, height: max(1, size.height - paddingTop - 10))
         let visible = viewport.visible
-        let drawsOverlay = indicator == .ma || indicator == .bollinger
-        var extrema: [Double] = oscillator ? [0] : visible.flatMap { [points[$0].candle?.low ?? points[$0].close,
-                                                                    points[$0].candle?.high ?? points[$0].close] }
-        if oscillator || drawsOverlay {
-            for line in studies { extrema.append(contentsOf: visible.compactMap { line[$0] }) }
+        let indicators = pane == .price ? overlays : pane == .macd ? [.macd] : [.volume]
+        var extrema: [Double] = pane == .price
+            ? visible.flatMap { [points[$0].candle?.low ?? points[$0].close,
+                                 points[$0].candle?.high ?? points[$0].close] }
+            : [0]
+        for indicator in indicators {
+            for line in studies[indicator] ?? [] { extrema.append(contentsOf: visible.compactMap { line[$0] }) }
         }
         guard let low = extrema.min(), let high = extrema.max() else { return }
         let margin = max((high - low) * 0.10, max(abs(high) * 0.0001, 0.00000001))
-        let limits = (low - margin)...(high + margin)
+        let limits = (pane == .volume ? 0 : low - margin)...(high + margin)
         let x: (Int) -> CGFloat = { viewport.position($0) * width }
         let y: (Double) -> CGFloat = { area.maxY - ($0 - limits.lowerBound) / (limits.upperBound - limits.lowerBound) * area.height }
         let ink = Color.secondary.opacity(0.23)
-        for step in 0...3 {
-            let value = limits.lowerBound + (limits.upperBound - limits.lowerBound) * Double(step) / 3
+        let intervals = pane == .price ? 3 : 1
+        for step in 0...intervals {
+            let value = limits.lowerBound + (limits.upperBound - limits.lowerBound) * Double(step) / Double(intervals)
             let level = y(value)
             stroke(context, from: CGPoint(x: 0, y: level), to: CGPoint(x: width, y: level), color: ink)
             context.draw(Text(price(value)).font(.caption2.monospacedDigit()).foregroundColor(.secondary),
@@ -275,17 +299,26 @@ struct MacCandleChart: View {
         plot.clip(to: Path(CGRect(x: 0, y: 0, width: width, height: size.height)))
 
         let candleWidth = max(1, width / max(viewport.span, 1) * 0.66)
-        if oscillator {
+        switch pane {
+        case .macd:
             stroke(plot, from: CGPoint(x: 0, y: y(0)), to: CGPoint(x: width, y: y(0)), color: .secondary.opacity(0.55))
-            if studies.count == 3 {
+            if let histogram = studies[.macd]?[2] {
                 for i in visible {
-                    if let value = studies[2][i] {
+                    if let value = histogram[i] {
                         bar(plot, x: x(i), a: y(value), b: y(0), width: candleWidth,
                             color: candleColor(gain: value >= 0).opacity(0.55))
                     }
                 }
             }
-        } else {
+        case .volume:
+            for i in visible {
+                let point = points[i]
+                guard let value = point.volume, value > 0 else { continue }
+                let open = point.candle?.open ?? point.close
+                let color = point.close == open ? Color.secondary : candleColor(gain: point.close > open)
+                bar(plot, x: x(i), a: y(value), b: y(0), width: candleWidth, color: color.opacity(0.65))
+            }
+        case .price:
             for i in visible {
                 let point = points[i]
                 guard let candle = point.candle else { continue }
@@ -294,22 +327,23 @@ struct MacCandleChart: View {
                 bar(plot, x: x(i), a: y(candle.open), b: y(point.close), width: candleWidth, color: color)
             }
         }
-        if oscillator || drawsOverlay {
-            for (slot, line) in studies.enumerated() where !oscillator || slot < 2 {
+        for indicator in indicators where indicator != .volume {
+            for (slot, line) in (studies[indicator] ?? []).enumerated() where indicator != .macd || slot < 2 {
                 var path = Path(), started = false
                 for i in visible {
                     guard let value = line[i] else { started = false; continue }
                     let point = CGPoint(x: x(i), y: y(value))
                     if started { path.addLine(to: point) } else { path.move(to: point); started = true }
                 }
-                plot.stroke(path, with: .color(colors[slot]), lineWidth: 1.5)
+                plot.stroke(path, with: .color(indicator.colors[slot]),
+                            style: StrokeStyle(lineWidth: 1.5, dash: indicator == .bollinger && slot != 1 ? [4, 2] : []))
             }
         }
         if let cursor, visible.contains(cursor) {
             let style = StrokeStyle(lineWidth: 1, dash: [4, 3])
             stroke(plot, from: CGPoint(x: x(cursor), y: 0), to: CGPoint(x: x(cursor), y: size.height),
                    color: .secondary, style: style)
-            if !oscillator {
+            if pane == .price {
                 let close = points[cursor].close
                 stroke(plot, from: CGPoint(x: 0, y: y(close)), to: CGPoint(x: width, y: y(close)),
                        color: .secondary, style: style)
@@ -340,7 +374,12 @@ struct MacCandleChart: View {
         context.stroke(path, with: .color(color), style: style)
     }
 
-    private func computeStudies() { studies = indicator.series(points.map(\.close)) }
+    private func computeStudies() {
+        let closes = points.map(\.close)
+        studies = Dictionary(uniqueKeysWithValues: indicators.map { indicator in
+            (indicator, indicator == .volume ? [points.map(\.volume)] : indicator.series(closes))
+        })
+    }
 
     private func price(_ value: Double) -> String {
         value.formatted(.number.precision(.significantDigits(1...8)).locale(locale))

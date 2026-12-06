@@ -8,6 +8,9 @@ struct MarketTrendView: View {
     var redUp = false
     #if os(macOS)
     @AppStorage("mac.trendCandlesticks") private var candlesticks = false
+    @AppStorage("mac.candleIndicator") private var legacyIndicator = ""
+    @AppStorage("mac.candleIndicators") private var indicatorSelection: String?
+    @State private var indicatorMenuOpen = false
     #else
     private let candlesticks = false
     #endif
@@ -50,9 +53,14 @@ struct MarketTrendView: View {
                 #endif
             }
             if MarketTrendHistory.source(for: item.id) != nil {
-                Picker(tr("时间范围", "Time range"), selection: $range) {
-                    ForEach(MarketTrendRange.allCases) { option in Text(option.label).tag(option) }
-                }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 430)
+                HStack(spacing: 8) {
+                    Picker(tr("时间范围", "Time range"), selection: $range) {
+                        ForEach(MarketTrendRange.allCases) { option in Text(option.label).tag(option) }
+                    }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 430)
+                    #if os(macOS)
+                    if candlesticks { indicatorMenu }
+                    #endif
+                }
                 switch phase {
                 case .loading:
                     ProgressView(tr("正在加载走势…", "Loading trend…"))
@@ -62,7 +70,8 @@ struct MarketTrendView: View {
                     if let first = points.first, let last = points.last, points.count >= (candlesticks ? 1 : 2) {
                         #if os(macOS)
                         if candlesticks {
-                            MacCandleChart(points: points, range: range, currencySuffix: currencySuffix, redUp: redUp)
+                            MacCandleChart(points: points, range: range, currencySuffix: currencySuffix, redUp: redUp,
+                                           indicators: indicators)
                                 .id(range)
                         } else {
                             linePlot(points: points, first: first, last: last)
@@ -98,6 +107,41 @@ struct MarketTrendView: View {
             }
         }
     }
+
+    #if os(macOS)
+    private var indicators: Set<CandleIndicator> {
+        CandleIndicator.selection(indicatorSelection ?? legacyIndicator)
+    }
+
+    private var indicatorMenu: some View {
+        Button {
+            indicatorMenuOpen.toggle()
+        } label: {
+            HStack(spacing: 5) {
+                Label(tr("指标", "Indicators"), systemImage: "chart.bar.xaxis")
+                Image(systemName: "chevron.down").font(.caption2)
+            }
+        }
+        .fixedSize()
+        .popover(isPresented: $indicatorMenuOpen, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(CandleIndicator.allCases) { indicator in
+                    Toggle(indicator.label, isOn: Binding {
+                        indicators.contains(indicator)
+                    } set: { selected in
+                        var choices = indicators
+                        if selected { choices.insert(indicator) } else { choices.remove(indicator) }
+                        indicatorSelection = CandleIndicator.allCases.filter { choices.contains($0) }
+                            .map(\.rawValue).joined(separator: ",")
+                    })
+                    .toggleStyle(.checkbox)
+                }
+            }
+            .padding(14)
+            .frame(minWidth: 140, alignment: .leading)
+        }
+    }
+    #endif
 
     private func linePlot(points: [MarketTrendPoint], first: MarketTrendPoint, last: MarketTrendPoint) -> some View {
         MarketTrendPlot(points: points, first: first, last: last, range: range,

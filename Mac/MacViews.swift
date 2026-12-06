@@ -503,11 +503,18 @@ struct MacUpdateControl: View {
                     .help(updates.notice ?? tr("正在安装并重启…", "Installing and restarting…"))
                     .accessibilityLabel(updates.notice ?? tr("正在安装并重启…", "Installing and restarting…"))
             } else {
-                let label = updates.notice == nil ? tr("更新", "Update") : tr("重试更新", "Retry update")
-                Button { Task { await updates.install() } } label: {
+                let ready = updates.ready != nil
+                let label = ready ? tr("安装并重启", "Install and Restart")
+                    : updates.notice == nil ? tr("更新", "Update") : tr("重试更新", "Retry update")
+                let icon = ready ? "arrow.clockwise" : "arrow.down.circle"
+                Button {
+                    Task {
+                        if ready { await updates.installReadyUpdate() } else { await updates.downloadUpdate() }
+                    }
+                } label: {
                     ViewThatFits(in: .horizontal) {
-                        Label(label, systemImage: "arrow.down.circle").fixedSize()
-                        Image(systemName: "arrow.down.circle")
+                        Label(label, systemImage: icon).fixedSize()
+                        Image(systemName: icon)
                     }
                 }
                 .buttonStyle(.borderedProminent)

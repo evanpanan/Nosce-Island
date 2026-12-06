@@ -5,7 +5,7 @@ import Security
 enum MacUpdateInstallError: Error {
     case archiveUnavailable
     case archiveInvalid
-    case wrongFolder
+    case serviceUnavailable
     case launchFailed
     case rollbackFailed(URL)
 }
@@ -22,7 +22,7 @@ struct MacUpdateTransfer: Sendable {
 }
 
 enum MacUpdateInstaller {
-    fileprivate static let maximumArchiveSize = 100 * 1024 * 1024
+    static let maximumArchiveSize = 100 * 1024 * 1024
 
     static func download(_ release: MacUpdateRelease, to folder: URL,
                          onProgress: @escaping @Sendable (MacUpdateTransfer) -> Void) async throws -> URL {
@@ -89,7 +89,7 @@ enum MacUpdateInstaller {
         }
     }
 
-    @MainActor static func relaunch(_ installed: URL, staged: URL) async throws {
+    @MainActor static func relaunch(_ installed: URL, staged: URL, replacing processID: pid_t) async throws {
         let manager = FileManager.default
         let stagingFolder = staged.deletingLastPathComponent()
         var keepBackup = false
@@ -98,20 +98,19 @@ enum MacUpdateInstaller {
         try swap(installed, staged)
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
-        configuration.promptsUserIfNeeded = true
+        configuration.promptsUserIfNeeded = false
         var launched: NSRunningApplication?
         do {
             let instance = try await NSWorkspace.shared.openApplication(at: installed, configuration: configuration)
             launched = instance
-            // A Launch Services reply may arrive before the new process finishes starting.
-            for _ in 0..<40 {
-                if instance.isTerminated { break }
-                if instance.isFinishedLaunching { return }
-                try await Task.sleep(nanoseconds: 250_000_000)
+            // Verify that Launch Services started a different, surviving process.
+            guard instance.processIdentifier != processID else { throw MacUpdateInstallError.launchFailed }
+            try await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !instance.isTerminated, kill(instance.processIdentifier, 0) == 0 else {
+                throw MacUpdateInstallError.launchFailed
             }
-            throw MacUpdateInstallError.launchFailed
         } catch {
-            launched?.terminate()
+            if launched?.processIdentifier != processID { launched?.terminate() }
             do { try swap(installed, staged) } catch {
                 keepBackup = true
                 throw MacUpdateInstallError.rollbackFailed(staged)

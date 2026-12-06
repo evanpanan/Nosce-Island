@@ -179,8 +179,7 @@ import AppKit
     private var lastCheck: Date?
     private var lastCheckFailed = false
     private let schedule = MacUpdateCheckSchedule()
-    private static let releasesURL = URL(string: "https://api.github.com/repos/evanpanan/Nosce-Island/releases?per_page=50")!
-    private static let manifestURL = URL(string: "https://island.nosce.xyz/site-assets/mac-release.json")!
+    @Published private(set) var ready: MacPreparedUpdate?
 
     func start() {
         guard timer == nil else { return }
@@ -212,10 +211,13 @@ import AppKit
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
             let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
             let system = ProcessInfo.processInfo.operatingSystemVersion
-            let release = try await fetchOffer(version: version, build: build, system: system)
+            let release = try await MacUpdateFeed.offer(version: version, build: build, system: system)
             lastCheckFailed = false
             guard !installing else { return }
-            if release?.version != available?.version { notice = nil }
+            if release?.version != available?.version {
+                notice = nil
+                ready = nil
+            }
             available = release
         } catch {
             // A transient outage should leave an already-discovered update actionable.
@@ -223,38 +225,9 @@ import AppKit
         }
     }
 
-    private func fetchOffer(version: String, build: String, system: OperatingSystemVersion) async throws -> MacUpdateRelease? {
-        if let data = try? await fetch(Self.manifestURL, limit: 65536),
-           let release = try? JSONDecoder().decode(MacUpdateRelease.self, from: data),
-           release.isInstallable(on: system) {
-            // The manifest advances only after the public installer and its update archive have been verified.
-            return release.isNewer(than: version, build: build) ? release : nil
-        }
-
-        let data = try await fetch(Self.releasesURL, limit: 2 * 1024 * 1024)
-        return try MacUpdateRelease.publishedBetas(in: data).first {
-            $0.isNewer(than: version, build: build) && $0.isInstallable(on: system)
-        }
-    }
-
-    private func fetch(_ url: URL, limit: Int) async throws -> Data {
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
-        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-        request.setValue(url == Self.releasesURL ? "application/vnd.github+json" : "application/json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let response = response as? HTTPURLResponse, response.statusCode == 200, response.url == url, data.count <= limit else {
-            throw URLError(.badServerResponse)
-        }
-        return data
-    }
-
-    func install() async {
-        guard !installing, let release = available,
+    func downloadUpdate() async {
+        guard !installing, ready == nil, let release = available,
               let bundleID = Bundle.main.bundleIdentifier else { return }
-        guard release.updateArchive != nil else {
-            notice = tr("此版本的应用内更新包尚未就绪。", "The in-app update is not ready yet.")
-            return
-        }
         let installed = Bundle.main.bundleURL.resolvingSymlinksInPath()
         if (try? installed.resourceValues(forKeys: [.volumeIsReadOnlyKey]).volumeIsReadOnly) == true {
             notice = tr("请先把 Nosce Island 安装到「应用程序」。", "Move Nosce Island into Applications first.")
@@ -268,16 +241,12 @@ import AppKit
             transfer = nil
         }
         let id = UUID()
-        let work = FileManager.default.temporaryDirectory.appendingPathComponent(id.uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: work) }
-
         do {
-            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: false,
-                                                    attributes: [.posixPermissions: 0o700])
+            let update = try MacPreparedUpdate(release: release)
             downloadID = id
             transfer = MacUpdateTransfer()
             notice = nil
-            let archive = try await MacUpdateInstaller.download(release, to: work) { [weak self] progress in
+            let archive = try await MacUpdateInstaller.download(release, to: update.folder) { [weak self] progress in
                 Task { @MainActor in
                     guard let self, self.downloadID == id,
                           progress.received >= (self.transfer?.received ?? 0) else { return }
@@ -287,50 +256,36 @@ import AppKit
             downloadID = nil
             transfer = nil
             notice = tr("正在验证更新…", "Verifying update…")
-            let validated = try await Task.detached(priority: .userInitiated) {
-                try MacUpdateInstaller.prepare(archive, in: work, release: release, bundleID: bundleID)
+            try await Task.detached(priority: .userInitiated) {
+                let app = try MacUpdateInstaller.prepare(archive, in: update.folder, release: release, bundleID: bundleID)
+                try FileManager.default.removeItem(at: app.deletingLastPathComponent())
             }.value
-
-            let folder = installed.deletingLastPathComponent()
-            notice = tr("等待确认安装位置…", "Waiting for installation permission…")
-            guard let selected = await authorizeInstallation(in: folder) else {
-                notice = nil
-                return
-            }
-            guard selected.resolvingSymlinksInPath().path == folder.path else { throw MacUpdateInstallError.wrongFolder }
-            let hasScope = selected.startAccessingSecurityScopedResource()
-            defer { if hasScope { selected.stopAccessingSecurityScopedResource() } }
-
-            notice = tr("正在安装并重启…", "Installing and restarting…")
-            let staged = try await Task.detached(priority: .userInitiated) {
-                try MacUpdateInstaller.stage(validated, nextTo: installed, release: release, bundleID: bundleID)
-            }.value
-            try await MacUpdateInstaller.relaunch(installed, staged: staged)
-            NSApp.terminate(nil)
-        } catch MacUpdateInstallError.wrongFolder {
-            notice = tr("请选择当前 Nosce Island 所在的文件夹。", "Choose the folder containing the current copy of Nosce Island.")
+            notice = nil
+            ready = update
         } catch MacUpdateInstallError.archiveInvalid {
+            notice = tr("更新包验证失败。请稍后重试。", "The update could not be verified. Try again later.")
+        } catch {
+            notice = tr("更新下载失败，请重试。", "The update download failed. Try again.")
+        }
+    }
+
+    func installReadyUpdate() async {
+        guard !installing, let ready else { return }
+        installing = true
+        notice = tr("正在安装并重启…", "Installing and restarting…")
+        defer { installing = false }
+
+        do {
+            try await MacUpdateService.install(ready)
+            self.ready = nil
+            NSApp.terminate(nil)
+        } catch MacUpdateInstallError.archiveInvalid {
+            self.ready = nil
             notice = tr("更新包验证失败。请稍后重试。", "The update could not be verified. Try again later.")
         } catch MacUpdateInstallError.rollbackFailed(let backup) {
             notice = tr("无法恢复更新前的版本。备份位于 ", "Couldn't restore the previous version. Backup: ") + backup.path
         } catch {
-            notice = tr("更新未完成，当前版本已保留。请重试或确认安装权限。", "The current version was kept. Try again or check the installation permissions.")
+            notice = tr("无法替换当前版本。请确认 Nosce Island 安装在可写的位置。", "Could not replace the current version. Make sure Nosce Island is installed in a writable location.")
         }
     }
-
-    private func authorizeInstallation(in folder: URL) async -> URL? {
-        let panel = NSOpenPanel()
-        panel.directoryURL = folder
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = false
-        panel.prompt = tr("授权并安装", "Allow and Install")
-        panel.message = tr("授权更新此文件夹中的 Nosce Island。", "Allow the update to replace Nosce Island in this folder.")
-        NSApp.activate(ignoringOtherApps: true)
-        let response = await withCheckedContinuation { continuation in
-            panel.begin { continuation.resume(returning: $0) }
-        }
-        return response == .OK ? panel.url : nil
-    }
-
 }
