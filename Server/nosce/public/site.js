@@ -9,10 +9,11 @@ function showPhoneHero(section, title){
   heading.id=id;heading.append(...previous.childNodes);previous.replaceWith(heading);
  }
 }
+const androidVisitor=/Android/i.test(navigator.userAgent);
 if (/iPhone|iPod/i.test(navigator.userAgent)) {
  showPhoneHero('phone','hero-title');
-}else if(/Android/i.test(navigator.userAgent)){
- showPhoneHero('widgets','widgets-title');
+}else if(androidVisitor){
+ showPhoneHero('phone','hero-title');
  $('widgets-title').textContent='把自选行情放到桌面。';
  $('widget-description').textContent='Android 自选与桌面小组件。';
  const download=document.querySelector('.nav-download');
@@ -22,7 +23,107 @@ if (/iPhone|iPod/i.test(navigator.userAgent)) {
  const widget=document.querySelector('.market-widget');
  widget.dataset.size='small';widget.setAttribute('aria-label','Android 小号组件示例');
 }
-const island=$('island');let pinned=false,hovered=false,focused=false,demoOpen=false,current='BTC';
+const island=$('island'),phoneStage=$('experience'),androidScene=$('android-scene'),androidRail=$('android-rail');
+const phoneButtons=[...document.querySelectorAll('button[data-phone-mode]')];
+const androidQuotes=[...androidRail.querySelectorAll('[data-android-asset]')];
+const androidTrend=$('android-trend'),androidHome=$('android-home');
+let pinned=false,hovered=false,focused=false,demoOpen=false,current='BTC';
+let phoneMode='ios',androidSelected=null,railPosition=null,railGesture=null,ignoreRailClick=false;
+function setPhoneMode(mode){
+ const android=mode==='android';
+ phoneMode=mode;
+ $('phone').dataset.phoneMode=mode;
+ phoneStage.dataset.phoneMode=mode;
+ phoneStage.querySelector('.phone').setAttribute('aria-label',android?'模拟 Android 悬浮窗体验':'模拟 iPhone 灵动岛体验');
+ for(const button of phoneButtons)button.setAttribute('aria-pressed',String(button.dataset.phoneMode===mode));
+ const heading=$('hero-title');
+ heading.replaceChildren(android?'切到别的 App，':'灵动岛里的',document.createElement('br'),android?'行情还在。':'自选行情。');
+ $('ios-phone-copy').hidden=android;
+ $('android-phone-copy').hidden=!android;
+ island.hidden=android;
+ androidScene.hidden=!android;
+ phoneStage.querySelector('.asset-switch').hidden=android;
+ if(android){
+  pinned=hovered=focused=demoOpen=false;
+  renderIsland();
+  if(railPosition)moveAndroidRail(railPosition.x,railPosition.y);
+ }
+ renderMarket();
+ syncRotation();
+ phoneStage.dispatchEvent(new Event('phone-mode-change'));
+}
+for(const button of phoneButtons)button.addEventListener('click',()=>setPhoneMode(button.dataset.phoneMode));
+
+function showAndroidTrend(symbol){
+ androidSelected=symbol;
+ androidHome.hidden=!!symbol;
+ androidTrend.hidden=!symbol;
+ for(const button of androidQuotes){
+  button.setAttribute('aria-pressed',String(button.dataset.androidAsset===symbol));
+ }
+ if(symbol){
+  $('android-trend-title').textContent=symbol+' 走势';
+  renderAndroidQuotes();
+  $('android-trend-back').focus({preventScroll:true});
+ }
+}
+$('android-trend-back').addEventListener('click',()=>{
+ const symbol=androidSelected;
+ showAndroidTrend(null);
+ androidQuotes.find(button=>button.dataset.androidAsset===symbol)?.focus({preventScroll:true});
+});
+androidRail.addEventListener('click',event=>{
+ if(ignoreRailClick&&event.detail){ignoreRailClick=false;return;}
+ const button=event.target.closest('[data-android-asset]');
+ if(button)showAndroidTrend(button.dataset.androidAsset);
+});
+function moveAndroidRail(x,y){
+ const limit=(value,min,max)=>Math.max(min,Math.min(max,value));
+ railPosition={
+  x:limit(x,6,androidScene.clientWidth-androidRail.offsetWidth-6),
+  y:limit(y,44,androidScene.clientHeight-androidRail.offsetHeight-20),
+ };
+ androidRail.style.left=railPosition.x+'px';
+ androidRail.style.top=railPosition.y+'px';
+ androidRail.style.right='auto';
+}
+const phoneMotion=phoneStage.querySelector('.phone-motion');
+androidRail.addEventListener('pointerdown',event=>{
+ if(!event.isPrimary||event.button!==0)return;
+ ignoreRailClick=false;
+ railGesture={id:event.pointerId,startX:event.clientX,startY:event.clientY,x:androidRail.offsetLeft,y:androidRail.offsetTop};
+ (event.target.closest('button')||androidRail).setPointerCapture(event.pointerId);
+});
+androidRail.addEventListener('pointermove',event=>{
+ if(!railGesture||railGesture.id!==event.pointerId)return;
+ const dx=event.clientX-railGesture.startX,dy=event.clientY-railGesture.startY;
+ if(!ignoreRailClick){
+  if(Math.hypot(dx,dy)<6)return;
+  ignoreRailClick=true;
+  androidRail.classList.add('is-dragging');
+  phoneMotion.classList.add('is-overlay-dragging');
+  resetAllPointerTilts();
+  androidRail.setPointerCapture(event.pointerId);
+ }
+ moveAndroidRail(railGesture.x+dx,railGesture.y+dy);
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])androidRail.addEventListener(type,event=>{
+ if(!railGesture||event.pointerId!==railGesture.id||(type==='lostpointercapture'&&event.target!==androidRail))return;
+ railGesture=null;
+ androidRail.classList.remove('is-dragging');
+ phoneMotion.classList.remove('is-overlay-dragging');
+});
+androidRail.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&!androidTrend.hidden){$('android-trend-back').click();return;}
+ if(event.target!==androidRail)return;
+ const step={ArrowLeft:[-8,0],ArrowRight:[8,0],ArrowUp:[0,-8],ArrowDown:[0,8]}[event.key];
+ if(!step)return;
+ event.preventDefault();
+ moveAndroidRail(androidRail.offsetLeft+step[0],androidRail.offsetTop+step[1]);
+});
+window.addEventListener('resize',()=>{
+ if(phoneMode==='android'&&railPosition)moveAndroidRail(railPosition.x,railPosition.y);
+});
 function renderIsland(){const expanded=pinned||hovered||focused||demoOpen;island.classList.toggle('is-open',expanded);island.setAttribute('aria-expanded',String(expanded));island.querySelector('.island-expanded').setAttribute('aria-hidden',String(!expanded));island.querySelector('.island-compact').setAttribute('aria-hidden',String(expanded));island.setAttribute('aria-label',`${expanded?'收起':'展开'} ${current} 灵动岛演示；点击${pinned?'取消固定':'固定'}`);}
 island.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'){hovered=true;renderIsland();}});
 island.addEventListener('pointerleave',()=>{hovered=false;renderIsland();});
@@ -38,7 +139,7 @@ const rotationAllowed=matchMedia('(prefers-reduced-motion: no-preference)');
 let rotation=null,rotationVisible=false,rotationPausedUntil=0;
 function syncRotation(){
  clearInterval(rotation);rotation=null;
- if(document.hidden||!rotationVisible||!rotationAllowed.matches)return;
+ if(phoneMode!=='ios'||document.hidden||!rotationVisible||!rotationAllowed.matches)return;
  rotation=setInterval(()=>{if(Date.now()<rotationPausedUntil)return;const symbols=['BTC','ETH','SOL'];selectAsset(symbols[(symbols.indexOf(current)+1)%symbols.length]);},6000);
 }
 document.addEventListener('visibilitychange',syncRotation);
@@ -57,7 +158,7 @@ function applyDownload(platform,value){
  const label=isIOS?(new URL(url).hostname==='testflight.apple.com'?'加入 iOS TestFlight 测试 ↗':'获取 iOS 版本 ↗'):'获取 Android 版本 ↗';
  link.removeAttribute('download');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.removeAttribute('aria-disabled');link.textContent=label;
  $(platform+'-status').textContent='可获取';
- $(platform+'-description').textContent=isIOS?'灵动岛与桌面小组件。':'查看 Android 版本。';
+ $(platform+'-description').textContent=isIOS?'灵动岛与桌面小组件。':'自选行情、悬浮窗、走势图与桌面小组件。';
  if(isIOS){
   const entry=link.cloneNode(true);
   entry.removeAttribute('id');
@@ -102,6 +203,7 @@ let feedState='connecting',marketRenderTimer=null;
 let macCurrent='BTC';
 const liveQuotes={},histories={BTC:[],ETH:[],SOL:[]};
 const currency=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2});
+const railAmount=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const timeLabel=value=>{
  const date=new Date(value);
  const time=date.toLocaleTimeString('zh-CN',{hour12:false});
@@ -122,6 +224,28 @@ const formatChange=value=>Number.isFinite(value)?'24h '+(value>=0?'+':'')+value.
 function chartPath(values,height){if(values.length<2)return '';const low=Math.min(...values),high=Math.max(...values),span=high-low;return values.map((value,index)=>`${index?'L':'M'}${(index*300/(values.length-1)).toFixed(2)} ${(span?height-4-(value-low)/span*(height-8):height/2).toFixed(2)}`).join(' ');}
 function recordHistory(quote){const values=histories[quote.symbol];values.push(quote.price);if(values.length>60)values.shift();}
 function scheduleMarketRender(){if(!marketRenderTimer)marketRenderTimer=setTimeout(()=>{marketRenderTimer=null;renderMarket();},700);}
+function renderAndroidQuotes(){
+ for(const button of androidQuotes){
+  const symbol=button.dataset.androidAsset,quote=liveQuotes[symbol];
+  const amount=button.querySelector('[data-android-price]'),change=button.querySelector('[data-android-change]');
+  const state=NoscePublicMarket.quoteHealth([quote],Date.now(),feedState).state;
+  const formatted=quote?railAmount.format(quote.price):'—';
+  const changeLabel=quote?formatChange(quote.change).replace('24h ',''):'—';
+  amount.textContent=formatted;
+  change.textContent=changeLabel;
+  for(const item of [amount,change]){
+   item.classList.toggle('quoted',!!quote&&Number.isFinite(quote.change));
+   item.classList.toggle('down',!!quote&&quote.change<0);
+  }
+  button.toggleAttribute('data-quote-outdated',state==='outdated');
+  button.setAttribute('aria-label',[symbol,formatted,quote?'24h '+changeLabel:healthLabels[state],'查看走势'].join(' · '));
+ }
+ if(!androidSelected)return;
+ const quote=liveQuotes[androidSelected],values=histories[androidSelected];
+ $('android-trend-price').textContent=quote?currency.format(quote.price):'—';
+ $('android-trend-chart').querySelector('path').setAttribute('d',chartPath(values,92));
+ $('android-trend-history').textContent=values.length>1?'本次浏览走势':'等待本次浏览行情';
+}
 function renderMarket(){
  const quotes=liveQuotes,quote=quotes[current],modeHistory=histories;
  document.querySelectorAll('[data-symbol]').forEach(item=>item.textContent=current);
@@ -133,7 +257,9 @@ function renderMarket(){
  const islandGraph=$('island-chart').querySelector('path');islandGraph.setAttribute('d',chartPath(modeHistory[current],44));
  document.querySelectorAll('.widget-asset').forEach(item=>{const symbol=item.querySelector('[data-widget-price]').dataset.widgetPrice,path=item.querySelector('.sparkline path');if(path)path.setAttribute('d',chartPath(modeHistory[symbol],48));});
  showHealth($('island-source'),[quote]);
- showHealth($('feed-status'),[quote],{time:true,source:true});
+ renderAndroidQuotes();
+ const phoneQuotes=phoneMode==='android'?androidQuotes.map(button=>quotes[button.dataset.androidAsset]):[quote];
+ showHealth($('feed-status'),phoneQuotes,{time:true,source:true});
  const size=document.querySelector('.market-widget').dataset.size;
  const widgetQuotes=['BTC','ETH','SOL'].slice(0,({small:1,medium:2,large:3})[size]).map(symbol=>quotes[symbol]);
  const health=showHealth($('widget-source'),widgetQuotes);
@@ -144,7 +270,7 @@ function runChosenFeed(){if(document.hidden)return;feedState='connecting';public
 function stopChosenFeed(){publicFeed.stop();}
 document.addEventListener('visibilitychange',()=>{stopChosenFeed();if(!document.hidden)runChosenFeed();});
 window.addEventListener('pagehide',stopChosenFeed);window.addEventListener('pageshow',event=>{if(event.persisted)runChosenFeed();});
-renderMarket();runChosenFeed();
+setPhoneMode(androidVisitor?'android':'ios');runChosenFeed();
 
 // Island Pro is part of the planned NOSCE membership. No standalone checkout.
 
@@ -161,7 +287,7 @@ function attachPointerTilt(surface,prefix){
   surface.style.removeProperty(prefix+'rx');surface.style.removeProperty(prefix+'ry');
  }
  function follow(event){
-  if(event.pointerType!=='mouse'||!pointerTiltAllowed.matches||document.hidden)return;
+  if(event.pointerType!=='mouse'||!pointerTiltAllowed.matches||document.hidden||surface.classList.contains('is-overlay-dragging'))return;
   point={x:event.clientX,y:event.clientY};
   if(frame!==null)return;
   frame=requestAnimationFrame(()=>{

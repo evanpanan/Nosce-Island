@@ -305,3 +305,53 @@
  .hero-wash::before,.hero-wash::after {transition:none;animation:none}
  .island-demo-touch,.island-demo-ripple {display:none!important}
 }
+
+/* The same phone frame shows iPhone's lock screen and Android's floating watchlist. */
+.phone-modes{display:flex;flex-wrap:wrap;gap:6px;margin-top:22px}
+.phone-modes button{padding:7px 12px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:600;line-height:1.3}
+.phone-modes button[aria-pressed="true"]{color:var(--ink);border-color:#b0c4b6;background:#e5eee5}
+.phone-modes button:focus-visible,.android-rail:focus-visible,.android-quote:focus-visible,.android-trend button:focus-visible{outline:2px solid #5a9b7d;outline-offset:3px}
+.android-phone-copy p{margin:15px 0 18px;color:var(--muted);line-height:1.65}
+.android-phone-copy .button{width:fit-content}
+#ios-phone-copy[hidden],#android-phone-copy[hidden],.android-scene[hidden],.android-trend[hidden],.android-home[hidden],#island[hidden],#experience .asset-switch[hidden]{display:none}
+#experience[data-phone-mode="android"] :is(.lock-clock,.phone-bottom){display:none}
+#experience[data-phone-mode="android"] .phone-status{position:relative;z-index:6}
+#experience[data-phone-mode="android"] .home-indicator{z-index:5}
+.android-scene{position:absolute;inset:0;z-index:4;color:#f0f5eb;text-align:left}
+.android-home{position:absolute;inset:60px 0 26px;padding:0 18px}
+.android-home p{margin:0 0 2px;color:#d6e1d1;font-size:11px}
+.android-home>strong{display:block;font-weight:360;font-size:42px;letter-spacing:-.06em;line-height:1.1}
+.android-app-grid{position:absolute;bottom:18px;left:16px;right:16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;text-align:center}
+.android-app-grid>span{min-width:0;font-size:9px;white-space:nowrap}
+.android-app-icon{display:grid;place-items:center;width:clamp(34px,14vw,40px);height:clamp(34px,14vw,40px);border-radius:13px;margin:0 auto 6px;box-shadow:0 3px 8px #0b21182e;color:#23463b;background:#dceadc}
+.android-app-icon svg{width:21px;height:21px;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.55;fill:none}
+.android-app-icon img{border-radius:5px}
+.app-nosce{background:#18392e}
+.app-notes{background:#eae9d4}
+.app-weather{background:#daebe4}
+.app-music{background:#e1e6f1}
+.android-rail{position:absolute;z-index:2;top:58px;right:10px;width:65px;padding:3px;border:1px solid #9bb7a83f;border-radius:8px;background:#172f28e8;box-shadow:0 9px 24px #122b2352;touch-action:none;user-select:none;cursor:grab}
+.android-rail.is-dragging,.android-rail.is-dragging button{cursor:grabbing}
+.android-quote{display:grid;justify-items:center;align-content:center;width:100%;min-height:47px;gap:2px;padding:4px 1px;border:0;background:transparent;color:#edf6ee;font:inherit;line-height:1.08;cursor:pointer;border-radius:3px}
+.android-quote+.android-quote{border-top:1px solid #b2cdbd2c}
+.android-quote:hover,.android-quote[aria-pressed="true"]{background:#e6f6eb12}
+.android-quote strong,.android-quote small{font-variant-numeric:tabular-nums;white-space:nowrap}
+.android-quote strong{font-size:11px;font-weight:700}
+.android-quote small{font-size:9px}
+.android-quote span{font-size:8px;font-weight:650;color:#c4d8ca}
+.android-quote .quoted{color:#81dbb3}
+.android-quote .quoted.down{color:#ff999c}
+.android-quote[data-quote-outdated] :is(strong,small){color:#c4d8ca}
+.android-trend{position:absolute;inset:44px 0 0;padding:13px 14px 0;background:#f6f8f2;color:#172f29;text-align:left}
+.android-trend button{min-height:30px;padding:2px 8px;border:1px solid #d8e2d9;background:#edf3ea;border-radius:7px;color:#2f5c46;font:inherit;font-size:11px;font-weight:600;line-height:1.3;cursor:pointer}
+.android-trend h3{margin:12px 0 3px;font-size:17px;line-height:1.2}
+.android-trend strong{font-size:19px;font-variant-numeric:tabular-nums}
+.android-trend svg{display:block;width:100%;height:108px;margin:42px 0 6px;background:repeating-linear-gradient(#dce6db 0 1px,transparent 1px 27px)}
+.android-trend path{fill:none;stroke:#2b8066;stroke-width:2;vector-effect:non-scaling-stroke}
+.android-trend p{font-size:9px;color:#657665;margin:0}
+.phone-motion.is-overlay-dragging>.phone{transform:none;transition:none}
+@media(max-width:760px){
+ .phone-modes{margin-top:14px}
+ .phone-section[data-phone-mode="android"] :is(h1,h2){font-size:clamp(36px,8vw,58px)}
+ .android-phone-copy p{margin:10px 0 13px}
+}

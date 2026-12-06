@@ -64,7 +64,7 @@
   }
 
   function beginDemo() {
-    if (played || !visible || document.hidden || !motion.matches || pinned || hovered || focused) return;
+    if (phoneMode !== 'ios' || played || !visible || document.hidden || !motion.matches || pinned || hovered || focused) return;
     played = true;
     timers.push(setTimeout(() => {
       hand.hidden = false;
@@ -93,6 +93,10 @@
     island.addEventListener(event, manual, {passive:true});
   }
   island.addEventListener('focusin', () => { if (island.matches(':focus-visible')) manual(); });
+  phoneStage.addEventListener('phone-mode-change', () => {
+    if (phoneMode === 'ios') beginDemo();
+    else resetTouch();
+  });
   window.addEventListener('pagehide', resetTouch);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) resetTouch();
