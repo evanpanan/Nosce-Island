@@ -388,14 +388,25 @@ struct MacUpdateBanner: View {
 
     var body: some View {
         if let release = updates.available, alwaysVisible || updates.shouldShowBanner {
-            HStack(spacing: 10) {
-                Image(systemName: "arrow.down.circle.fill").foregroundStyle(MarketPalette.accent)
-                Text(tr("新版本 ", "Update ") + release.version).font(.callout.weight(.medium))
-                Spacer(minLength: 4)
-                if !alwaysVisible {
-                    Button(tr("稍后", "Later")) { updates.deferUpdate() }.buttonStyle(.borderless).controlSize(.small)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(MarketPalette.accent)
+                    Text(tr("新版本 ", "Update ") + release.version).font(.callout.weight(.medium))
+                    Spacer(minLength: 4)
+                    if updates.installing {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        if !alwaysVisible {
+                            Button(tr("稍后", "Later")) { updates.deferUpdate() }.buttonStyle(.borderless).controlSize(.small)
+                        }
+                        Button(tr("安装更新", "Install Update")) { Task { await updates.install() } }
+                            .buttonStyle(.borderedProminent).controlSize(.small).disabled(updates.checking)
+                    }
                 }
-                Button(tr("下载更新", "Download")) { updates.download() }.buttonStyle(.borderedProminent).controlSize(.small)
+                if let notice = updates.notice {
+                    Text(notice).font(.caption).foregroundStyle(.secondary)
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                }
             }.padding(12).background(MarketPalette.accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
         }
     }

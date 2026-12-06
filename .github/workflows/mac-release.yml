@@ -48,7 +48,7 @@ jobs:
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
           <!-- nosce-macos-minimum: 13.0 -->
 
-          The main window keeps a larger trend chart on the left, with Watchlist and Markets on the right. Price history supports 15-minute, hourly, 4-hour, daily and weekly closes.
+          This build introduces in-app updates for subsequent Mac releases. Nosce Island downloads and verifies future updates and uses macOS to authorize replacing the installed application and reopening it. Update from an older build by installing this DMG once.
 
           **Apple silicon and Intel — one Universal package. macOS 13 or later.**
 

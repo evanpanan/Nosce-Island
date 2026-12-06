@@ -150,6 +150,7 @@ import AppKit
 @MainActor final class MacUpdateStore: ObservableObject {
     @Published private(set) var available: MacUpdateRelease?
     @Published private(set) var checking = false
+    @Published private(set) var installing = false
     @Published private(set) var notice: String?
     @Published private var deferredUntil = UserDefaults.standard.object(forKey: "mac.deferredUpdateUntil") as? Date
     private var deferredVersion = UserDefaults.standard.string(forKey: "mac.deferredUpdate")
@@ -186,7 +187,7 @@ import AppKit
     }
 
     func check(manual: Bool = false) async {
-        guard !checking else { return }
+        guard !checking, !installing else { return }
         checking = true
         defer {
             checking = false
@@ -238,7 +239,7 @@ import AppKit
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         request.setValue(url == Self.releasesURL ? "application/vnd.github+json" : "application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let response = response as? HTTPURLResponse, response.statusCode == 200, data.count <= limit else {
+        guard let response = response as? HTTPURLResponse, response.statusCode == 200, response.url == url, data.count <= limit else {
             throw URLError(.badServerResponse)
         }
         return data
@@ -253,17 +254,81 @@ import AppKit
         UserDefaults.standard.set(until, forKey: "mac.deferredUpdateUntil")
     }
 
-    func download() {
-        guard let url = available?.downloadURL else { return }
-        if !NSWorkspace.shared.open(url) { notice = tr("无法打开下载链接。", "Couldn't open the download link.") }
+    func install() async {
+        guard !installing, !checking, let release = available,
+              let bundleID = Bundle.main.bundleIdentifier else { return }
+        guard release.updateArchive != nil else {
+            notice = tr("此版本的应用内更新包尚未就绪。", "The in-app update is not ready yet.")
+            return
+        }
+        let installed = Bundle.main.bundleURL.resolvingSymlinksInPath()
+        if (try? installed.resourceValues(forKeys: [.volumeIsReadOnlyKey]).volumeIsReadOnly) == true {
+            notice = tr("请先把 Nosce Island 安装到「应用程序」。", "Move Nosce Island into Applications first.")
+            return
+        }
+
+        installing = true
+        defer { installing = false }
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: work) }
+
+        do {
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+            notice = tr("正在下载更新", "Downloading update")
+            let archive = try await MacUpdateInstaller.download(release, to: work)
+            notice = tr("正在验证更新…", "Verifying update…")
+            let validated = try await Task.detached(priority: .userInitiated) {
+                try MacUpdateInstaller.prepare(archive, in: work, release: release, bundleID: bundleID)
+            }.value
+
+            let folder = installed.deletingLastPathComponent()
+            guard let selected = await authorizeInstallation(in: folder) else {
+                notice = nil
+                return
+            }
+            guard selected.resolvingSymlinksInPath().path == folder.path else { throw MacUpdateInstallError.wrongFolder }
+            let hasScope = selected.startAccessingSecurityScopedResource()
+            defer { if hasScope { selected.stopAccessingSecurityScopedResource() } }
+
+            notice = tr("正在安装并重启…", "Installing and restarting…")
+            let staged = try await Task.detached(priority: .userInitiated) {
+                try MacUpdateInstaller.stage(validated, nextTo: installed, release: release, bundleID: bundleID)
+            }.value
+            try await MacUpdateInstaller.relaunch(installed, staged: staged)
+            NSApp.terminate(nil)
+        } catch MacUpdateInstallError.wrongFolder {
+            notice = tr("请选择当前 Nosce Island 所在的文件夹。", "Choose the folder containing the current copy of Nosce Island.")
+        } catch MacUpdateInstallError.archiveInvalid {
+            notice = tr("更新包验证失败。请稍后重试。", "The update could not be verified. Try again later.")
+        } catch MacUpdateInstallError.rollbackFailed(let backup) {
+            notice = tr("无法恢复更新前的版本。备份位于 ", "Couldn't restore the previous version. Backup: ") + backup.path
+        } catch {
+            notice = tr("更新未完成，当前版本已保留。请重试或确认安装权限。", "The current version was kept. Try again or check the installation permissions.")
+        }
+    }
+
+    private func authorizeInstallation(in folder: URL) async -> URL? {
+        let panel = NSOpenPanel()
+        panel.directoryURL = folder
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = false
+        panel.prompt = tr("授权并安装", "Allow and Install")
+        panel.message = tr("授权更新此文件夹中的 Nosce Island。", "Allow the update to replace Nosce Island in this folder.")
+        NSApp.activate(ignoringOtherApps: true)
+        let response = await withCheckedContinuation { continuation in
+            panel.begin { continuation.resume(returning: $0) }
+        }
+        return response == .OK ? panel.url : nil
     }
 
     private func showResult() {
         let alert = NSAlert()
         if let release = available {
             alert.messageText = tr("发现新版本 ", "Update available: ") + release.version
-            alert.informativeText = tr("下载后替换「应用程序」中的 Nosce Island。", "Download and replace Nosce Island in Applications.")
-            alert.addButton(withTitle: tr("下载更新", "Download Update"))
+            alert.informativeText = tr("更新会在 Nosce Island 内下载和验证，安装完成后重新打开。", "Nosce Island will download and verify the update, then reopen after installation.")
+            alert.addButton(withTitle: tr("安装更新", "Install Update"))
             alert.addButton(withTitle: tr("稍后", "Later"))
         } else {
             alert.messageText = notice ?? tr("已是最新版本", "You're up to date")
@@ -272,7 +337,7 @@ import AppKit
         NSApp.activate(ignoringOtherApps: true)
         let result = alert.runModal()
         guard available != nil else { return }
-        if result == .alertFirstButtonReturn { download() }
+        if result == .alertFirstButtonReturn { Task { await install() } }
         if result == .alertSecondButtonReturn { deferUpdate() }
     }
 }

@@ -7,6 +7,19 @@ struct MacUpdateRelease: Decodable {
     let architectures: [String]
     let url: String
     let sha256: String
+    var zip_sha256: String? = nil
+
+    var updateArchive: (url: URL, sha256: String)? {
+        guard let dmg = downloadURL, let digest = zip_sha256,
+              digest.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil
+        else { return nil }
+        return (dmg.deletingPathExtension().appendingPathExtension("zip"), digest)
+    }
+
+    var bundleVersion: (version: String, build: String)? {
+        guard let parts = components else { return nil }
+        return (parts.prefix(3).map(String.init).joined(separator: "."), String(parts[3]))
+    }
 
     var downloadURL: URL? {
         guard components != nil, architectures.contains("arm64"), architectures.contains("x86_64"),
@@ -52,8 +65,15 @@ struct MacUpdateRelease: Decodable {
                   let digest = image.digest, digest.hasPrefix("sha256:")
             else { return nil }
             guard let minimum = release.minimumSystemVersion else { return nil }
+            let archive = release.assets.first {
+                $0.name == "Nosce-Island-\(version)-mac-universal.zip" && $0.state == "uploaded" && $0.size > 0
+            }
+            let archiveDigest = archive?.digest.flatMap { digest in
+                digest.hasPrefix("sha256:") ? String(digest.dropFirst("sha256:".count)) : nil
+            }
             let candidate = Self(version: version, minimum_macos: minimum, architectures: ["arm64", "x86_64"],
-                                 url: image.browser_download_url, sha256: String(digest.dropFirst("sha256:".count)))
+                                 url: image.browser_download_url, sha256: String(digest.dropFirst("sha256:".count)),
+                                 zip_sha256: archiveDigest)
             return candidate.downloadURL == nil ? nil : candidate
         }.sorted { first, second in
             guard let lhs = first.components, let rhs = second.components else { return false }
