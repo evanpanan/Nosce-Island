@@ -35,7 +35,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -72,7 +71,6 @@ public final class FloatingCardService extends Service {
     private WindowManager.LayoutParams params;
     private LinearLayout card;
     private final List<QuoteRow> rows = new ArrayList<>();
-    private final Map<String, OverlayPriceMovement> movements = new HashMap<>();
     private DisplayOptions.OverlayStyle style;
     private MarketData data;
     private SharedPreferences options;
@@ -388,11 +386,6 @@ public final class FloatingCardService extends Service {
     private void render() {
         if (card == null) return;
         Map<String, MarketData.Quote> quotes = data.cachedQuotes(watchlist);
-        for (Map.Entry<String, MarketData.Quote> entry : quotes.entrySet()) {
-            MarketData.Quote quote = entry.getValue();
-            movements.computeIfAbsent(entry.getKey(), id -> new OverlayPriceMovement())
-                    .update(quote.price, quote.receivedAt);
-        }
         for (QuoteRow row : rows) {
             if (row.id == null) {
                 row.amount.setText("—");
@@ -405,9 +398,7 @@ public final class FloatingCardService extends Service {
             String delta = quote == null ? "—" : quote.percentageLabel();
             row.change.setText(delta);
             boolean stale = quote != null && quote.stale();
-            Double amountChange = quote == null ? null : quote.change;
-            OverlayPriceMovement movement = movements.get(row.id);
-            if (movement != null && movement.direction() != 0) amountChange = (double) movement.direction();
+            Double amountChange = quote == null ? null : quote.movement;
             row.amount.setTextColor(stale ? PALE : DisplayOptions.changeColor(this, amountChange, true, INK));
             row.change.setTextColor(stale ? PALE : DisplayOptions.quoteColor(this, quote, true, INK));
             String price = quote == null ? "—" : quote.priceLabel(row.id);
@@ -429,7 +420,6 @@ public final class FloatingCardService extends Service {
         }
         watchlist = current;
         capsuleAsset = next;
-        movements.keySet().retainAll(watchlist);
         if (card == null) return;
         if (layoutChanged) {
             fillRows(card);

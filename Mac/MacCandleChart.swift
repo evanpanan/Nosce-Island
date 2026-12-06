@@ -1,5 +1,9 @@
-import AppKit
 import SwiftUI
+#if os(macOS)
+import AppKit
+#elseif os(iOS)
+import UIKit
+#endif
 
 enum CandleIndicator: String, CaseIterable, Identifiable {
     case ma, bollinger, volume, macd
@@ -199,6 +203,14 @@ struct MacCandleChart: View {
 
     private var overlays: [CandleIndicator] { [.ma, .bollinger].filter { indicators.contains($0) } }
 
+    private var chartBackground: Color {
+        #if os(macOS)
+        Color(nsColor: .controlBackgroundColor)
+        #else
+        Color(uiColor: .secondarySystemGroupedBackground)
+        #endif
+    }
+
     private let gutter: CGFloat = 68
     private var displayedIndex: Int { cursor ?? viewport.visible.last ?? points.count - 1 }
     private var timeline: CandleTimeline { CandleTimeline(points: points, interval: range.candleDuration) }
@@ -239,7 +251,9 @@ struct MacCandleChart: View {
             pressedAt = nil
             cursor = nil
         }
+        #if os(macOS)
         .onExitCommand { if drawing { drawing = false } }
+        #endif
     }
 
     private var readout: some View {
@@ -288,7 +302,7 @@ struct MacCandleChart: View {
             }
             Canvas { context, size in drawTimeAxis(context, size: size) }.frame(height: 21)
         }
-        .background(Color(nsColor: .controlBackgroundColor))
+        .background(chartBackground)
         .clipShape(RoundedRectangle(cornerRadius: 7))
         .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Color.secondary.opacity(0.23)).allowsHitTesting(false) }
         .accessibilityElement(children: .contain)
@@ -312,7 +326,7 @@ struct MacCandleChart: View {
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
         }.padding(.horizontal, 5).padding(.vertical, 3)
-            .background(Color(nsColor: .controlBackgroundColor).opacity(0.90), in: RoundedRectangle(cornerRadius: 4))
+            .background(chartBackground.opacity(0.90), in: RoundedRectangle(cornerRadius: 4))
     }
 
     private func surface(_ pane: Pane) -> some View {
@@ -435,7 +449,7 @@ struct MacCandleChart: View {
                 let text = context.resolve(Text(price(close)).font(.caption2.monospacedDigit()).foregroundColor(.primary))
                 let length = text.measure(in: size)
                 let box = CGRect(x: point.x - 3, y: point.y - 8, width: length.width + 6, height: 16)
-                context.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(Color(nsColor: .windowBackgroundColor)))
+                context.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(chartBackground))
                 context.draw(text, at: point, anchor: .leading)
             }
         }
@@ -521,6 +535,7 @@ struct MacCandleChart: View {
 
 private enum CandlePointerAction { case move, down, drag, up, exit, cancel }
 
+#if os(macOS)
 private struct CandlePointer: NSViewRepresentable {
     let gutter: CGFloat
     let drawing: ((CandlePointerAction, CGPoint, CGSize) -> Void)?
@@ -608,3 +623,86 @@ private struct CandlePointer: NSViewRepresentable {
         }
     }
 }
+
+
+#elseif os(iOS)
+private struct CandlePointer: UIViewRepresentable {
+    let gutter: CGFloat
+    let drawing: ((CandlePointerAction, CGPoint, CGSize) -> Void)?
+    let hover: (Double?) -> Void
+    let zoom: (Double, Double) -> Void
+    let pan: (Double, Double) -> Void
+
+    func makeCoordinator() -> Gestures { Gestures(events: self) }
+    func updateUIView(_ view: UIView, context: Context) { context.coordinator.events = self }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isMultipleTouchEnabled = true
+        let target = context.coordinator
+        let drag = UIPanGestureRecognizer(target: target, action: #selector(Gestures.drag(_:)))
+        drag.maximumNumberOfTouches = 1
+        drag.delegate = target
+        let tap = UITapGestureRecognizer(target: target, action: #selector(Gestures.tap(_:)))
+        tap.require(toFail: drag)
+        view.addGestureRecognizer(drag)
+        view.addGestureRecognizer(tap)
+        view.addGestureRecognizer(UIPinchGestureRecognizer(target: target, action: #selector(Gestures.pinch(_:))))
+        return view
+    }
+
+    final class Gestures: NSObject, UIGestureRecognizerDelegate {
+        var events: CandlePointer
+
+        init(events: CandlePointer) { self.events = events }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let drag = gestureRecognizer as? UIPanGestureRecognizer, events.drawing == nil else { return true }
+            let velocity = drag.velocity(in: drag.view)
+            return abs(velocity.x) > abs(velocity.y)
+        }
+
+        @objc func tap(_ gesture: UITapGestureRecognizer) {
+            guard let view = gesture.view else { return }
+            let point = gesture.location(in: view)
+            if let drawing = events.drawing {
+                drawing(.down, point, view.bounds.size)
+                drawing(.up, point, view.bounds.size)
+            } else {
+                events.hover(fraction(point, in: view))
+            }
+        }
+
+        @objc func drag(_ gesture: UIPanGestureRecognizer) {
+            guard let view = gesture.view else { return }
+            let point = gesture.location(in: view)
+            if let drawing = events.drawing {
+                switch gesture.state {
+                case .began:
+                    let translation = gesture.translation(in: view)
+                    drawing(.down, CGPoint(x: point.x - translation.x, y: point.y - translation.y), view.bounds.size)
+                    drawing(.drag, point, view.bounds.size)
+                case .changed: drawing(.drag, point, view.bounds.size)
+                case .ended: drawing(.up, point, view.bounds.size)
+                case .failed, .cancelled: drawing(.cancel, point, view.bounds.size)
+                default: break
+                }
+            } else if gesture.state == .began || gesture.state == .changed {
+                let width = max(1, view.bounds.width - events.gutter)
+                events.pan(gesture.translation(in: view).x / width, fraction(point, in: view))
+                gesture.setTranslation(.zero, in: view)
+            }
+        }
+
+        @objc func pinch(_ gesture: UIPinchGestureRecognizer) {
+            guard gesture.state == .changed, gesture.scale > 0, let view = gesture.view else { return }
+            events.zoom(1 / gesture.scale, fraction(gesture.location(in: view), in: view))
+            gesture.scale = 1
+        }
+
+        private func fraction(_ point: CGPoint, in view: UIView) -> Double {
+            min(1, max(0, point.x / max(1, view.bounds.width - events.gutter)))
+        }
+    }
+}
+#endif

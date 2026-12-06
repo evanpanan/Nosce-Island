@@ -413,6 +413,7 @@
   "安装并重启": {"en": "Install and Restart", "fr": "Installer et redémarrer", "ko": "설치 및 재시작", "es": "Instalar y reiniciar"},
   "更新下载失败，请重试。": {"en": "The update download failed. Try again.", "fr": "Le téléchargement a échoué. Réessayez.", "ko": "업데이트를 다운로드하지 못했습니다. 다시 시도하세요.", "es": "No se pudo descargar la actualización. Vuelve a intentarlo."},
   "无法替换当前版本。请确认 Nosce Island 安装在可写的位置。": {"en": "Could not replace the current version. Make sure Nosce Island is installed in a writable location.", "fr": "Impossible de remplacer la version actuelle. Vérifiez que le dossier d’installation est accessible en écriture.", "ko": "현재 버전을 교체하지 못했습니다. Nosce Island가 쓰기 가능한 폴더에 설치되어 있는지 확인하세요.", "es": "No se pudo reemplazar la versión actual. Comprueba que Nosce Island esté instalado en una carpeta con permiso de escritura."},
+  "永续合约": {"en": "Perpetual", "fr": "Contrat perpétuel", "ko": "무기한 계약", "es": "Contrato perpetuo"},
   "行情数据源": {"en": "Quote sources", "fr": "Sources des cours", "ko": "시세 출처", "es": "Fuentes de cotización"},
   "画线": {"en": "Draw", "fr": "Tracer", "ko": "그리기", "es": "Dibujar"},
   "正在画线": {"en": "Drawing", "fr": "Tracé en cours", "ko": "그리는 중", "es": "Dibujando"},

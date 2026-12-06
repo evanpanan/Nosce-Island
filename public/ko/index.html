@@ -5,7 +5,7 @@
 <title>Nosce Island — 시세를 한눈에</title>
 <meta name="description" content="iPhone 다이내믹 아일랜드, Android 플로팅 창, Mac 메뉴 막대에서 시세를 확인하세요. 관심 목록을 체험하고 Android 또는 Mac 베타를 다운로드하세요.">
 <meta property="og:title" content="Nosce Island — 시세를 한눈에"><meta property="og:description" content="화면을 바꾸지 않고 시세를 확인하세요. 다이내믹 아일랜드, 플로팅 창, 홈 화면 위젯을 둘러보세요."><meta property="og:type" content="website">
-<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=28"><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=14" defer></script><script src="/site-assets/site.js?v=23" defer></script><script src="/site-assets/hero-texture.js?v=6" defer></script>
+<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=28"><link rel="stylesheet" href="/site-assets/upgrade.css?v=1"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=1"><script src="/site-assets/mobile-trend.js?v=1" defer></script><script src="/site-assets/upgrade.js?v=1" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=14" defer></script><script src="/site-assets/site.js?v=23" defer></script><script src="/site-assets/hero-texture.js?v=6" defer></script>
 <link rel="canonical" href="https://island.nosce.xyz/ko/">
 <link rel="alternate" hreflang="en-US" href="https://island.nosce.xyz/en/">
 <link rel="alternate" hreflang="zh-CN" href="https://island.nosce.xyz/zh/">
@@ -128,9 +128,80 @@
 <p class="phone-feed-status" id="feed-status">Hyperliquid 공개 시세에 연결 중…</p></div>
 </section>
 
+<section class="section wrap mobile-trend" id="mobile-trend" aria-labelledby="mobile-trend-title">
+  <div class="mobile-trend-copy">
+    <p class="eyebrow">Android 베타</p>
+    <h2 id="mobile-trend-title">차트를 보고<br>추세선도 그려 보세요.</h2>
+    <p>캔들을 왼쪽으로 끌어 오른쪽 여백을 만드세요. 그리기를 누른 후 두 점을 탭하거나 끌어서 선분을 그리세요.</p>
+    <button type="button" class="button primary" data-trend-action="play">예시 재생</button>
+    <p class="mobile-trend-status" aria-live="polite"></p>
+    <div hidden>
+      <span data-trend-message="drawing">두 점을 누르거나 끌어서 그리세요.</span>
+      <span data-trend-message="stopped">그리기를 취소했습니다.</span>
+      <span data-trend-message="done">추세선을 그렸습니다.</span>
+      <span data-trend-message="played">캔들이 왼쪽으로 이동해 추세선을 위한 여백이 생깁니다.</span>
+    </div>
+  </div>
+  <div class="mobile-trend-device">
+    <div class="mobile-trend-pair">BTC / USD · 15분</div>
+    <div class="mobile-trend-values"><strong>$45,136.00</strong><span>24h +5.70%</span></div>
+    <h3>BTC 차트</h3>
+    <div class="mobile-trend-tools">
+      <button type="button" data-trend-action="left">왼쪽으로 이동</button>
+      <button type="button" data-trend-action="draw" aria-pressed="false">그리기</button>
+      <button type="button" data-trend-action="reset">차트 재설정</button>
+    </div>
+    <canvas aria-label="BTC 캔들 예시. 이동하거나 추세선을 그리세요." tabindex="0"></canvas>
+    <p>예시 시세</p>
+  </div>
+</section>
 <section class="widgets-section" id="widgets" aria-labelledby="widgets-title"><div class="wrap widgets-layout"><div class="widget-copy"><p class="eyebrow">홈 화면 위젯</p><h2 id="widgets-title">내 홈 화면에,<br>내 관심 종목.</h2><p id="widget-description">한 종목부터 관심 목록 전체까지.<br>홈 화면에 맞는 세 가지 크기.</p><a class="button primary android-hero-action" href="#android-download-card" hidden>Android 베타 다운로드</a></div><div class="widget-demo"><div class="widget-stage"><div class="widget-grid" aria-hidden="true"></div><div class="widget-motion"><article class="market-widget" data-size="medium" aria-label="중형 위젯 예시"><div class="widget-head"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg> NOSCE ISLAND</span><span id="widget-source" class="market-health">연결 중</span></div><div class="widget-values"><div class="widget-asset"><div class="asset-row"><b class="asset-name"><img src="/site-assets/asset-btc.svg" width="20" height="20" alt="" loading="lazy">BTC</b><strong data-widget-price="BTC">—</strong></div><div class="asset-sub"><span>무기한 · 표시가</span><span data-widget-change="BTC">—</span></div><svg viewBox="0 0 300 48" class="sparkline" aria-hidden="true"><path d=""/></svg></div><div class="widget-asset secondary"><div class="asset-row"><b class="asset-name"><img src="/site-assets/asset-eth.svg" width="20" height="20" alt="" loading="lazy">ETH</b><strong data-widget-price="ETH">—</strong></div><div class="asset-sub"><span>무기한 · 표시가</span><span data-widget-change="ETH">—</span></div><svg viewBox="0 0 300 48" class="sparkline" aria-hidden="true"><path d=""/></svg></div><div class="widget-asset tertiary"><div class="asset-row"><b class="asset-name"><img src="/site-assets/asset-sol.svg" width="20" height="20" alt="" loading="lazy">SOL</b><strong data-widget-price="SOL">—</strong></div><div class="asset-sub"><span>무기한 · 표시가</span><span data-widget-change="SOL">—</span></div></div></div><div class="widget-footer"><span>Nosce Island</span><span id="widget-received">시세 대기 중</span></div></article></div></div><div class="widget-controls"><div class="size-switch" role="group" aria-label="위젯 크기"><button type="button" data-size="small" aria-pressed="false">소형</button><button type="button" data-size="medium" aria-pressed="true">중형 · Pro</button><button type="button" data-size="large" aria-pressed="false">대형 · Pro</button></div></div></div></div></section>
 
 <section class="section wrap pricing-section" id="pricing" aria-labelledby="pricing-title"><div class="pricing-heading"><div><p class="eyebrow">무료 및 Pro</p><h2 id="pricing-title">한 종목은 무료로,<br>더 많은 종목은 Pro로.</h2></div></div><div class="pricing-grid"><article class="pricing-card"><span class="plan-label">FREE</span><h3>한 종목부터 시작하세요.</h3><div class="plan-price">$0 <small>무료 버전</small></div><ul><li>관심 종목 최대 3개</li><li>한 종목의 다이내믹 아일랜드 및 잠금 화면 실시간 현황</li><li>한 종목을 표시하는 소형 홈 화면 위젯</li><li>Mac 메뉴 막대와 플로팅 카드에 종목 1개 표시</li><li>상승·하락 색상, 5개 언어, 라이트·다크 테마</li><li>광고 없음</li></ul><a class="button" href="#download">앱 무료 다운로드 ↗</a></article><article class="pricing-card pro-card"><span class="plan-label">NOSCE ISLAND PRO</span><h3>관심 종목을 한곳에.</h3><div class="plan-price"><span class="member-plan-label">NOSCE 멤버십 혜택</span></div><p class="annual-note">멤버십 연결 준비 중</p><ul><li>관심 종목 최대 8개</li><li>다이내믹 아일랜드와 잠금 화면에서 최대 8개 종목 순환 표시</li><li>소형, 중형, 대형 홈 화면 위젯</li><li>Mac 메뉴 막대 순환 표시 및 여러 종목을 담은 플로팅 카드</li><li>중형 최대 3개, 대형 최대 8개 종목</li></ul><a class="button primary" href="https://www.nosce.xyz/">NOSCE로 이동</a></article></div><details class="pricing-terms"><summary>혜택 안내<span aria-hidden="true">+</span></summary><p>Island Pro는 NOSCE 유료 멤버십에 포함됩니다. 계정 연결은 준비 중입니다.</p><p>Pro 이용이 종료되어도 관심 목록은 저장되고 처음 세 종목을 사용할 수 있습니다. 다이내믹 아일랜드에는 한 종목이 표시되며 중형·대형 위젯에는 Pro가 필요합니다. 미국 주식 비공개 테스트 자격은 별도입니다.</p></details></section>
+<section id="upgrade" class="wrap upgrade-shell" aria-labelledby="upgrade-title" data-plan="island">
+  <div class="upgrade-copy">
+    <div class="upgrade-heading">
+      <p class="upgrade-kicker"><span></span> ISLAND PRO</p>
+      <h2 id="upgrade-title">두 가지 방법으로<br>같은 Pro를 이용하세요.</h2>
+      <p>최대 8개 자산과 멀티 자산 플로팅 카드를 이용하세요.</p>
+    </div>
+    <div class="upgrade-controls">
+      <div class="plan-tabs" role="tablist" aria-label="이용 방법 선택">
+        <button type="button" role="tab" id="tab-island" aria-controls="plan-island" aria-selected="true" data-plan="island">일회성 구매</button>
+        <button type="button" role="tab" id="tab-nosce" aria-controls="plan-nosce" aria-selected="false" tabindex="-1" data-plan="nosce">NOSCE 멤버십</button>
+      </div>
+      <div class="upgrade-panel" id="plan-island" role="tabpanel" aria-labelledby="tab-island">
+        <h3>Island Pro 단독 구매</h3>
+        <p class="upgrade-offer"><strong id="island-price">US$30</strong> <small>예정</small> <span>한 번 결제하고 평생 이용</span></p>
+        <p class="upgrade-status">구매 결제는 아직 열리지 않았습니다.</p>
+      </div>
+      <div class="upgrade-panel" id="plan-nosce" role="tabpanel" aria-labelledby="tab-nosce" hidden>
+        <h3>NOSCE 멤버십 가입</h3>
+        <p>NOSCE 회원에게 Island Pro 평생 이용 혜택을 제공할 예정입니다. 혜택 신청은 아직 열리지 않았습니다.</p>
+        <a class="upgrade-cta" href="https://www.nosce.xyz/">NOSCE로 이동 <span aria-hidden="true">↗</span></a>
+      </div>
+      
+    </div>
+  </div>
+  <div class="upgrade-stage" aria-hidden="true">
+    <div class="upgrade-grid"></div>
+    <div class="stage-label"><span></span> NOSCE ISLAND <span class="stage-divider"></span> PRO</div>
+    <div class="stage-pass" id="stage-pass">
+      <div class="pass-header">
+        <div class="pass-icon"><svg viewBox="0 0 32 32"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg></div>
+        <div><strong id="pass-title">Island Pro</strong><small id="pass-subtitle">일회성 구매</small></div>
+        <span class="pass-lifetime">평생 이용</span>
+      </div>
+      <div class="pass-watchlist">
+        <div class="pass-row"><img src="/site-assets/asset-btc.svg" alt="" width="24" height="24"><b>BTC</b><strong>$44,160.00</strong><small class="quote-loss">−2.14%</small></div>
+        <div class="pass-row"><img src="/site-assets/asset-eth.svg" alt="" width="24" height="24"><b>ETH</b><strong>$1,399.20</strong><small class="quote-gain">+1.10%</small></div>
+        <div class="pass-row"><img src="/site-assets/asset-sol.svg" alt="" width="24" height="24"><b>SOL</b><strong>$58.32</strong><small class="quote-loss">−0.70%</small></div>
+      </div>
+    </div>
+    <div class="stage-caption"><span></span> 예시 시세 · 멀티 자산 카드 <span></span></div>
+    <canvas class="upgrade-particles"></canvas>
+  </div>
+</section>
 <section class="download-section" id="download" aria-labelledby="download-title">
   <div class="wrap">
     <div class="download-heading"><div><h2 id="download-title">다운로드 및 호환성</h2></div></div>
@@ -158,9 +229,9 @@
         <p id="android-description" class="download-description">관심 종목 시세, 플로팅 창, 차트 및 홈 화면 위젯.</p>
         <div class="download-meta">
           <p class="download-compatibility">Android 8.0 이상</p>
-          <p class="download-version">0.1.0-beta.18</p>
+          <p class="download-version">0.1.0-beta.20</p>
         </div>
-        <a id="android-download" class="button platform-download" href="/site-assets/Nosce-Island-Android-0.1.0-beta.18.apk" download>Android 베타 다운로드 (APK)</a>
+        <a id="android-download" class="button platform-download" href="/site-assets/Nosce-Island-Android-0.1.0-beta.20.apk" download>Android 베타 다운로드 (APK)</a>
       </article>
     </div>
     <p class="download-note" id="download-note" role="status" hidden></p>

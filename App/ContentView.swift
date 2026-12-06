@@ -195,7 +195,7 @@ struct ContentView: View {
     private func quoteIdentity(_ item: Instrument) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 9) { AssetLogo(item: item); Text(item.symbol).font(.title3.weight(.semibold)) }
-            Text([item.typeLabel, item.exchange].filter { !$0.isEmpty }.joined(separator: " · "))
+            Text(item.typeLabel)
                 .font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
     }
@@ -203,12 +203,12 @@ struct ContentView: View {
         let quote = store.quotes[item.id]
         return VStack(alignment: .trailing, spacing: 5) {
             Text(quote?.formattedPrice ?? "—").font(.title2.monospacedDigit().weight(.semibold))
-                .lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundStyle(store.livePriceColor(for: item.id)).lineLimit(1).minimumScaleFactor(0.7)
             if let quote, quote.change != nil {
                 Text(quote.changeWithPeriod)
-                    .font(.caption.monospacedDigit())
+                    .font(.caption.monospacedDigit()).foregroundStyle(store.color(quote.change))
             }
-        }.foregroundStyle(store.color(quote?.change))
+        }
     }
     private func quoteCard(_ item: Instrument) -> some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -250,7 +250,7 @@ struct ContentView: View {
                 }
                 if let quote {
                     let market = quoteNotes(quote)
-                    Text([quote.source, quote.basisLabel, market].filter { !$0.isEmpty }.joined(separator: " · "))
+                    if !market.isEmpty { Text(market) }
                 }
             }.font(.caption2).foregroundStyle(.secondary)
         }
@@ -387,7 +387,6 @@ struct ContentView: View {
             if let quote = store.quotes[item.id] {
                 Section(tr("报价", "Quote")) {
                     LabeledContent(quote.basisLabel, value: quote.formattedPrice)
-                    LabeledContent(tr("来源", "Source"), value: quote.source)
                     if quote.change != nil { LabeledContent(tr("涨跌", "Change"), value: quote.changeWithPeriod) }
                     TimelineView(.periodic(from: .now, by: 5)) { context in
                         let health = QuoteHealth(quote: quote, at: context.date, reconnecting: store.errors[item.id] != nil)
@@ -485,7 +484,17 @@ struct ContentView: View {
             Section(tr("行情来源", "Quote sources")) {
                 Text(tr("加密合约：Binance / Hyperliquid 标记价。美股：Alpaca IEX 仅供指定用户个人测试。", "Perpetuals use Binance / Hyperliquid mark prices. Alpaca IEX US stocks are restricted to personal testing."))
                 Text(tr("IEX 为单一交易所报价，涨跌以前一交易日 IEX 收盘价为基准，可能与全市场价格不同。", "IEX is a single-exchange feed. Changes use the previous IEX daily close and can differ from consolidated quotes.")).foregroundStyle(.secondary)
-                Text(tr("卡片保留报价来源、时间、休市及延迟状态。图表仅记录本次浏览期间的采样。", "Cards show source, quote time, closed-market and delay status. Charts contain samples from the current app visit.")).foregroundStyle(.secondary)
+                ForEach(store.savedInstruments) { item in
+                    LabeledContent(item.symbol) {
+                        if let quote = store.quotes[item.id] {
+                            Text(quote.source + " · " + quote.basisLabel)
+                        } else if let source = MarketTrendHistory.source(for: item.id) {
+                            Text(source + " · " + tr("合约标记价", "Perp mark price"))
+                        } else {
+                            Text("—")
+                        }
+                    }
+                }
                 Text(tr("轻点行情卡片可查看历史收盘走势和资产详情。", "Tap a quote card for historical closes and instrument details.")).font(.footnote).foregroundStyle(.secondary)
             }
             Section(tr("后台更新", "Background updates")) {

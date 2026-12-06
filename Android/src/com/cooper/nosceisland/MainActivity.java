@@ -459,13 +459,13 @@ public final class MainActivity extends Activity {
         return symbol.startsWith(query) ? 1 : 2;
     }
 
-    private LinearLayout assetIdentity(MarketData.Asset asset, int coinSize) {
+    private LinearLayout assetIdentity(MarketData.Asset asset, int coinSize, boolean showVenue) {
         LinearLayout identity = ui.row();
         identity.addView(ui.coin(asset.symbol, coinSize));
         LinearLayout description = ui.column();
         description.setPadding(ui.dp(9), 0, ui.dp(5), 0);
         description.addView(ui.text(asset.symbol, 18, ui.ink, true));
-        TextView venue = ui.text(asset.label(this), 11, ui.secondary, false);
+        TextView venue = ui.text(showVenue ? asset.label(this) : IslandLanguage.text(this, "永续合约"), 11, ui.secondary, false);
         venue.setMaxLines(2);
         venue.setEllipsize(TextUtils.TruncateAt.END);
         description.addView(venue);
@@ -477,7 +477,7 @@ public final class MainActivity extends Activity {
         LinearLayout card = ui.row();
         card.setPadding(ui.dp(11), ui.dp(6), ui.dp(7), ui.dp(6));
         card.setBackground(ui.background(ui.surface, 16, ui.border));
-        LinearLayout identity = assetIdentity(asset, 34);
+        LinearLayout identity = assetIdentity(asset, 34, true);
         identity.setMinimumHeight(ui.dp(44));
         identity.setBackground(ui.interactive(Color.TRANSPARENT, 12, Color.TRANSPARENT));
         identity.setOnClickListener(view -> openTrend(asset.id));
@@ -504,7 +504,7 @@ public final class MainActivity extends Activity {
         card.setOnClickListener(view -> openTrend(id));
 
         LinearLayout header = ui.row();
-        header.addView(assetIdentity(asset, 35), new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(assetIdentity(asset, 35, false), new LinearLayout.LayoutParams(0, -2, 1));
         TextView amount = ui.text("—", 20, ui.ink, true);
         amount.setGravity(Gravity.END);
         amount.setMaxWidth(ui.dp(148));
@@ -569,7 +569,7 @@ public final class MainActivity extends Activity {
             MarketData.Quote quote = quotes.get(id);
             int color = DisplayOptions.quoteColor(this, quote, ui.dark, ui.ink);
             card.amount.setText(quote == null ? "—" : quote.priceLabel(id));
-            card.amount.setTextColor(color);
+            card.amount.setTextColor(DisplayOptions.changeColor(this, quote == null ? null : quote.movement, ui.dark, ui.ink));
             card.change.setTextColor(color);
             card.change.setText(quote == null ? "" : quote.changeLabel());
             card.change.setVisibility(quote != null && quote.change != null ? View.VISIBLE : View.GONE);

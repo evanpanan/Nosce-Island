@@ -38,6 +38,39 @@ final class MarketData {
     private static final String BINANCE = "https://fapi.binance.com";
     private static final long STALE_AFTER_MS = 90_000;
     private static final Object CACHE_LOCK = new Object();
+    private static final Map<String, MarkReference> MARK_REFERENCES = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, Long> MARK_ATTEMPTS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static final class MarkReference {
+        final long time;
+        final double price;
+        MarkReference(long time, double price) {
+            this.time = time;
+            this.price = price;
+        }
+    }
+
+    private static Double binanceChange(String symbol, long markTime, double price) {
+        long close = (markTime - 86_400_000L) / 60_000L * 60_000L - 1;
+        MarkReference reference = MARK_REFERENCES.get(symbol);
+        if ((reference == null || reference.time != close) && !Long.valueOf(close).equals(MARK_ATTEMPTS.put(symbol, close))) {
+            try {
+                JSONArray rows = new JSONArray(binance("/fapi/v1/markPriceKlines?symbol=" + Uri.encode(symbol)
+                        + "&interval=1m&startTime=" + (close - 59_999) + "&endTime=" + close + "&limit=1"));
+                JSONArray candle = rows.optJSONArray(0);
+                if (candle != null && candle.optLong(6) == close && positive(candle.optDouble(4))) {
+                    reference = new MarkReference(close, candle.getDouble(4));
+                    MARK_REFERENCES.put(symbol, reference);
+                }
+            } catch (IOException | JSONException ignored) {
+                // An unavailable historical candle must not replace the live mark.
+            }
+        }
+        if (reference == null || reference.time > close || close - reference.time >= 180_000) return null;
+        double change = (price / reference.price - 1) * 100;
+        return Double.isFinite(change) ? change : null;
+    }
+
     private final SharedPreferences preferences;
 
     MarketData(Context context) {
@@ -73,11 +106,14 @@ final class MarketData {
 
     static final class Quote {
         final double price;
-        final Double change;
+        final Double change, movement;
         final long receivedAt;
 
-        Quote(double price, Double change, long receivedAt) {
+        Quote(double price, Double change, long receivedAt) { this(price, change, null, receivedAt); }
+
+        Quote(double price, Double change, Double movement, long receivedAt) {
             this.price = price;
+            this.movement = movement;
             this.change = change;
             this.receivedAt = receivedAt;
         }
@@ -205,7 +241,9 @@ final class MarketData {
             double change = entry.optDouble("change", Double.NaN);
             long receivedAt = entry.optLong("receivedAt", 0);
             if (positive(price) && receivedAt > 0) {
-                result.put(id, new Quote(price, Double.isFinite(change) ? change : null, receivedAt));
+                double movement = entry.optDouble("movement", Double.NaN);
+                result.put(id, new Quote(price, Double.isFinite(change) ? change : null,
+                        Double.isFinite(movement) ? movement : null, receivedAt));
             }
         }
         return result;
@@ -250,7 +288,7 @@ final class MarketData {
                 long received = System.currentTimeMillis();
                 if (!symbol.equals(mark.optString("symbol")) || !positive(price)
                         || time <= received - STALE_AFTER_MS || time > received + 5_000) continue;
-                saveQuotes(Collections.singletonMap(id, new Quote(price, null, received)));
+                saveQuotes(Collections.singletonMap(id, new Quote(price, binanceChange(symbol, time, price), received)));
                 updated.add(id);
             } catch (IOException | JSONException ignored) {
                 // Keep the latest successful Binance mark when the source is unreachable.
@@ -279,14 +317,15 @@ final class MarketData {
 
     static final class TrendPoint {
         final long time;
-        final double open, high, low, close;
+        final double open, high, low, close, volume;
 
-        TrendPoint(long time, double open, double high, double low, double close) {
+        TrendPoint(long time, double open, double high, double low, double close, double volume) {
             this.time = time;
             this.open = open;
             this.high = high;
             this.low = low;
             this.close = close;
+            this.volume = volume;
         }
 
         boolean hasCandle() {
@@ -307,7 +346,7 @@ final class MarketData {
                 if (candle == null) continue;
                 addPoint(points, begin, end, candle.optLong(6),
                         candle.optDouble(1, Double.NaN), candle.optDouble(2, Double.NaN),
-                        candle.optDouble(3, Double.NaN), candle.optDouble(4, Double.NaN));
+                        candle.optDouble(3, Double.NaN), candle.optDouble(4, Double.NaN), candle.optDouble(5, Double.NaN));
             }
         } else {
             JSONObject query = new JSONObject().put("coin", id).put("interval", range.interval)
@@ -318,16 +357,16 @@ final class MarketData {
                 if (candle == null || !id.equals(candle.optString("s"))) continue;
                 addPoint(points, begin, end, candle.optLong("T"),
                         candle.optDouble("o", Double.NaN), candle.optDouble("h", Double.NaN),
-                        candle.optDouble("l", Double.NaN), candle.optDouble("c", Double.NaN));
+                        candle.optDouble("l", Double.NaN), candle.optDouble("c", Double.NaN), candle.optDouble("v", Double.NaN));
             }
         }
         return new ArrayList<>(points.values());
     }
 
     private static void addPoint(Map<Long, TrendPoint> points, long begin, long end, long time,
-                                 double open, double high, double low, double close) {
+                                 double open, double high, double low, double close, double volume) {
         if (time >= begin && time <= end && positive(close)) {
-            points.put(time, new TrendPoint(time, open, high, low, close));
+            points.put(time, new TrendPoint(time, open, high, low, close, volume));
         }
     }
 
@@ -350,6 +389,11 @@ final class MarketData {
                 if (quote != null && (original == null || original.optLong("receivedAt") <= quote.receivedAt)) {
                     JSONObject entry = new JSONObject().put("price", quote.price).put("receivedAt", quote.receivedAt);
                     if (quote.change != null) entry.put("change", quote.change);
+                    if (original != null && quote.receivedAt - original.optLong("receivedAt") < STALE_AFTER_MS) {
+                        double prior = original.optDouble("price", Double.NaN);
+                        double movement = quote.price == prior ? original.optDouble("movement", Double.NaN) : quote.price - prior;
+                        if (positive(prior) && Double.isFinite(movement)) entry.put("movement", movement);
+                    }
                     bounded.put(id, entry);
                 } else if (original != null) {
                     bounded.put(id, original);

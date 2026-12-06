@@ -8,6 +8,7 @@ import WidgetKit
     @Published var catalog: [Instrument] = [Instrument(id: "hl:BTC")]
     @Published var selected: [String] = ["hl:BTC"]
     @Published var quotes: [String: IslandQuote] = [:]
+    private var liveMovements: [String: Double] = [:]
     @Published var history: [String: [Double]] = [:]
     @Published var errors: [String: String] = [:]
     @Published var redUp = UserDefaults.standard.bool(forKey: "redUp") {
@@ -180,6 +181,7 @@ import WidgetKit
     }
     var chosen: [Instrument] { activeSelected.map { id in catalog.first { $0.id == id } ?? Instrument(id: id) } }
     var islandQuotes: [IslandQuote] { activityIDs.compactMap { quotes[$0] } }
+    func livePriceColor(for id: String) -> Color { color(liveMovements[id]) }
     func color(_ change: Double?) -> Color {
         MarketPalette.price(IslandQuote.priceTone(change: change, redUp: redUp))
     }
@@ -346,6 +348,7 @@ import WidgetKit
         guard selected.contains(quote.id), !Task.isCancelled else { return }
         if let previous = quotes[quote.id], previous.updatedAt > quote.updatedAt { return }
         let changed = quotes[quote.id]?.updatedAt != quote.updatedAt
+        liveMovements[quote.id] = quote.livePriceChange(from: quotes[quote.id], lastMovement: liveMovements[quote.id])
         quotes[quote.id] = quote; errors[quote.id] = nil
         if changed {
             history[quote.id,default:[]].append(quote.price)
@@ -449,7 +452,10 @@ import WidgetKit
             activityRunning = true
             // Recover server-updated content after reopening, without replacing it with an older local quote.
             for quote in activity.content.state.quotes {
-                if quotes[quote.id] == nil || quotes[quote.id]!.receivedAt < quote.receivedAt { quotes[quote.id] = quote }
+                if quotes[quote.id] == nil || quotes[quote.id]!.receivedAt < quote.receivedAt {
+                    liveMovements[quote.id] = quote.livePriceChange(from: quotes[quote.id], lastMovement: liveMovements[quote.id])
+                    quotes[quote.id] = quote
+                }
             }
         } else { activityRunning = false }
     }
