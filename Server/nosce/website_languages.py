@@ -87,8 +87,10 @@ def language_menu(code, label):
         current = ' aria-current="page"' if key == code else ''
         links.append(f'<li><a href="/{key}/" lang="{locale}" hreflang="{locale}"{current}>{name}</a></li>')
     return (f'<details class="site-languages"><summary aria-label="{escape(label + " · " + native, quote=True)}">'
-            f'<span lang="{LANGUAGES[code][0]}">{native}</span><span aria-hidden="true">{code.upper()}</span>'
+            '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">'
+            '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><ellipse cx="12" cy="12" rx="4" ry="9"/></svg>'
             f'</summary><ul aria-label="{escape(label, quote=True)}">{"".join(links)}</ul></details>')
+
 
 def language_links(code):
     links = [f'<link rel="canonical" href="{ORIGIN}/{code}/">']
