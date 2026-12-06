@@ -6,11 +6,12 @@
   const pass = root.querySelector(".stage-pass");
   const heading = root.querySelector("#pass-title");
   const subtitle = root.querySelector("#pass-subtitle");
+  const badge = root.querySelector(".pass-lifetime");
   const fullAccess = heading.textContent.trim();
-  const buyout = subtitle.textContent.trim();
+  const purchaseSubtitle = subtitle.textContent.trim();
   const cardText = {
-    island: [fullAccess, buyout],
-    nosce: ["Nosce Pro/Plus", fullAccess],
+    island: [fullAccess, purchaseSubtitle, badge.textContent.trim()],
+    nosce: [fullAccess, "Nosce Pro/Plus", root.querySelector("#pass-membership-badge").content.textContent.trim()],
   };
   const dialog = root.querySelector("#upgrade-dialog");
   const steps = [...dialog.querySelectorAll("[data-upgrade-step]")];
@@ -80,7 +81,7 @@
     for (const item of actions) {
       item.setAttribute("aria-pressed", String(item === action));
     }
-    [heading.textContent, subtitle.textContent] = cardText[key];
+    [heading.textContent, subtitle.textContent, badge.textContent] = cardText[key];
     if (!reduced.matches) {
       cardAnimation?.cancel();
       cardAnimation = pass.animate(
