@@ -92,23 +92,19 @@ struct MacMainView: View {
                     instrumentsPane.frame(width: min(440, max(294, geometry.size.width * 0.33)))
                 }
             }
-            if store.removal != nil || updates.available != nil {
+            if let removal = store.removal {
                 Divider()
-                HStack(alignment: .center, spacing: 12) {
-                    if let removal = store.removal {
-                        HStack(spacing: 8) {
-                            Text(tr("已删除 ", "Removed ") + removal.symbol).lineLimit(1)
-                            Button(tr("撤销", "Undo")) { store.undoRemoval() }.buttonStyle(.borderless)
-                        }
-                        .task(id: removal) {
-                            do { try await Task.sleep(for: .seconds(max(0, removal.expiresAt.timeIntervalSinceNow))) }
-                            catch { return }
-                            store.dismissRemoval(removal)
-                        }
-                    }
+                HStack(spacing: 8) {
+                    Text(tr("已删除 ", "Removed ") + removal.symbol).lineLimit(1)
+                    Button(tr("撤销", "Undo")) { store.undoRemoval() }.buttonStyle(.borderless)
                     Spacer(minLength: 0)
-                    MacUpdateControl()
-                }.padding(.horizontal, 16).padding(.vertical, 8)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .task(id: removal) {
+                    do { try await Task.sleep(for: .seconds(max(0, removal.expiresAt.timeIntervalSinceNow))) }
+                    catch { return }
+                    store.dismissRemoval(removal)
+                }
             }
         }.tint(MarketPalette.accent)
             .onAppear {
@@ -153,18 +149,34 @@ struct MacMainView: View {
             if rightTab == .watchlist { watchlistPane } else { marketPane }
 
             Divider()
-            HStack(spacing: 8) {
-                Toggle(store.floatingVisible ? tr("悬浮卡已开启", "Floating card is on") : tr("悬浮卡片", "Floating card"),
-                       isOn: $store.floatingVisible).toggleStyle(.switch)
-                Spacer(minLength: 0)
-                Button(store.isPro ? "Pro" : tr("查看 Pro", "View Pro")) { showMembership = true }
-                Button { openWindow(id: "preferences") } label: { Image(systemName: "slider.horizontal.3") }
-                    .help(tr("设置", "Settings"))
+            VStack(alignment: .trailing, spacing: 6) {
+                HStack(spacing: 8) {
+                    ViewThatFits(in: .horizontal) {
+                        floatingCardToggle.fixedSize(horizontal: true, vertical: false)
+                        floatingCardToggle.labelsHidden()
+                    }
+                    Spacer(minLength: 0)
+                    MacUpdateControl()
+                    Button(store.isPro ? "Pro" : tr("查看 Pro", "View Pro")) { showMembership = true }
+                        .lineLimit(1).fixedSize()
+                    Button { openWindow(id: "preferences") } label: { Image(systemName: "slider.horizontal.3") }
+                        .help(tr("设置", "Settings"))
+                }
+                if updates.available != nil, let notice = updates.notice {
+                    Text(notice).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        .multilineTextAlignment(.trailing)
+                }
             }.padding(12)
             if let notice = store.actionNotice {
                 Text(notice).font(.caption).foregroundStyle(.secondary).padding([.horizontal, .bottom], 12)
             }
         }
+    }
+
+    private var floatingCardToggle: some View {
+        Toggle(tr("悬浮卡片", "Floating card"), isOn: $store.floatingVisible)
+            .toggleStyle(.switch)
+            .help(tr("悬浮卡片", "Floating card"))
     }
 
     private var watchlistPane: some View {
@@ -485,26 +497,23 @@ struct MacUpdateControl: View {
     var body: some View {
         if let release = updates.available {
             if let transfer = updates.transfer {
-                downloadProgress(transfer).frame(width: 236)
+                downloadProgress(transfer)
             } else if updates.installing {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(updates.notice ?? tr("正在安装并重启…", "Installing and restarting…"))
-                        .font(.callout).foregroundStyle(.secondary)
-                }
+                ProgressView().controlSize(.small)
+                    .help(updates.notice ?? tr("正在安装并重启…", "Installing and restarting…"))
+                    .accessibilityLabel(updates.notice ?? tr("正在安装并重启…", "Installing and restarting…"))
             } else {
-                HStack(spacing: 8) {
-                    if let notice = updates.notice {
-                        Text(notice).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                let label = updates.notice == nil ? tr("更新", "Update") : tr("重试更新", "Retry update")
+                Button { Task { await updates.install() } } label: {
+                    ViewThatFits(in: .horizontal) {
+                        Label(label, systemImage: "arrow.down.circle").fixedSize()
+                        Image(systemName: "arrow.down.circle")
                     }
-                    Button { Task { await updates.install() } } label: {
-                        Label(updates.notice == nil ? tr("更新", "Update") : tr("重试更新", "Retry update"),
-                              systemImage: "arrow.down.circle")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .help(tr("安装 Nosce Island \(release.version)", "Install Nosce Island \(release.version)"))
                 }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .accessibilityLabel(label)
+                .help(tr("安装 Nosce Island \(release.version)", "Install Nosce Island \(release.version)"))
             }
         }
     }
@@ -515,18 +524,15 @@ struct MacUpdateControl: View {
         let received = ByteCountFormatter.string(fromByteCount: transfer.received, countStyle: .file)
         let size = transfer.expected.map { received + " / " + ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? received
         let speed = transfer.bytesPerSecond.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) + "/s" }
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text([label, percent].compactMap { $0 }.joined(separator: " ")).font(.caption.weight(.semibold))
-                Spacer(minLength: 4)
-                Text([size, speed].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-            }
+        let detail = [label, percent, size, speed].compactMap { $0 }.joined(separator: " · ")
+        return HStack(spacing: 5) {
             if let fraction = transfer.fraction {
-                ProgressView(value: fraction).accessibilityLabel(label)
+                ProgressView(value: fraction).frame(width: 40)
             } else {
-                ProgressView().accessibilityLabel(label)
+                ProgressView().controlSize(.small)
             }
-        }.monospacedDigit().tint(MarketPalette.accent)
+            if let percent { Text(percent).font(.caption.monospacedDigit()).fixedSize() }
+        }.tint(MarketPalette.accent)
+            .accessibilityElement(children: .ignore).accessibilityLabel(detail).help(detail)
     }
 }

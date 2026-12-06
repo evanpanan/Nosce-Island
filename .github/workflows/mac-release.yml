@@ -48,7 +48,7 @@ jobs:
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
           <!-- nosce-macos-minimum: 13.0 -->
 
-          Nosce Island checks for updates automatically. The main window shows an Update button along the bottom when a compatible release is available, with progress and retry in the same place.
+          Nosce Island checks for updates automatically. The main window shows Update next to View Pro when a compatible release is available. Progress and retry stay in that position. The app checks on launch, periodically while open, and shortly after returning to the foreground.
 
           The Mac window gives more room to the chart without a middle scrollbar. Candlesticks support pointer-centered wheel zoom, horizontal panning, MA and Bollinger overlays, and a separate MACD pane. Settings includes a feedback form.
 

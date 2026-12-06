@@ -1,5 +1,21 @@
 import Foundation
 
+struct MacUpdateCheckSchedule {
+    enum Trigger { case foreground, background }
+    static let timerInterval: TimeInterval = 60
+
+    func shouldCheck(_ trigger: Trigger, at now: Date, after lastCheck: Date?, failed: Bool) -> Bool {
+        guard let lastCheck else { return true }
+        let elapsed = now.timeIntervalSince(lastCheck)
+        let interval: TimeInterval
+        switch trigger {
+        case .foreground: interval = 60
+        case .background: interval = failed ? 120 : 300
+        }
+        return elapsed < 0 || elapsed >= interval
+    }
+}
+
 // Compare the manifest's beta build with the installed bundle, without lexical ordering.
 struct MacUpdateRelease: Decodable {
     let version: String
@@ -51,6 +67,10 @@ struct MacUpdateRelease: Decodable {
         guard (2...3).contains(parts.count) else { return false }
         let minimum = parts + Array(repeating: 0, count: 3 - parts.count)
         return ![system.majorVersion, system.minorVersion, system.patchVersion].lexicographicallyPrecedes(minimum)
+    }
+
+    func isInstallable(on system: OperatingSystemVersion) -> Bool {
+        supports(system) && updateArchive != nil
     }
 
     // Older releases had a fixed minimum of macOS 14. The release workflow now

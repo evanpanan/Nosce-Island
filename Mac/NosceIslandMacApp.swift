@@ -166,7 +166,7 @@ import AppKit
 }
 
 
-// Checks published GitHub betas, with the website manifest as a fallback.
+// Use the website update manifest first and the published releases when it cannot supply a usable archive.
 @MainActor final class MacUpdateStore: ObservableObject {
     @Published private(set) var available: MacUpdateRelease?
     private var checking = false
@@ -178,25 +178,26 @@ import AppKit
     private var activation: NSObjectProtocol?
     private var lastCheck: Date?
     private var lastCheckFailed = false
-    private let interval: TimeInterval = 6 * 60 * 60
-    private let retryInterval: TimeInterval = 15 * 60
+    private let schedule = MacUpdateCheckSchedule()
     private static let releasesURL = URL(string: "https://api.github.com/repos/evanpanan/Nosce-Island/releases?per_page=50")!
     private static let manifestURL = URL(string: "https://island.nosce.xyz/site-assets/mac-release.json")!
 
     func start() {
         guard timer == nil else { return }
-        Task { await check() }
-        timer = Timer.scheduledTimer(withTimeInterval: retryInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in await self?.checkIfDue() }
+        let timer = Timer(timeInterval: MacUpdateCheckSchedule.timerInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.checkIfDue(.background) }
         }
+        timer.tolerance = 5
+        self.timer = timer
+        RunLoop.main.add(timer, forMode: .common)
         activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in await self?.checkIfDue() }
+            Task { @MainActor in await self?.checkIfDue(.foreground) }
         }
+        Task { await check() }
     }
 
-    private func checkIfDue() async {
-        let delay = lastCheckFailed ? retryInterval : interval
-        guard Date().timeIntervalSince(lastCheck ?? .distantPast) >= delay else { return }
+    private func checkIfDue(_ trigger: MacUpdateCheckSchedule.Trigger) async {
+        guard schedule.shouldCheck(trigger, at: Date(), after: lastCheck, failed: lastCheckFailed) else { return }
         await check()
     }
 
@@ -208,13 +209,12 @@ import AppKit
             lastCheck = Date()
         }
         do {
-            let releases = try await fetchReleases()
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
             let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
             let system = ProcessInfo.processInfo.operatingSystemVersion
-            let newer = releases.filter { $0.isNewer(than: version, build: build) }
+            let release = try await fetchOffer(version: version, build: build, system: system)
+            lastCheckFailed = false
             guard !installing else { return }
-            let release = newer.first { $0.supports(system) && $0.updateArchive != nil }
             if release?.version != available?.version { notice = nil }
             available = release
         } catch {
@@ -223,23 +223,23 @@ import AppKit
         }
     }
 
-    private func fetchReleases() async throws -> [MacUpdateRelease] {
-        do {
-            let data = try await fetch(Self.releasesURL, limit: 2 * 1024 * 1024)
-            let releases = try MacUpdateRelease.publishedBetas(in: data)
-            lastCheckFailed = false
-            return releases
-        } catch {
-            lastCheckFailed = true
-            let data = try await fetch(Self.manifestURL, limit: 65536)
-            let release = try JSONDecoder().decode(MacUpdateRelease.self, from: data)
-            guard release.downloadURL != nil else { throw URLError(.badServerResponse) }
-            return [release]
+    private func fetchOffer(version: String, build: String, system: OperatingSystemVersion) async throws -> MacUpdateRelease? {
+        if let data = try? await fetch(Self.manifestURL, limit: 65536),
+           let release = try? JSONDecoder().decode(MacUpdateRelease.self, from: data),
+           release.isInstallable(on: system) {
+            // The manifest advances only after the public installer and its update archive have been verified.
+            return release.isNewer(than: version, build: build) ? release : nil
+        }
+
+        let data = try await fetch(Self.releasesURL, limit: 2 * 1024 * 1024)
+        return try MacUpdateRelease.publishedBetas(in: data).first {
+            $0.isNewer(than: version, build: build) && $0.isInstallable(on: system)
         }
     }
 
     private func fetch(_ url: URL, limit: Int) async throws -> Data {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         request.setValue(url == Self.releasesURL ? "application/vnd.github+json" : "application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let response = response as? HTTPURLResponse, response.statusCode == 200, response.url == url, data.count <= limit else {
