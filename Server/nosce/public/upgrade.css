@@ -305,7 +305,10 @@
   background: #ffd0cd;
 }
 [data-plan="nosce"] .pass-icon svg {
-  stroke: #a52c33;
+  display: none;
+}
+[data-plan="nosce"] .pass-icon img {
+  display: block;
 }
 [data-plan="nosce"] .pass-lifetime {
   border-color: #df858b;
@@ -348,6 +351,9 @@
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+.pass-icon img {
+  display: none;
 }
 .pass-lifetime {
   font-size: 10px;
