@@ -69,12 +69,19 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
   assert.equal(await page.locator('#ios-download').getAttribute('aria-disabled'),'true');
   assert.equal(await page.locator('footer #privacy-link').count(),0);
  }
- for(const size of ['small','medium','large']){
- await page.locator('button[data-size='+size+']').click();await page.waitForTimeout(550);
- const bounds=await page.evaluate(()=>{const card=document.querySelector('.market-widget'),stage=document.querySelector('.widget-stage');const c=card.getBoundingClientRect(),s=stage.getBoundingClientRect();return {left:c.left,right:c.right,top:c.top,bottom:c.bottom,sl:s.left,sr:s.right,st:s.top,sb:s.bottom,overflow:card.scrollWidth-card.clientWidth}});
- assert(bounds.left>=bounds.sl&&bounds.right<=bounds.sr&&bounds.top>=bounds.st&&bounds.bottom<=bounds.sb&&bounds.overflow<=1,JSON.stringify({width,size,bounds}));
+ assert.equal(await page.locator('#widgets .size-switch, #phone .asset-switch').count(),0);
+ assert.equal(await page.locator('#widgets .widget-deck-card').count(),3);
+ assert.equal(await page.locator('#widgets .widget-stage').getAttribute('data-active-size'),'medium');
+ const bounds=await page.evaluate(()=>{const card=document.querySelector('.widget-deck-card[data-front] .market-widget'),stage=document.querySelector('.widget-stage');const c=card.getBoundingClientRect(),s=stage.getBoundingClientRect();return {left:c.left,right:c.right,top:c.top,bottom:c.bottom,sl:s.left,sr:s.right,st:s.top,sb:s.bottom,overflow:card.scrollWidth-card.clientWidth}});
+ assert(bounds.left>=bounds.sl&&bounds.right<=bounds.sr&&bounds.top>=bounds.st&&bounds.bottom<=bounds.sb&&bounds.overflow<=1,JSON.stringify({width,bounds}));
+ for(const asset of ['BTC','ETH','SOL']){
+  await page.evaluate(asset=>selectAsset(asset),asset);
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-island-logo]')).every(x=>x.complete&&x.naturalWidth>0));
+  for(const logo of await page.locator('[data-island-logo]').all()){
+   assert((await logo.getAttribute('src')).endsWith('asset-'+asset.toLowerCase()+'.svg'));
+   assert(await logo.evaluate(x=>x.complete&&x.naturalWidth>0));
+  }
  }
- for(const asset of ['BTC','ETH','SOL']){await page.locator('button[data-asset='+asset+']').click();await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-island-logo]')).every(x=>x.complete&&x.naturalWidth>0));for(const logo of await page.locator('[data-island-logo]').all()){assert((await logo.getAttribute('src')).endsWith('asset-'+asset.toLowerCase()+'.svg'));assert(await logo.evaluate(x=>x.complete&&x.naturalWidth>0));}}
  await page.waitForFunction(()=>document.querySelector('#mac-download').getAttribute('href'));
  assert((await page.locator('#mac-download').getAttribute('href'))===macRelease.url);
  assert((await page.locator('#mac-download').getAttribute('aria-disabled'))===null);

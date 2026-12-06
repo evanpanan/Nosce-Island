@@ -22,7 +22,6 @@ if (iphoneVisitor) {
  $('widgets-title').textContent=copy('把自选行情放到桌面。');
  $('widget-description').textContent=copy('Android 自选与桌面小组件。');
  document.querySelector('.android-hero-action').hidden=false;
- document.querySelector('.widget-controls').hidden=true;
  const widget=document.querySelector('.market-widget');
  widget.dataset.size='small';widget.setAttribute('aria-label',copy('Android 小号组件示例'));
 }
@@ -40,7 +39,6 @@ function setPhoneMode(mode){
  phoneStage.querySelector('.phone').setAttribute('aria-label',android?copy('模拟 Android 悬浮窗体验'):copy('模拟 iPhone 灵动岛体验'));
  island.hidden=android;
  androidScene.hidden=!android;
- phoneStage.querySelector('.asset-switch').hidden=android;
  if(android){
   pinned=hovered=focused=demoOpen=false;
   renderIsland();
@@ -126,47 +124,15 @@ island.addEventListener('focus',()=>{if(island.matches(':focus-visible')){focuse
 island.addEventListener('blur',()=>{focused=false;renderIsland();});
 island.addEventListener('click',()=>{pinned=!pinned;if(!pinned){hovered=false;focused=false;}renderIsland();});
 island.addEventListener('keydown',event=>{if(event.key==='Escape'){pinned=false;focused=false;hovered=false;renderIsland();}});
-function selectAsset(symbol){current=symbol;document.querySelectorAll('[data-asset]').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.asset===symbol)));renderMarket();renderIsland();}
-const assetButtons = [...phoneStage.querySelectorAll('button[data-asset]')];
-bindDemoOptions(assetButtons, button => selectAsset(button.dataset.asset));
-const widget = document.querySelector('.market-widget');
-const sizeButtons = [...document.querySelectorAll('.size-switch button')];
-function selectWidgetSize(button) {
- const size = button.dataset.size;
- if (size === widget.dataset.size) return;
- for (const item of sizeButtons) item.setAttribute('aria-pressed', String(item === button));
- widget.dataset.size = size;
- widget.setAttribute('aria-label', ({ small: copy('小号小组件示例'),
-  medium: copy('中号小组件示例'), large: copy('大号小组件示例') })[size]);
- renderMarket();
-}
-if (!androidVisitor) {
- bindDemoOptions(sizeButtons, selectWidgetSize);
- let widgetTimer;
- observeDemo(document.querySelector('.widget-demo'), {
-  target: document.querySelector('.widget-stage'),
-  start() {
-   widgetTimer = setInterval(() => {
-    const index = sizeButtons.findIndex(button => button.dataset.size === widget.dataset.size);
-    selectWidgetSize(sizeButtons[(index + 1) % sizeButtons.length]);
-   }, 4600);
-  },
-  pause() { clearInterval(widgetTimer); },
- });
-}
-const rotationAllowed = matchMedia('(prefers-reduced-motion: no-preference)');
-let rotation;
-observeDemo(phoneStage, {
- target: phoneMotion,
- start() {
-  rotation = setInterval(() => {
-   if (phoneMode !== 'ios') return;
-   const index = assetButtons.findIndex(button => button.dataset.asset === current);
-   selectAsset(assetButtons[(index + 1) % assetButtons.length].dataset.asset);
-  }, 6000);
- },
- pause() { clearInterval(rotation); },
+function selectAsset(symbol){current=symbol;renderMarket();renderIsland();}
+const demoAssets = ['BTC','ETH','SOL'];
+const widgetDemo = document.querySelector('.widget-demo');
+const widgetCards = androidVisitor ? [widgetDemo.querySelector('.market-widget')] : setupWidgetDeck(widgetDemo, {
+ small: copy('小号小组件示例'),
+ medium: copy('中号小组件示例'),
+ large: copy('大号小组件示例'),
 });
+const rotationAllowed = matchMedia('(prefers-reduced-motion: no-preference)');
 // Section entrances happen once; there are no decorative animation loops.
 if('IntersectionObserver' in window&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const observer=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){entry.target.classList.add('visible');observer.unobserve(entry.target);}}},{threshold:.08});document.querySelectorAll('.widget-copy,.download-heading,.faq>div:first-child').forEach(item=>{item.classList.add('reveal');observer.observe(item);});}
 function safeHTTPS(value){try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:null;}catch{return null;}}
@@ -336,10 +302,12 @@ function renderMarket(){
  renderAndroidQuotes();
  const phoneQuotes=phoneMode==='android'?androidQuotes.map(button=>quotes[button.dataset.androidAsset]):[quote];
  showHealth($('feed-status'),phoneQuotes,{time:true,source:true});
- const size=document.querySelector('.market-widget').dataset.size;
- const widgetQuotes=['BTC','ETH','SOL'].slice(0,({small:1,medium:2,large:3})[size]).map(symbol=>quotes[symbol]);
- const health=showHealth($('widget-source'),widgetQuotes);
- $('widget-received').textContent=health.lastReceived==null?copy('等待行情'):copy('收到 {0}',timeLabel(health.lastReceived));
+ for (const card of widgetCards) {
+  const symbols = demoAssets.slice(0, {small:1,medium:2,large:3}[card.dataset.size]);
+  const health = showHealth(card.querySelector('[data-widget-source]'), symbols.map(symbol => quotes[symbol]));
+  const received = card.querySelector('[data-widget-received]');
+  received.textContent = health.lastReceived == null ? copy('等待行情') : copy('收到 {0}', timeLabel(health.lastReceived));
+ }
 }
 const publicFeed=new NoscePublicMarket.PublicMarketFeed(
  quote=>{liveQuotes[quote.symbol]=quote;recordHistory(quote);scheduleMarketRender();},
@@ -394,7 +362,7 @@ function attachPointerTilt(surface,prefix){
  resetPointerTilts.push(reset);
 }
 attachPointerTilt(document.querySelector('.phone-motion'),'--phone-');
-attachPointerTilt(document.querySelector('.widget-motion'),'--tilt-');
+if (androidVisitor) attachPointerTilt(document.querySelector('.widget-motion'),'--tilt-');
 attachPointerTilt(document.querySelector('.mac-scene'),'--mac-');
 function resetAllPointerTilts(){resetPointerTilts.forEach(reset=>reset());}
 pointerTiltAllowed.addEventListener('change',resetAllPointerTilts);
@@ -404,7 +372,6 @@ window.addEventListener('scroll',resetAllPointerTilts,{passive:true});
 window.addEventListener('pagehide',resetAllPointerTilts);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)resetAllPointerTilts();});
 document.addEventListener('keydown',event=>{if(event.key==='Tab'||event.key==='Escape')resetAllPointerTilts();});
-document.querySelectorAll('.size-switch button').forEach(button=>button.addEventListener('click',resetAllPointerTilts));
 
 
 // The Mac demo uses the same live feed as the other surfaces; interactions stay local.

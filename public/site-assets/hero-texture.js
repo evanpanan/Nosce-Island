@@ -97,6 +97,7 @@
   let scene = 0;
   let sceneTimer;
   let played = false;
+  let islandPlayed = false;
   let timers = [];
 
   function resetEffects() {
@@ -140,8 +141,16 @@
   }
 
   function advance() {
+    const mode = scenes[scene];
+    if (mode === 'ios') {
+      if (islandPlayed) {
+        const next = (demoAssets.indexOf(current) + 1) % demoAssets.length;
+        selectAsset(demoAssets[next]);
+      }
+      islandPlayed = true;
+    }
     played = true;
-    playScene(scenes[scene]);
+    playScene(mode);
     scene = (scene + 1) % scenes.length;
     sceneTimer = setTimeout(advance, 4600);
   }
@@ -163,6 +172,7 @@
         pinned = false;
         scene = 0;
         played = false;
+        islandPlayed = false;
       }
       if (played) sceneTimer = setTimeout(advance, 4600);
       else advance();
