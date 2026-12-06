@@ -50,27 +50,10 @@
 }
 .pricing-section .pricing-card ul {
   margin: 14px 0 22px;
-}
-.pricing-section .pricing-card :is(ul, .upgrade-benefit) {
-  color: inherit;
-  font-size: 13px;
   line-height: 1.8;
 }
 .pricing-section .pricing-card li + li {
   margin-top: 6px;
-}
-.upgrade-benefit {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 10px;
-  margin: 0 0 14px;
-  visibility: hidden;
-}
-.upgrade-benefit > span {
-  color: var(--green);
-}
-[data-plan="nosce"] .upgrade-benefit {
-  visibility: visible;
 }
 @media (min-width: 591px) {
   .pricing-plans .pricing-card {
@@ -83,19 +66,14 @@
     display: grid;
     grid-row: span 6;
     grid-template-rows: subgrid;
-    margin-bottom: 0;
     align-self: stretch;
-  }
-  .pricing-section .pro-card ul {
-    grid-row: span 5;
-  }
-  .upgrade-benefit {
-    padding-top: 6px;
-    margin-bottom: 22px;
   }
 }
 .pricing-section .pricing-terms {
   margin-top: 16px;
+}
+.pricing-section .pricing-terms p + p {
+  margin-top: 8px;
 }
 .pricing-section .pricing-terms summary > span {
   display: grid;
@@ -442,7 +420,6 @@
   }
 }
 @media (max-width: 590px) {
-  .pricing-section .pro-card ul { margin-bottom: 10px; }
   .pass-header {
     grid-template-columns: auto minmax(0, 1fr);
     row-gap: 6px;
