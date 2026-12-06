@@ -384,3 +384,24 @@
   .nav-actions{gap:7px}
   .nav-actions .nav-download{padding-inline:9px;gap:5px}
 }
+
+.footer-icons {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.footer-icons a {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  border-radius: 8px;
+}
+.footer-icons svg {
+  width: 17px;
+  height: 17px;
+}
+.footer-icons img {
+  width: 20px;
+  height: 20px;
+}
