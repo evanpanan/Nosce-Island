@@ -133,28 +133,19 @@ struct MacMainView: View {
 
     private var instrumentsPane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(spacing: 8) {
                 Picker(tr("右侧视图", "Right pane"), selection: $rightTab) {
                     Text(tr("自选", "Watchlist")).tag(MacRightTab.watchlist)
                     Text(tr("市场", "Markets")).tag(MacRightTab.market)
                     Text(tr("设置", "Settings")).tag(MacRightTab.settings)
                 }
                 .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 260)
-                Spacer(minLength: 8)
-                switch rightTab {
-                case .watchlist:
-                    Text("\(store.activeIDs.count)/\(store.isPro ? 8 : 3)")
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                case .market:
-                    if store.loadingCatalog {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Button { store.reloadCatalog() } label: { Image(systemName: "arrow.clockwise") }
-                            .help(tr("刷新市场列表", "Reload markets"))
-                    }
-                case .settings:
-                    EmptyView()
-                }
+                Spacer(minLength: 0)
+                Text("\(store.activeIDs.count)/\(store.isPro ? 8 : 3)")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .frame(width: 28, alignment: .trailing)
+                    .opacity(rightTab == .watchlist ? 1 : 0)
+                    .accessibilityHidden(rightTab != .watchlist)
             }.padding(16)
 
             switch rightTab {
@@ -202,9 +193,6 @@ struct MacMainView: View {
             MacUpdateControl()
             Button(store.isPro ? "Pro" : tr("查看 Pro", "View Pro")) { showMembership = true }
                 .lineLimit(1).fixedSize()
-            Button { rightTab = .settings } label: { Image(systemName: "slider.horizontal.3") }
-                .help(tr("设置", "Settings"))
-                .accessibilityLabel(tr("设置", "Settings"))
         }
     }
 
@@ -299,6 +287,10 @@ struct MacMainView: View {
                 Text(tr("合约", "Contracts")).tag("Contracts")
                 Text(tr("美股", "US")).tag("US")
             }.pickerStyle(.segmented).labelsHidden().padding(16)
+            if store.loadingCatalog {
+                ProgressView().controlSize(.small)
+                    .frame(maxWidth: .infinity).padding(.bottom, 8)
+            }
             if market == "US", let notice = store.stockNotice {
                 Text(notice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 8)
             }

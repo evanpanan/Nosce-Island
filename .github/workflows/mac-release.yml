@@ -54,7 +54,7 @@ jobs:
 
           Use Draw beside Indicators to place trend lines. Click a line to select it, drag the whole line or either endpoint to reposition it, and press Delete or right-click the line to remove it. Drag the chart left past the latest candle to draw in the space to its right. Candlesticks also support pointer-centered wheel zoom, MA and Bollinger overlays, and independent volume and MACD panes.
 
-          Watchlist cards show the quote provider alongside the price and 24-hour change. The price color follows the latest movement. Settings, including feedback, opens in the main window beside Watchlist and Markets. Open it from the footer, menu bar, or Command-comma.
+          Watchlist cards show the quote provider alongside the price and 24-hour change. The price color follows the latest movement. Watchlist, Markets, and Settings share a consistent tab bar. Open Settings from its tab, the menu bar, or Command-comma. Market catalog loading appears in the market pane.
 
           Remove an asset and use Undo to restore its original position. A drop target opens a small gap as you reorder the watchlist. Versions before Beta 14 need a one-time DMG upgrade.
 
