@@ -208,6 +208,9 @@ struct MacCandleChart: View {
     @State private var beganLine = false
     @State private var viewport: CandleViewport
     @State private var cursorFraction: Double?
+    #if os(iOS)
+    @State private var cursorPriceFraction: Double?
+    #endif
     private let studies: [CandleIndicator: [[Double?]]]
     #if os(macOS)
     @State private var selectedLine: Int?
@@ -270,7 +273,7 @@ struct MacCandleChart: View {
             draftStart = nil
             draftEnd = nil
             pressedAt = nil
-            cursorFraction = nil
+            clearCursor()
             #if os(macOS)
             if enabled { clearLineSelection() }
             #endif
@@ -286,7 +289,7 @@ struct MacCandleChart: View {
     private var readout: some View {
         let point = points[displayedIndex]
         return VStack(alignment: .leading, spacing: 4) {
-            if let markQuote, cursor == nil, displayedIndex == points.count - 1 {
+            if let markQuote {
                 HStack(spacing: 8) {
                     Text(markQuote.formattedPrice).font(.headline.monospacedDigit())
                     Text(tr("合约标记价", "Perp mark price")).font(.caption2).foregroundStyle(.secondary)
@@ -311,6 +314,7 @@ struct MacCandleChart: View {
     private func priceCell(_ label: String, _ number: Double) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).font(.caption2).foregroundStyle(.secondary)
+                .lineLimit(1).minimumScaleFactor(0.7)
             Text(price(number)).font(.subheadline.weight(.semibold).monospacedDigit())
                 .lineLimit(1).minimumScaleFactor(0.72)
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -349,8 +353,15 @@ struct MacCandleChart: View {
             case .decrement: viewport.zoom(by: 1.25, around: 0.5)
             @unknown default: break
             }
-            cursorFraction = nil
+            clearCursor()
         }
+    }
+
+    private func clearCursor() {
+        cursorFraction = nil
+        #if os(iOS)
+        cursorPriceFraction = nil
+        #endif
     }
 
     private func legend(_ indicator: CandleIndicator) -> some View {
@@ -373,21 +384,41 @@ struct MacCandleChart: View {
                               hover: { cursorFraction = $0 },
                               zoom: { factor, at in
                                   viewport.zoom(by: factor, around: at)
+                                  #if os(macOS)
                                   cursorFraction = at
+                                  #else
+                                  clearCursor()
+                                  #endif
                               }, pan: { fraction, at in
                                   viewport.pan(by: fraction)
+                                  #if os(macOS)
                                   cursorFraction = at
+                                  #else
+                                  clearCursor()
+                                  #endif
                               })
                 #if os(macOS)
                 .editing(pane == .price && !drawing ? handleLineEdit : nil)
                 #elseif os(iOS)
-                .tapping { point, size in handleTap(point, size: size, pane: pane) }
+                .interacting(tap: { point, size in handleTap(point, size: size, pane: pane) },
+                             inspect: drawing ? nil : { point, size in inspect(point, size: size, pane: pane) })
                 #endif
             }
     }
 
     #if os(iOS)
+    private func inspect(_ point: CGPoint, size: CGSize, pane: Pane) {
+        guard let scale = scale(in: size, pane: pane),
+              let first = viewport.visible.first, let last = viewport.visible.last else { return }
+        let slot = viewport.slot(at: Double(point.x / scale.area.width)).rounded()
+        cursorFraction = viewport.position(min(Double(last), max(Double(first), slot)))
+        cursorPriceFraction = pane == .price
+            ? min(1, max(0, (point.y - scale.area.minY) / scale.area.height))
+            : nil
+    }
+
     private func handleTap(_ point: CGPoint, size: CGSize, pane: Pane) {
+        cursorPriceFraction = nil
         if pane == .price, let scale = scale(in: size, pane: pane), scale.area.contains(point) {
             let fraction = Double(point.x / scale.area.width)
             if let i = viewport.index(at: fraction), let candle = points[i].candle {
@@ -402,7 +433,7 @@ struct MacCandleChart: View {
         }
         if drawing { return }
         viewport = CandleViewport(count: points.count)
-        cursorFraction = nil
+        clearCursor()
     }
     #endif
 
@@ -512,10 +543,15 @@ struct MacCandleChart: View {
                    color: .secondary, style: style)
             if pane == .price {
                 let close = points[cursor].close
-                stroke(plot, from: CGPoint(x: 0, y: y(close)), to: CGPoint(x: width, y: y(close)),
+                #if os(iOS)
+                let level = cursorPriceFraction.map { scale.area.minY + $0 * scale.area.height } ?? y(close)
+                #else
+                let level = y(close)
+                #endif
+                stroke(plot, from: CGPoint(x: 0, y: level), to: CGPoint(x: width, y: level),
                        color: .secondary, style: style)
-                let point = CGPoint(x: width + 7, y: y(close))
-                let text = context.resolve(Text(price(close)).font(.caption2.monospacedDigit()).foregroundColor(.primary))
+                let point = CGPoint(x: width + 7, y: level)
+                let text = context.resolve(Text(price(scale.price(at: level))).font(.caption2.monospacedDigit()).foregroundColor(.primary))
                 let length = text.measure(in: size)
                 let box = CGRect(x: point.x - 3, y: point.y - 8, width: length.width + 6, height: 16)
                 context.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(chartBackground))
@@ -856,10 +892,13 @@ private struct CandlePointer: UIViewRepresentable {
     let pan: (Double, Double) -> Void
 
     var tap: ((CGPoint, CGSize) -> Void)?
+    var inspect: ((CGPoint, CGSize) -> Void)?
 
-    func tapping(_ action: @escaping (CGPoint, CGSize) -> Void) -> Self {
+    func interacting(tap: @escaping (CGPoint, CGSize) -> Void,
+                     inspect: ((CGPoint, CGSize) -> Void)?) -> Self {
         var pointer = self
-        pointer.tap = action
+        pointer.tap = tap
+        pointer.inspect = inspect
         return pointer
     }
 
@@ -873,11 +912,18 @@ private struct CandlePointer: UIViewRepresentable {
         let drag = UIPanGestureRecognizer(target: target, action: #selector(Gestures.drag(_:)))
         drag.maximumNumberOfTouches = 1
         drag.delegate = target
+        let press = UILongPressGestureRecognizer(target: target, action: #selector(Gestures.inspect(_:)))
+        press.allowableMovement = 8
+        press.delegate = target
         let tap = UITapGestureRecognizer(target: target, action: #selector(Gestures.tap(_:)))
+        let pinch = UIPinchGestureRecognizer(target: target, action: #selector(Gestures.pinch(_:)))
+        drag.require(toFail: press)
+        tap.require(toFail: press)
         tap.require(toFail: drag)
+        view.addGestureRecognizer(press)
         view.addGestureRecognizer(drag)
         view.addGestureRecognizer(tap)
-        view.addGestureRecognizer(UIPinchGestureRecognizer(target: target, action: #selector(Gestures.pinch(_:))))
+        view.addGestureRecognizer(pinch)
         return view
     }
 
@@ -886,10 +932,21 @@ private struct CandlePointer: UIViewRepresentable {
 
         init(events: CandlePointer) { self.events = events }
 
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard gestureRecognizer is UILongPressGestureRecognizer else { return true }
+            return events.inspect != nil
+        }
+
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let drag = gestureRecognizer as? UIPanGestureRecognizer, events.drawing == nil else { return true }
             let velocity = drag.velocity(in: drag.view)
             return abs(velocity.x) > abs(velocity.y)
+        }
+
+        @objc func inspect(_ gesture: UILongPressGestureRecognizer) {
+            guard gesture.state == .began || gesture.state == .changed,
+                  let view = gesture.view else { return }
+            events.inspect?(gesture.location(in: view), view.bounds.size)
         }
 
         @objc func tap(_ gesture: UITapGestureRecognizer) {
@@ -925,7 +982,8 @@ private struct CandlePointer: UIViewRepresentable {
         }
 
         @objc func pinch(_ gesture: UIPinchGestureRecognizer) {
-            guard gesture.state == .changed, gesture.scale > 0, let view = gesture.view else { return }
+            guard events.drawing == nil, gesture.state == .changed,
+                  gesture.scale > 0, let view = gesture.view else { return }
             events.zoom(1 / gesture.scale, fraction(gesture.location(in: view), in: view))
             gesture.scale = 1
         }

@@ -22,6 +22,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -348,8 +349,10 @@ public final class TrendActivity extends Activity {
         drawControl.setText(IslandLanguage.text(this, enabled ? "正在画线" : "画线"));
         styleSelector(drawControl, enabled);
         if (plot != null) {
+            plot.removeCallbacks(plot.beginInspection);
             plot.startAnchor = null;
             plot.preview = null;
+            if (enabled) plot.select(-1);
             plot.invalidate();
         }
     }
@@ -551,7 +554,15 @@ public final class TrendActivity extends Activity {
         private long minGap;
         private int selected = -1;
         private float downX, downY;
-        private boolean inspecting, hadAnchor;
+        private boolean dragging, scrubbing, multiTouch, hadAnchor;
+        private float cursorLevel = Float.NaN;
+        private final Runnable beginInspection = () -> {
+            if (!candles || drawing || dragging || multiTouch || !isShown() || points.size() < 2) return;
+            scrubbing = true;
+            getParent().requestDisallowInterceptTouchEvent(true);
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            inspectCandle(downX, downY);
+        };
         private double screenStart, screenSpan, latestStart, latestSpan;
         private float lastX;
         private Anchor startAnchor, preview;
@@ -566,6 +577,7 @@ public final class TrendActivity extends Activity {
             pinch = new ScaleGestureDetector(TrendActivity.this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 @Override public boolean onScaleBegin(ScaleGestureDetector detector) {
                     getParent().requestDisallowInterceptTouchEvent(true);
+                    select(-1);
                     return candles && !drawing;
                 }
                 @Override public boolean onScale(ScaleGestureDetector detector) {
@@ -692,6 +704,7 @@ public final class TrendActivity extends Activity {
         void select(int index) {
             if (points.isEmpty()) return;
             selected = index;
+            if (index < 0) cursorLevel = Float.NaN;
             readPoint(points.get(index < 0 ? points.size() - 1 : index), index >= 0);
             invalidate();
         }
@@ -803,17 +816,46 @@ public final class TrendActivity extends Activity {
 
             if (selected < 0) return;
             MarketData.TrendPoint point = points.get(selected);
-            float x = xAt(point, left, right), y = yAt(candles ? point.close : linePrice(selected), top, bottom);
+            float x = xAt(point, left, right);
+            if (candles) {
+                drawCrosshair(canvas, point, x, left, right, top, bottom);
+                return;
+            }
+            float y = yAt(linePrice(selected), top, bottom);
             paint.setStrokeWidth(ui.dp(1));
             paint.setColor(ui.secondary);
-            if (candles) paint.setAlpha(110);
             canvas.drawLine(x, top, x, bottom, paint);
-            if (candles) return;
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(ui.surface);
             canvas.drawCircle(x, y, ui.dp(5), paint);
             paint.setColor(ui.accent);
             canvas.drawCircle(x, y, ui.dp(3), paint);
+        }
+
+        private void drawCrosshair(Canvas canvas, MarketData.TrendPoint candle, float x,
+                                   float left, float right, float top, float bottom) {
+            if (x < left || x > right) return;
+            float y = Float.isNaN(cursorLevel) ? yAt(candle.close, top, bottom) : top + cursorLevel * (bottom - top);
+            double value = floor + (bottom - y) / (bottom - top) * (ceiling - floor);
+            paint.setColor(ui.secondary);
+            paint.setStrokeWidth(ui.dp(1));
+            paint.setPathEffect(markDash);
+            canvas.drawLine(x, top, x, getHeight() - ui.dp(14), paint);
+            canvas.drawLine(left, y, right, y, paint);
+            paint.setPathEffect(null);
+
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextSize(ui.dp(10));
+            String label = new MarketData.Quote(value, null, 0).amountLabel();
+            float maxWidth = getWidth() - right - ui.dp(4);
+            if (paint.measureText(label) > maxWidth) {
+                paint.setTextSize(paint.getTextSize() * maxWidth / paint.measureText(label));
+            }
+            paint.setColor(ui.ink);
+            canvas.drawRoundRect(right + ui.dp(1), y - ui.dp(8), getWidth(), y + ui.dp(8),
+                    ui.dp(3), ui.dp(3), paint);
+            paint.setColor(ui.surface);
+            canvas.drawText(label, right + ui.dp(3), y - (paint.ascent() + paint.descent()) / 2, paint);
         }
 
         private double linePrice(int index) {
@@ -991,7 +1033,25 @@ public final class TrendActivity extends Activity {
             return nearest;
         }
 
+        private void inspectCandle(float x, float y) {
+            float left = left(), right = right(), top = ui.dp(14), bottom = priceBottom();
+            int nearest = -1;
+            float distance = Float.MAX_VALUE;
+            for (int i = 0; i < points.size(); i++) {
+                float center = xAt(points.get(i), left, right);
+                float delta = Math.abs(center - x);
+                if (center >= left && center <= right && delta < distance) {
+                    nearest = i;
+                    distance = delta;
+                }
+            }
+            if (nearest < 0) return;
+            cursorLevel = Math.max(0, Math.min(1, (y - top) / (bottom - top)));
+            select(nearest);
+        }
+
         private void tapChart(float x, float y) {
+            cursorLevel = Float.NaN;
             float left = left(), right = right(), top = ui.dp(14), bottom = priceBottom();
             if (x >= left && x <= right && y >= top && y <= bottom) {
                 int nearest = nearestIndex(x);
@@ -1016,28 +1076,47 @@ public final class TrendActivity extends Activity {
 
         @Override public boolean onTouchEvent(MotionEvent event) {
             if (points.size() < 2) return false;
-            if (candles && !drawing) {
-                pinch.onTouchEvent(event);
-                if (event.getPointerCount() > 1 || pinch.isInProgress()) {
-                    inspecting = true;
-                    return true;
-                }
-            }
             if (drawing && candles) return drawTouch(event);
-            switch (event.getActionMasked()) {
+            int action = event.getActionMasked();
+            if (candles) {
+                if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                    removeCallbacks(beginInspection);
+                    multiTouch = true;
+                    scrubbing = false;
+                    select(-1);
+                }
+                pinch.onTouchEvent(event);
+            }
+            switch (action) {
                 case MotionEvent.ACTION_DOWN:
                     downX = event.getX();
                     downY = event.getY();
                     lastX = downX;
-                    inspecting = false;
+                    dragging = scrubbing = multiTouch = false;
+                    if (candles && downX >= left() && downX <= right()
+                            && downY >= ui.dp(14) && downY <= priceBottom()) {
+                        postDelayed(beginInspection, ViewConfiguration.getLongPressTimeout());
+                    }
                     return true;
                 case MotionEvent.ACTION_MOVE:
+                    if (candles && pinch.isInProgress()) {
+                        removeCallbacks(beginInspection);
+                        scrubbing = false;
+                        multiTouch = true;
+                    }
+                    if (multiTouch) return true;
+                    if (scrubbing) {
+                        inspectCandle(event.getX(), event.getY());
+                        return true;
+                    }
                     float dx = Math.abs(event.getX() - downX);
-                    if (!inspecting && dx > touchSlop && dx > Math.abs(event.getY() - downY)) {
-                        inspecting = true;
+                    float dy = Math.abs(event.getY() - downY);
+                    if (Math.hypot(dx, dy) > touchSlop) removeCallbacks(beginInspection);
+                    if (!dragging && dx > touchSlop && dx > dy) {
+                        dragging = true;
                         getParent().requestDisallowInterceptTouchEvent(true);
                     }
-                    if (inspecting) {
+                    if (dragging) {
                         if (candles) {
                             screenStart -= (event.getX() - lastX) / (right() - left()) * screenSpan;
                             viewportChanged();
@@ -1046,15 +1125,28 @@ public final class TrendActivity extends Activity {
                     lastX = event.getX();
                     return true;
                 case MotionEvent.ACTION_UP:
-                    if (!inspecting) tapChart(event.getX(), event.getY());
+                    removeCallbacks(beginInspection);
+                    if (!dragging && !scrubbing && !multiTouch
+                            && Math.hypot(event.getX() - downX, event.getY() - downY) <= touchSlop) {
+                        tapChart(event.getX(), event.getY());
+                        performClick();
+                    }
+                    scrubbing = false;
                     getParent().requestDisallowInterceptTouchEvent(false);
-                    performClick();
                     return true;
                 case MotionEvent.ACTION_CANCEL:
+                    removeCallbacks(beginInspection);
+                    if (scrubbing) select(-1);
+                    scrubbing = false;
                     getParent().requestDisallowInterceptTouchEvent(false);
                     return true;
-                default: return super.onTouchEvent(event);
+                default: return true;
             }
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            removeCallbacks(beginInspection);
+            super.onDetachedFromWindow();
         }
 
         private boolean drawTouch(MotionEvent event) {
