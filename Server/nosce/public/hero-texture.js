@@ -68,13 +68,13 @@
     renderIsland();
   }
 
-  function playScene() {
+  function playScene(mode) {
     resetEffects();
-    const mode = scenes[scene];
     if (mode !== phoneMode) {
       setPhoneMode(mode);
       screen.classList.add('is-scene-changing');
     }
+    if (!motion.matches) return;
     if (mode === 'android') {
       androidRail.classList.add('is-demo-entering');
       return;
@@ -104,7 +104,7 @@
       return;
     }
     if (sceneTimer !== undefined) return;
-    playScene();
+    playScene(scenes[scene]);
     sceneTimer = setTimeout(() => {
       sceneTimer = undefined;
       scene += 1;
@@ -124,10 +124,26 @@
       sync();
     }, {threshold:.45}).observe(screen);
   }
-  for (const event of ['pointerdown', 'keydown']) phoneStage.addEventListener(event, takeOver);
-  phoneStage.addEventListener('focusin', event => {
-    if (event.target.matches(':focus-visible')) takeOver();
-  });
+  function chooseMode(button) {
+    const mode = button.dataset.phoneMode;
+    stopped = true;
+    clearTimeout(sceneTimer);
+    sceneTimer = undefined;
+    if (mode !== phoneMode) playScene(mode);
+  }
+
+  for (const button of phoneModeButtons) {
+    button.addEventListener('click', () => chooseMode(button));
+    button.addEventListener('pointerenter', event => {
+      if (event.pointerType === 'mouse') chooseMode(button);
+    });
+  }
+  for (const event of ['pointerdown', 'keydown', 'focusin']) {
+    phoneStage.addEventListener(event, e => {
+      if (e.target.closest('button[data-phone-mode]')) return;
+      if (event !== 'focusin' || e.target.matches(':focus-visible')) takeOver();
+    });
+  }
   island.addEventListener('pointerenter', event => {
     if (event.pointerType === 'mouse') takeOver();
   });

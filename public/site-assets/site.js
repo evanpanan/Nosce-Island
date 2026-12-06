@@ -25,6 +25,7 @@ if (/iPhone|iPod/i.test(navigator.userAgent)) {
  widget.dataset.size='small';widget.setAttribute('aria-label','Android 小号组件示例');
 }
 const island=$('island'),phoneStage=$('experience'),androidScene=$('android-scene'),androidRail=$('android-rail');
+const phoneModeButtons=[...phoneStage.querySelectorAll('button[data-phone-mode]')];
 const androidQuotes=[...androidRail.querySelectorAll('[data-android-asset]')];
 const androidTrend=$('android-trend'),androidHome=$('android-home');
 let pinned=false,hovered=false,focused=false,demoOpen=false,current='BTC';
@@ -33,6 +34,7 @@ function setPhoneMode(mode){
  const android=mode==='android';
  phoneMode=mode;
  phoneStage.dataset.phoneMode=mode;
+ for(const button of phoneModeButtons)button.setAttribute('aria-pressed',String(button.dataset.phoneMode===mode));
  phoneStage.querySelector('.phone').setAttribute('aria-label',android?'模拟 Android 悬浮窗体验':'模拟 iPhone 灵动岛体验');
  island.hidden=android;
  androidScene.hidden=!android;
@@ -44,7 +46,6 @@ function setPhoneMode(mode){
  }
  renderMarket();
  syncRotation();
- phoneStage.dispatchEvent(new Event('phone-mode-change'));
 }
 
 function showAndroidTrend(symbol){

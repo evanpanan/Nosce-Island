@@ -311,6 +311,11 @@
 .phone-description{margin:15px 0 18px;color:var(--muted);line-height:1.65}
 #android-phone-download[hidden],.android-scene[hidden],.android-trend[hidden],.android-home[hidden],#island[hidden]{display:none}
 #experience .asset-switch[hidden]{display:flex;visibility:hidden}
+.phone-mode-switch{display:inline-flex;align-items:center;gap:5px;padding:4px;margin-top:6px;border:1px solid #b8c8b4;border-radius:13px;background:#f4f7ef}
+.phone-mode-switch button{min-width:85px;min-height:44px;padding:6px 14px;border:0;border-radius:9px;background:transparent;font-size:13px;font-weight:600;color:#526c56}
+.phone-mode-switch button[aria-pressed="true"]{background:#dce9d9;color:#1d4938}
+.phone-mode-switch button:focus-visible{outline-offset:1px}
+.phone-feed-status{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .phone-screen.is-scene-changing{animation:phone-scene-in .32s ease-out both}
 .android-rail.is-demo-entering{animation:android-rail-in .46s cubic-bezier(.2,.75,.25,1) both}
 @keyframes phone-scene-in{from{opacity:.56}to{opacity:1}}
