@@ -107,9 +107,17 @@
 .plan-tabs button[aria-selected="true"] {
   color: #193c2e;
 }
-.upgrade-panel {
-  min-height: 142px;
+.upgrade-offers {
+  display: grid;
   margin-top: 19px;
+}
+.upgrade-panel {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.upgrade-panel[hidden] {
+  display: block;
+  visibility: hidden;
 }
 .upgrade-panel h3 {
   margin: 0 0 6px;
@@ -390,15 +398,14 @@
   .upgrade-stage {
     min-height: 315px;
   }
-  .upgrade-panel {
-    min-height: 125px;
-  }
 }
 @media (max-width: 590px) {
   .pass-header {
     grid-template-columns: auto minmax(0, 1fr);
     row-gap: 6px;
   }
+  .pass-icon { align-self: start; }
+  .pass-plan { min-height: 58px; }
   .pass-lifetime {
     grid-column: 2;
     justify-self: start;

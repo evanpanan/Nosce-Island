@@ -6,11 +6,12 @@
   const pass = root.querySelector(".stage-pass");
   const heading = root.querySelector("#pass-title");
   const subtitle = root.querySelector("#pass-subtitle");
-  const buyout = subtitle.textContent;
+  const fullAccess = heading.textContent.trim();
+  const buyout = subtitle.textContent.trim();
   const member = tabs[1].textContent.trim();
   const cardText = {
-    island: ["Island Pro", buyout],
-    nosce: [member, "Island Pro"],
+    island: [fullAccess, buyout],
+    nosce: [member, fullAccess],
   };
   const canvas = root.querySelector("canvas");
   const context = canvas.getContext("2d");

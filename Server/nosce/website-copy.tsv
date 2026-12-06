@@ -7,7 +7,7 @@ Nosce Island 首页	Nosce Island home	Accueil de Nosce Island	Nosce Island 홈	I
 灵动岛与悬浮窗	Phone preview	Aperçu mobile	모바일 미리보기	Vista móvil
 小组件	Widgets	Widgets	위젯	Widgets
 Mac 版	Mac	Mac	Mac	Mac
-免费与 Pro	Free & Pro	Gratuit et Pro	무료 및 Pro	Gratis y Pro
+版本与权益	Plans & benefits	Offres et avantages	플랜 및 혜택	Planes y ventajas
 常见问题	FAQ	FAQ	자주 묻는 질문	Preguntas frecuentes
 Nosce 主站	Nosce	Site Nosce	Nosce 메인 사이트	Sitio de Nosce
 下载 Island	Download Island	Télécharger Island	Island 다운로드	Descargar Island
@@ -63,7 +63,7 @@ Android 悬浮窗，可拖动或用方向键移动	Android overlay. Drag it or u
 小	Small	Petit	소형	Pequeño
 中 · Pro	Medium · Pro	Moyen · Pro	중형 · Pro	Mediano · Pro
 大 · Pro	Large · Pro	Grand · Pro	대형 · Pro	Grande · Pro
-免费版与 Pro	Free & Pro	Gratuit et Pro	무료 및 Pro	Gratis y Pro
+免费版与高级权益	Free and premium benefits	Accès gratuit et avantages premium	무료 및 프리미엄 혜택	Acceso gratuito y ventajas prémium
 一个重点，免费关注。	Follow one asset for free.	Suivez un actif gratuitement.	한 종목은 무료로,	Sigue un activo gratis.
 更多关注，交给 Pro。	Follow more with Pro.	Suivez-en davantage avec Pro.	더 많은 종목은 Pro로.	Sigue más con Pro.
 从一个重点开始。	Start with one asset.	Commencez par un actif.	한 종목부터 시작하세요.	Empieza con un activo.
@@ -88,7 +88,7 @@ Mac 菜单栏轮播，悬浮卡片最多 8 个	Mac menu bar rotation, up to 8 as
 前往 Nosce	Visit Nosce	Visiter Nosce	Nosce로 이동	Ir a Nosce
 权益说明	Plan details	Détails des offres	혜택 안내	Detalles de los planes
 Island Pro 包含在 Nosce 付费会员中，会员绑定尚未开放。	Island Pro is included in the paid Nosce membership. Account linking is not yet available.	Island Pro est compris dans l’abonnement payant Nosce. La liaison de compte n’est pas encore disponible.	Island Pro는 Nosce 유료 멤버십에 포함됩니다. 계정 연결은 준비 중입니다.	Island Pro está incluido en la membresía de pago de Nosce. La vinculación de la cuenta aún no está disponible.
-Pro 权益失效后保留全部自选，前三个可用；灵动岛恢复单资产，中、大号小组件需 Pro。美股个人测试资格与会员分开。	If Pro access expires, your watchlist stays saved and the first three assets remain usable. Dynamic Island returns to one asset. Medium and large widgets require Pro. Eligibility for the private US equity beta is separate.	Si votre accès Pro expire, votre liste reste enregistrée et les trois premiers actifs restent utilisables. La Dynamic Island revient à un actif. Les widgets moyens et grands nécessitent Pro. L’accès au test privé des actions américaines est distinct.	Pro 이용이 종료되어도 관심 목록은 저장되고 처음 세 종목을 사용할 수 있습니다. 다이내믹 아일랜드에는 한 종목이 표시되며 중형·대형 위젯에는 Pro가 필요합니다. 미국 주식 비공개 테스트 자격은 별도입니다.	Si caduca Pro, se conserva tu lista y puedes usar los tres primeros activos. Dynamic Island vuelve a mostrar uno. Los widgets medianos y grandes requieren Pro. El acceso a la prueba privada de acciones estadounidenses se concede por separado.
+Island 高级权益失效后，仍会保留全部自选，前三个可用。灵动岛恢复单资产。中、大号小组件属于高级权益。美股个人测试资格与会员分开。	If Island premium benefits end, your watchlist is saved and the first three entries remain available. Dynamic Island returns to one asset. Medium and large widgets are premium benefits. Eligibility for the US stock beta is separate.	Si les avantages premium d’Island prennent fin, votre liste de suivi est conservée et ses trois premières entrées restent disponibles. Dynamic Island revient à un seul actif. Les widgets moyens et grands font partie des avantages premium. L’admissibilité à la bêta des actions américaines est distincte.	Island 프리미엄 혜택이 종료되어도 관심 목록은 저장되며 처음 3개 항목을 계속 이용할 수 있습니다. 다이내믹 아일랜드에는 자산 하나가 표시됩니다. 중형 및 대형 위젯은 프리미엄 혜택입니다. 미국 주식 베타 자격은 별도입니다.	Si terminan las ventajas prémium de Island, tu lista de seguimiento se conserva y los tres primeros activos siguen disponibles. Dynamic Island vuelve a mostrar un solo activo. Los widgets medianos y grandes son ventajas prémium. La participación en la beta de acciones estadounidenses es independiente.
 下载与兼容性	Downloads and compatibility	Téléchargements et compatibilité	다운로드 및 호환성	Descargas y compatibilidad
 准备中	In preparation	En préparation	준비 중	En preparación
 下载后，将 Nosce Island 拖入「应用程序」。	After downloading, drag Nosce Island into Applications.	Après le téléchargement, faites glisser Nosce Island dans Applications.	다운로드한 Nosce Island를 응용 프로그램 폴더로 드래그하세요.	Después de descargarlo, arrastra Nosce Island a Aplicaciones.
@@ -149,12 +149,12 @@ Hyperliquid · 合约标记价	Hyperliquid · Perpetual mark price	Hyperliquid �
 选择开通方式	Choose an option	Choisir une option	이용 방법 선택	Elegir una opción
 一次性买断	One-time purchase	Achat unique	일회성 구매	Compra única
 Nosce 会员	Nosce membership	Abonnement Nosce	Nosce 멤버십	Membresía Nosce
-单独购买 Island Pro	Buy Island Pro separately	Acheter Island Pro séparément	Island Pro 단독 구매	Comprar Island Pro por separado
+单独购买 Island 高级权益	Buy Island premium benefits separately	Acheter les avantages premium d’Island séparément	Island 프리미엄 혜택 단독 구매	Comprar las ventajas prémium de Island por separado
 暂定	Proposed	Provisoire	예정	Provisional
 一次付款，终身使用	Pay once, use for life	Payez une fois, profitez-en à vie	한 번 결제하고 평생 이용	Paga una vez, úsalo de por vida
 买断结账尚未开放。	Checkout is not available yet.	Le paiement sera disponible prochainement.	구매 결제는 아직 열리지 않았습니다.	El pago aún no está disponible.
 开通 Nosce 会员	Get Nosce membership	Devenir membre Nosce	Nosce 멤버십 가입	Hazte miembro de Nosce
-计划为 Nosce 会员提供终身 Island Pro，权益领取尚未开放。	Lifetime Island Pro is planned for Nosce members. Claims are not open yet.	Island Pro à vie est prévu pour les membres Nosce. L’activation est en préparation.	Nosce 회원에게 Island Pro 평생 이용 혜택을 제공할 예정입니다. 혜택 신청은 아직 열리지 않았습니다.	Island Pro de por vida está previsto para miembros de Nosce. La activación aún no está abierta.
+Nosce Pro 和 Nosce Plus 会员均可终身免费使用 Island 高级权益。	Nosce Pro and Nosce Plus members get Island premium benefits for life at no extra cost.	Les abonnements Nosce Pro et Nosce Plus incluent à vie les avantages premium d’Island, sans frais supplémentaires.	Nosce Pro와 Nosce Plus 회원은 Island 프리미엄 혜택을 평생 무료로 이용할 수 있습니다.	Los miembros de Nosce Pro y Nosce Plus disfrutan de las ventajas prémium de Island de por vida sin coste adicional.
 终身权益	Lifetime access	Accès à vie	평생 이용	Acceso de por vida
 看走势，	See the trend,	Suivez la tendance,	차트를 보고	Mira la tendencia,
 也能画趋势线。	and draw it.	et tracez vos lignes.	추세선도 그려 보세요.	y dibújala.
@@ -172,7 +172,10 @@ Android 测试版	Android beta	Bêta Android	Android 베타	Beta de Android
 端点已调整。	Endpoint adjusted.	Extrémité ajustée.	끝점을 조정했습니다.	Extremo ajustado.
 趋势线已删除。	Trend line deleted.	Ligne de tendance supprimée.	추세선을 삭제했습니다.	Línea de tendencia eliminada.
 删除	Delete	Supprimer	삭제	Eliminar
-购买 Island Pro	Buy Island Pro	Acheter Island Pro	Island Pro 구매	Comprar Island Pro
+购买高级权益	Buy premium benefits	Acheter les avantages premium	프리미엄 혜택 구매	Comprar ventajas prémium
 BTC 成交 K 线，可拖动并绘制趋势线	BTC trade candlesticks. Drag to pan or draw a trend line.	Chandeliers BTC. Faites glisser pour déplacer le graphique ou tracer une tendance.	BTC 체결 캔들 차트. 드래그하여 이동하거나 추세선을 그리세요.	Velas de transacciones BTC. Arrastra para mover el gráfico o trazar una línea de tendencia.
 Hyperliquid · 成交 K 线	Hyperliquid · Trade candles	Hyperliquid · Chandeliers de transactions	Hyperliquid · 체결 캔들	Hyperliquid · Velas de transacciones
 合约标记价	Perpetual mark price	Prix de référence du perpétuel	무기한 선물 표시가	Precio de marca del perpetuo
+Island 高级权益	Island premium benefits	Avantages premium d’Island	Island 프리미엄 혜택	Ventajas prémium de Island
+高级权益	Premium benefits	Avantages premium	프리미엄 혜택	Ventajas prémium
+权益领取尚未开放。	Benefit activation is not open yet.	L’activation des avantages est en préparation.	혜택 활성화는 아직 시작되지 않았습니다.	La activación de las ventajas aún no está disponible.
