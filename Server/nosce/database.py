@@ -10,6 +10,7 @@ from contextlib import nullcontext
 from functools import wraps
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from .models import now
+from .feedback import SCHEMA as FEEDBACK_SCHEMA
 
 
 SCHEMA = """
@@ -71,7 +72,7 @@ class Store:
             self.lock_file = None
             self.cipher = AESGCM(bytes.fromhex(key))
             self.db = PostgresDB(path)
-            self.db.initialize(SCHEMA,PERFORMANCE_INDEXES)
+            self.db.initialize(SCHEMA,PERFORMANCE_INDEXES,FEEDBACK_SCHEMA)
             return
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -88,7 +89,7 @@ class Store:
             os.chmod(path, 0o600)
         self.db.row_factory = sqlite3.Row
         self.cipher = AESGCM(bytes.fromhex(key))
-        self.db.executescript(SCHEMA)
+        self.db.executescript(SCHEMA + FEEDBACK_SCHEMA)
         self.db.execute("CREATE TABLE IF NOT EXISTS runtime_cache(key TEXT PRIMARY KEY,payload TEXT NOT NULL,updated REAL NOT NULL)")
         user_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(users)")}
         if "app_store_hash" not in user_columns:

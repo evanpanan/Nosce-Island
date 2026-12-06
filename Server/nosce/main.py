@@ -154,6 +154,8 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
 
     from .public_site import mount_public_site
     mount_public_site(app, settings)
+    from .feedback import mount_feedback_intake
+    mount_feedback_intake(app, store)
 
     @app.get("/healthz")
     async def health():

@@ -93,7 +93,7 @@ class PostgresDB:
                 metrics['query_ms']=metrics.get('query_ms',0)+(time.perf_counter()-start)*1000
                 metrics['queries']=metrics.get('queries',0)+1
 
-    def initialize(self,schema,indexes=()):
+    def initialize(self,schema,indexes=(),feedback_schema=""):
         with self.atomic():
             self.execute("CREATE TABLE IF NOT EXISTS schema_version(version INTEGER PRIMARY KEY)")
             if not self.execute("SELECT version FROM schema_version WHERE version=1").fetchone():
@@ -113,5 +113,11 @@ class PostgresDB:
             if not self.execute("SELECT version FROM schema_version WHERE version=2").fetchone():
                 for statement in indexes:self.execute(statement)
                 self.execute("INSERT INTO schema_version VALUES(2)")
+
+            if feedback_schema and not self.execute("SELECT version FROM schema_version WHERE version=3").fetchone():
+                for statement in feedback_schema.split(";"):
+                    if statement.strip():
+                        self.execute(statement)
+                self.execute("INSERT INTO schema_version VALUES(3)")
 
     def close(self): pass
