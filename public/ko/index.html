@@ -5,7 +5,7 @@
 <title>Nosce Island — 시세를 한눈에</title>
 <meta name="description" content="iPhone 다이내믹 아일랜드, Android 플로팅 창, Mac 메뉴 막대에서 시세를 확인하세요. 관심 목록을 체험하고 Android 또는 Mac 베타를 다운로드하세요.">
 <meta property="og:title" content="Nosce Island — 시세를 한눈에"><meta property="og:description" content="화면을 바꾸지 않고 시세를 확인하세요. 다이내믹 아일랜드, 플로팅 창, 홈 화면 위젯을 둘러보세요."><meta property="og:type" content="website">
-<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=34"><link rel="stylesheet" href="/site-assets/upgrade.css?v=12"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=4" defer></script><script src="/site-assets/upgrade.js?v=4" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=27" defer></script><script src="/site-assets/hero-texture.js?v=8" defer></script>
+<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=34"><link rel="stylesheet" href="/site-assets/upgrade.css?v=13"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=4" defer></script><script src="/site-assets/upgrade.js?v=5" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=27" defer></script><script src="/site-assets/hero-texture.js?v=8" defer></script>
 <link rel="canonical" href="https://island.nosce.xyz/ko/">
 <link rel="alternate" hreflang="en-US" href="https://island.nosce.xyz/en/">
 <link rel="alternate" hreflang="zh-CN" href="https://island.nosce.xyz/zh/">
@@ -160,7 +160,7 @@
   <div id="upgrade" class="pricing-plans upgrade-shell" data-plan="island">
     <div class="pricing-grid">
       <article class="pricing-card">
-        <h3>기본 혜택</h3>
+        <h3><span>기본 혜택</span> <span class="pricing-amount">$0</span></h3>
         <ul>
           <li>관심 종목 최대 3개</li>
           <li>한 종목의 다이내믹 아일랜드 및 잠금 화면 실시간 현황</li>
@@ -180,18 +180,11 @@
           <li>Mac 메뉴 막대 순환 표시, 플로팅 카드에 최대 8개</li>
           <li>중형 최대 3개, 대형 최대 8개 종목</li>
         </ul>
-        <p class="upgrade-benefit" id="nosce-benefit">Nosce Pro와 Nosce Plus 회원은 프리미엄 혜택을 평생 무료로 이용할 수 있습니다.</p>
+        <p class="upgrade-benefit" id="nosce-benefit"><span aria-hidden="true">✓</span> Nosce Pro와 Nosce Plus 모두 프리미엄 혜택을 무료로 이용할 수 있습니다.</p>
         <div class="upgrade-controls">
-          <div class="plan-tabs" role="tablist" aria-label="이용 방법 선택">
-            <button type="button" role="tab" id="tab-island" aria-controls="plan-island" aria-selected="true" data-plan="island">일회성 구매</button>
-            <button type="button" role="tab" id="tab-nosce" aria-controls="plan-nosce" aria-describedby="nosce-benefit" aria-selected="false" tabindex="-1" data-plan="nosce">Nosce Pro/Plus</button>
-          </div>
-          <div class="upgrade-offers">
-            <div class="upgrade-panel" id="plan-island" role="tabpanel" aria-labelledby="tab-island"></div>
-            <div class="upgrade-panel" id="plan-nosce" role="tabpanel" aria-labelledby="tab-nosce" hidden>
-              <a class="upgrade-cta" href="https://www.nosce.xyz/">Nosce로 이동</a>
-              <p class="upgrade-status">혜택 활성화는 아직 시작되지 않았습니다.</p>
-            </div>
+          <div class="plan-tabs" role="group" aria-label="이용 방법 선택">
+            <button type="button" id="purchase-benefits" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-pressed="true" data-plan="island">혜택 구매</button>
+            <button type="button" id="redeem-benefits" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-describedby="nosce-benefit" aria-pressed="false" data-plan="nosce">혜택 교환</button>
           </div>
         </div>
       </article>
@@ -217,6 +210,31 @@
       <div class="stage-caption" id="pro-feed-status">연결 중</div>
       <canvas class="upgrade-particles"></canvas>
     </div>
+    <dialog class="upgrade-dialog" id="upgrade-dialog" aria-labelledby="purchase-demo-title">
+      <div data-upgrade-step="island">
+        <h3 id="purchase-demo-title">결제 시뮬레이션</h3>
+        <p class="checkout-price">$30</p>
+        <p>시뮬레이션 결제로 실제 요금이 청구되지 않습니다.</p>
+        <button type="button" class="upgrade-cta" id="confirm-demo-payment">시뮬레이션 결제 확인</button>
+      </div>
+      <div data-upgrade-step="result" hidden>
+        <h3 id="purchase-result-title">시뮬레이션 결제 완료</h3>
+        <p>이 테스트 코드는 기기에서 혜택을 활성화할 수 없습니다.</p>
+        <div class="upgrade-code">
+          <input id="demo-redemption-code" type="text" readonly aria-label="테스트 교환 코드">
+          <button type="button" class="upgrade-cta" id="copy-demo-code">교환 코드 복사</button>
+        </div>
+        <p id="demo-copy-status" role="status"></p>
+        <template id="demo-copied-message">복사했습니다.</template>
+        <template id="demo-copy-fallback">선택된 코드를 직접 복사하세요.</template>
+      </div>
+      <div data-upgrade-step="nosce" hidden>
+        <h3 id="redeem-login-title">Telegram으로 로그인</h3>
+        <p>로그인 후 Nosce Pro 또는 Nosce Plus 자격을 확인합니다. 확인을 마친 회원은 최대 4대의 기기에서 사용할 수 있는 교환 코드를 받을 수 있습니다.</p>
+        <p>Telegram 로그인과 회원 혜택 교환은 아직 제공되지 않습니다.</p>
+      </div>
+      <button type="button" class="button upgrade-dialog-close" id="close-upgrade-dialog">닫기</button>
+    </dialog>
   </div>
   <details class="pricing-terms">
     <summary>혜택 안내<span aria-hidden="true">+</span></summary>

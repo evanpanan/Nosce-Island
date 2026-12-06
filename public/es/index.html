@@ -5,7 +5,7 @@
 <title>Nosce Island — Tus cotizaciones de un vistazo</title>
 <meta name="description" content="Cotizaciones en la Dynamic Island del iPhone, una ventana flotante de Android y la barra de menús del Mac. Prueba la lista de seguimiento y descarga la beta para Android o Mac.">
 <meta property="og:title" content="Nosce Island — Tus cotizaciones de un vistazo"><meta property="og:description" content="Ten tus cotizaciones a la vista. Explora la Dynamic Island, la ventana flotante y los widgets de inicio."><meta property="og:type" content="website">
-<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=34"><link rel="stylesheet" href="/site-assets/upgrade.css?v=12"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=4" defer></script><script src="/site-assets/upgrade.js?v=4" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=27" defer></script><script src="/site-assets/hero-texture.js?v=8" defer></script>
+<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=34"><link rel="stylesheet" href="/site-assets/upgrade.css?v=13"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=4" defer></script><script src="/site-assets/upgrade.js?v=5" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=27" defer></script><script src="/site-assets/hero-texture.js?v=8" defer></script>
 <link rel="canonical" href="https://island.nosce.xyz/es/">
 <link rel="alternate" hreflang="en-US" href="https://island.nosce.xyz/en/">
 <link rel="alternate" hreflang="zh-CN" href="https://island.nosce.xyz/zh/">
@@ -160,7 +160,7 @@
   <div id="upgrade" class="pricing-plans upgrade-shell" data-plan="island">
     <div class="pricing-grid">
       <article class="pricing-card">
-        <h3>Ventajas básicas</h3>
+        <h3><span>Ventajas básicas</span> <span class="pricing-amount">$0</span></h3>
         <ul>
           <li>Hasta 3 activos en tu lista de seguimiento</li>
           <li>Dynamic Island y actividad en directo en la pantalla bloqueada para un activo</li>
@@ -180,18 +180,11 @@
           <li>Rotación en la barra de menús de Mac y hasta 8 activos en la tarjeta flotante</li>
           <li>Hasta 3 activos en el widget mediano y 8 en el grande</li>
         </ul>
-        <p class="upgrade-benefit" id="nosce-benefit">Los miembros de Nosce Pro y Nosce Plus disfrutan de las ventajas prémium de por vida sin coste adicional.</p>
+        <p class="upgrade-benefit" id="nosce-benefit"><span aria-hidden="true">✓</span> Nosce Pro y Nosce Plus incluyen las ventajas prémium sin coste adicional.</p>
         <div class="upgrade-controls">
-          <div class="plan-tabs" role="tablist" aria-label="Elegir una opción">
-            <button type="button" role="tab" id="tab-island" aria-controls="plan-island" aria-selected="true" data-plan="island">Compra única</button>
-            <button type="button" role="tab" id="tab-nosce" aria-controls="plan-nosce" aria-describedby="nosce-benefit" aria-selected="false" tabindex="-1" data-plan="nosce">Nosce Pro/Plus</button>
-          </div>
-          <div class="upgrade-offers">
-            <div class="upgrade-panel" id="plan-island" role="tabpanel" aria-labelledby="tab-island"></div>
-            <div class="upgrade-panel" id="plan-nosce" role="tabpanel" aria-labelledby="tab-nosce" hidden>
-              <a class="upgrade-cta" href="https://www.nosce.xyz/">Ir a Nosce</a>
-              <p class="upgrade-status">La activación de las ventajas aún no está disponible.</p>
-            </div>
+          <div class="plan-tabs" role="group" aria-label="Elegir una opción">
+            <button type="button" id="purchase-benefits" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-pressed="true" data-plan="island">Comprar acceso</button>
+            <button type="button" id="redeem-benefits" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-describedby="nosce-benefit" aria-pressed="false" data-plan="nosce">Canjear acceso</button>
           </div>
         </div>
       </article>
@@ -217,6 +210,31 @@
       <div class="stage-caption" id="pro-feed-status">Conectando</div>
       <canvas class="upgrade-particles"></canvas>
     </div>
+    <dialog class="upgrade-dialog" id="upgrade-dialog" aria-labelledby="purchase-demo-title">
+      <div data-upgrade-step="island">
+        <h3 id="purchase-demo-title">Pago simulado</h3>
+        <p class="checkout-price">$30</p>
+        <p>Este pago es simulado. No se te cobrará nada.</p>
+        <button type="button" class="upgrade-cta" id="confirm-demo-payment">Confirmar pago simulado</button>
+      </div>
+      <div data-upgrade-step="result" hidden>
+        <h3 id="purchase-result-title">Pago simulado completado</h3>
+        <p>Este código de prueba no activa las ventajas en ningún dispositivo.</p>
+        <div class="upgrade-code">
+          <input id="demo-redemption-code" type="text" readonly aria-label="Código de canje de prueba">
+          <button type="button" class="upgrade-cta" id="copy-demo-code">Copiar código</button>
+        </div>
+        <p id="demo-copy-status" role="status"></p>
+        <template id="demo-copied-message">Copiado.</template>
+        <template id="demo-copy-fallback">Copia manualmente el código seleccionado.</template>
+      </div>
+      <div data-upgrade-step="nosce" hidden>
+        <h3 id="redeem-login-title">Iniciar sesión con Telegram</h3>
+        <p>Al iniciar sesión se verificará tu acceso a Nosce Pro o Nosce Plus. Si cumples los requisitos, podrás obtener un código para hasta 4 dispositivos.</p>
+        <p>El inicio de sesión con Telegram y el canje para miembros aún no están disponibles.</p>
+      </div>
+      <button type="button" class="button upgrade-dialog-close" id="close-upgrade-dialog">Cerrar</button>
+    </dialog>
   </div>
   <details class="pricing-terms">
     <summary>Detalles de los planes<span aria-hidden="true">+</span></summary>

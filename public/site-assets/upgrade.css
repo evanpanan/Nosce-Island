@@ -19,14 +19,12 @@
   border-radius: 0;
 }
 .pricing-section .pricing-card > h3 {
-  margin: 0;
-  font-weight: 650;
-}
-.pricing-section .pro-card > h3 {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 10px;
+  margin: 0;
+  font-weight: 650;
 }
 .pricing-amount {
   position: relative;
@@ -45,10 +43,10 @@
   transform-origin: left;
   transition: transform 220ms ease;
 }
-[data-plan="nosce"] .pricing-amount {
+[data-plan="nosce"] .pro-card .pricing-amount {
   color: #8a484c;
 }
-[data-plan="nosce"] .pricing-amount::after {
+[data-plan="nosce"] .pro-card .pricing-amount::after {
   transform: scaleX(1);
 }
 .pricing-plans .pricing-card > .pricing-download {
@@ -77,11 +75,17 @@
   margin-top: 6px;
 }
 .upgrade-benefit {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
   margin: 0 0 14px;
   color: var(--upgrade-muted);
   font-size: 13px;
   line-height: 1.8;
   visibility: hidden;
+}
+.upgrade-benefit > span {
+  color: var(--green);
 }
 [data-plan="nosce"] .upgrade-benefit {
   visibility: visible;
@@ -173,26 +177,60 @@
   border-radius: 9px;
   white-space: normal;
 }
-.plan-tabs button[aria-selected="true"] {
+.plan-tabs button[aria-pressed="true"] {
   color: #193c2e;
 }
-.upgrade-offers {
-  display: grid;
-  margin-top: 19px;
+.upgrade-dialog {
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: clamp(16px, 5vw, 26px);
+  border: 1px solid #c6d3c2;
+  border-radius: 16px;
+  color: var(--upgrade-ink);
+  background: #f4f7ef;
+  box-shadow: 0 12px 48px #19342a30;
 }
-.upgrade-panel {
-  grid-area: 1 / 1;
-  min-width: 0;
+.upgrade-dialog::backdrop {
+  background: #172f2966;
 }
-.upgrade-panel[hidden] {
-  display: block;
-  visibility: hidden;
+.upgrade-dialog h3 {
+  margin: 0 0 12px;
+  font-size: 20px;
 }
-.upgrade-panel p {
-  margin: 0 0 15px;
+.upgrade-dialog p {
+  margin: 0 0 12px;
   color: var(--upgrade-muted);
   font-size: 14px;
   line-height: 1.65;
+}
+.upgrade-dialog .checkout-price {
+  color: var(--upgrade-ink);
+  font-size: 24px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.upgrade-code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.upgrade-code input {
+  flex: 1 1 175px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid #c6d3c2;
+  border-radius: 8px;
+  color: inherit;
+  background: #fff;
+  font: 14px ui-monospace, monospace;
+}
+.upgrade-dialog-close {
+  min-height: 40px;
+  margin-top: 12px;
+  border-color: #bdcdbd;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
 }
 .upgrade-cta {
   display: inline-flex;
@@ -217,30 +255,13 @@
     box-shadow 200ms,
     transform 280ms cubic-bezier(0.21, 0.8, 0.25, 1);
 }
-.upgrade-cta span {
-  transition: transform 240ms cubic-bezier(0.21, 0.8, 0.25, 1);
-}
-.upgrade-cta:disabled {
-  border: 1px solid #c3d3c4;
-  color: #536b5c;
-  background: #e4ece1;
-  box-shadow: none;
-  cursor: default;
-}
-.upgrade-panel .upgrade-status {
-  margin: 8px 0 0;
-  font-size: 12px;
-}
-.upgrade-cta:not(:disabled):active {
+.upgrade-cta:active {
   transform: scale(0.97);
 }
 @media (hover: hover) {
-  .upgrade-cta:not(:disabled):hover {
+  .upgrade-cta:hover {
     background: #285341;
     box-shadow: 0 5px 13px #193a2c35;
-  }
-  .upgrade-cta:hover span {
-    transform: translate(2px, -2px);
   }
 }
 .upgrade-shell :is(button, .pricing-download):focus-visible {

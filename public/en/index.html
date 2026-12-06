@@ -5,7 +5,7 @@
 <title>Nosce Island — Markets at a glance</title>
 <meta name="description" content="Quotes in the iPhone Dynamic Island, an Android overlay and the Mac menu bar. Try the watchlist and download the Android or Mac beta.">
 <meta property="og:title" content="Nosce Island — Markets at a glance"><meta property="og:description" content="Keep quotes in sight. Explore Dynamic Island, floating quotes and home screen widgets."><meta property="og:type" content="website">
-<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=34"><link rel="stylesheet" href="/site-assets/upgrade.css?v=12"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=4" defer></script><script src="/site-assets/upgrade.js?v=4" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=27" defer></script><script src="/site-assets/hero-texture.js?v=8" defer></script>
+<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=34"><link rel="stylesheet" href="/site-assets/upgrade.css?v=13"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=4" defer></script><script src="/site-assets/upgrade.js?v=5" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=27" defer></script><script src="/site-assets/hero-texture.js?v=8" defer></script>
 <link rel="canonical" href="https://island.nosce.xyz/en/">
 <link rel="alternate" hreflang="en-US" href="https://island.nosce.xyz/en/">
 <link rel="alternate" hreflang="zh-CN" href="https://island.nosce.xyz/zh/">
@@ -160,7 +160,7 @@
   <div id="upgrade" class="pricing-plans upgrade-shell" data-plan="island">
     <div class="pricing-grid">
       <article class="pricing-card">
-        <h3>Basic benefits</h3>
+        <h3><span>Basic benefits</span> <span class="pricing-amount">$0</span></h3>
         <ul>
           <li>Up to 3 assets in your watchlist</li>
           <li>Dynamic Island and Lock Screen Live Activity for one asset</li>
@@ -180,18 +180,11 @@
           <li>Mac menu bar rotation, up to 8 assets on the floating card</li>
           <li>Up to 3 assets in medium widgets and 8 in large ones</li>
         </ul>
-        <p class="upgrade-benefit" id="nosce-benefit">Nosce Pro and Nosce Plus members get premium benefits for life at no extra cost.</p>
+        <p class="upgrade-benefit" id="nosce-benefit"><span aria-hidden="true">✓</span> Nosce Pro and Nosce Plus both include premium benefits at no extra cost.</p>
         <div class="upgrade-controls">
-          <div class="plan-tabs" role="tablist" aria-label="Choose an option">
-            <button type="button" role="tab" id="tab-island" aria-controls="plan-island" aria-selected="true" data-plan="island">One-time purchase</button>
-            <button type="button" role="tab" id="tab-nosce" aria-controls="plan-nosce" aria-describedby="nosce-benefit" aria-selected="false" tabindex="-1" data-plan="nosce">Nosce Pro/Plus</button>
-          </div>
-          <div class="upgrade-offers">
-            <div class="upgrade-panel" id="plan-island" role="tabpanel" aria-labelledby="tab-island"></div>
-            <div class="upgrade-panel" id="plan-nosce" role="tabpanel" aria-labelledby="tab-nosce" hidden>
-              <a class="upgrade-cta" href="https://www.nosce.xyz/">Visit Nosce</a>
-              <p class="upgrade-status">Benefit activation is not open yet.</p>
-            </div>
+          <div class="plan-tabs" role="group" aria-label="Choose an option">
+            <button type="button" id="purchase-benefits" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-pressed="true" data-plan="island">Buy access</button>
+            <button type="button" id="redeem-benefits" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-describedby="nosce-benefit" aria-pressed="false" data-plan="nosce">Redeem access</button>
           </div>
         </div>
       </article>
@@ -217,6 +210,31 @@
       <div class="stage-caption" id="pro-feed-status">Connecting</div>
       <canvas class="upgrade-particles"></canvas>
     </div>
+    <dialog class="upgrade-dialog" id="upgrade-dialog" aria-labelledby="purchase-demo-title">
+      <div data-upgrade-step="island">
+        <h3 id="purchase-demo-title">Simulated payment</h3>
+        <p class="checkout-price">$30</p>
+        <p>This is a simulated payment. You won’t be charged.</p>
+        <button type="button" class="upgrade-cta" id="confirm-demo-payment">Confirm simulated payment</button>
+      </div>
+      <div data-upgrade-step="result" hidden>
+        <h3 id="purchase-result-title">Simulated payment complete</h3>
+        <p>This test code cannot activate benefits on a device.</p>
+        <div class="upgrade-code">
+          <input id="demo-redemption-code" type="text" readonly aria-label="Test redemption code">
+          <button type="button" class="upgrade-cta" id="copy-demo-code">Copy code</button>
+        </div>
+        <p id="demo-copy-status" role="status"></p>
+        <template id="demo-copied-message">Copied.</template>
+        <template id="demo-copy-fallback">Copy the selected code manually.</template>
+      </div>
+      <div data-upgrade-step="nosce" hidden>
+        <h3 id="redeem-login-title">Sign in with Telegram</h3>
+        <p>After signing in, we’ll verify your Nosce Pro or Nosce Plus access. Eligible members can get a code for up to 4 devices.</p>
+        <p>Telegram sign-in and member redemption are not available yet.</p>
+      </div>
+      <button type="button" class="button upgrade-dialog-close" id="close-upgrade-dialog">Close</button>
+    </dialog>
   </div>
   <details class="pricing-terms">
     <summary>Plan details<span aria-hidden="true">+</span></summary>

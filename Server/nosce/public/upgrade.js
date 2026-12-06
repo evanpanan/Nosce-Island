@@ -1,24 +1,26 @@
 (() => {
   const root = document.querySelector("#upgrade");
   if (!root) return;
-  const tabs = [...root.querySelectorAll('[role="tab"]')];
+  const actions = [...root.querySelectorAll(".plan-tabs button")];
   const stage = root.querySelector(".upgrade-stage");
   const pass = root.querySelector(".stage-pass");
   const heading = root.querySelector("#pass-title");
   const subtitle = root.querySelector("#pass-subtitle");
   const fullAccess = heading.textContent.trim();
   const buyout = subtitle.textContent.trim();
-  const member = tabs[1].textContent.trim();
   const cardText = {
     island: [fullAccess, buyout],
-    nosce: [member, fullAccess],
+    nosce: ["Nosce Pro/Plus", fullAccess],
   };
+  const dialog = root.querySelector("#upgrade-dialog");
+  const steps = [...dialog.querySelectorAll("[data-upgrade-step]")];
+  const code = dialog.querySelector("#demo-redemption-code");
+  const copyStatus = dialog.querySelector("#demo-copy-status");
   const canvas = root.querySelector("canvas");
   const context = canvas.getContext("2d");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let animation = 0;
   let cardAnimation;
-  let tabAnimation;
 
   function clearParticles() {
     cancelAnimationFrame(animation);
@@ -71,22 +73,16 @@
     animation = requestAnimationFrame(draw);
   }
 
-  function select(tab, focus = false) {
-    if (focus) tab.focus();
-    if (tab.getAttribute("aria-selected") === "true") return;
-    const key = tab.dataset.plan;
+  function select(action) {
+    const key = action.dataset.plan;
+    if (root.dataset.plan === key) return;
     root.dataset.plan = key;
-    for (const item of tabs) {
-      const selected = item === tab;
-      item.setAttribute("aria-selected", String(selected));
-      item.tabIndex = selected ? 0 : -1;
-      document.getElementById(item.getAttribute("aria-controls")).hidden =
-        !selected;
+    for (const item of actions) {
+      item.setAttribute("aria-pressed", String(item === action));
     }
     [heading.textContent, subtitle.textContent] = cardText[key];
     if (!reduced.matches) {
       cardAnimation?.cancel();
-      tabAnimation?.cancel();
       cardAnimation = pass.animate(
         [
           { transform: "translateY(5px) scale(.98)", opacity: 0.8 },
@@ -94,45 +90,56 @@
         ],
         { duration: 410, easing: "cubic-bezier(.18,.76,.27,1)" },
       );
-      tabAnimation = document
-        .getElementById(tab.getAttribute("aria-controls"))
-        .animate(
-          [
-            { transform: "translateY(4px)", opacity: 0.65 },
-            { transform: "translateY(0)", opacity: 1 },
-          ],
-          { duration: 230, easing: "ease-out" },
-        );
       scatter();
     }
   }
 
-  bindDemoOptions(tabs, select);
-  for (const [index, tab] of tabs.entries()) {
-    tab.addEventListener("keydown", (event) => {
-      const next = {
-        ArrowLeft: (index - 1 + tabs.length) % tabs.length,
-        ArrowRight: (index + 1) % tabs.length,
-        Home: 0,
-        End: tabs.length - 1,
-      }[event.key];
-      if (next === undefined) return;
-      event.preventDefault();
-      select(tabs[next], true);
+  function showStep(key) {
+    const current = steps.find(step => step.dataset.upgradeStep === key);
+    for (const step of steps) step.hidden = step !== current;
+    dialog.setAttribute("aria-labelledby", current.querySelector("h3").id);
+  }
+
+  bindDemoOptions(actions, select);
+  for (const action of actions) {
+    action.addEventListener("focus", () => select(action));
+    action.addEventListener("click", () => {
+      showStep(action.dataset.plan);
+      dialog.showModal();
     });
   }
+  dialog.querySelector("#close-upgrade-dialog").addEventListener("click", () => dialog.close());
+  dialog.querySelector("#confirm-demo-payment").addEventListener("click", () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const suffix = Array.from(bytes, byte => byte.toString(16).padStart(2, "0"))
+      .join("").toUpperCase().match(/.{4}/g).join("-");
+    code.value = "DEMO-" + suffix;
+    copyStatus.textContent = "";
+    showStep("result");
+    code.focus();
+  });
+  dialog.querySelector("#copy-demo-code").addEventListener("click", async () => {
+    let message = "#demo-copied-message";
+    try {
+      await navigator.clipboard.writeText(code.value);
+    } catch {
+      code.focus();
+      code.select();
+      message = "#demo-copy-fallback";
+    }
+    copyStatus.textContent = dialog.querySelector(message).content.textContent;
+  });
 
   reduced.addEventListener("change", () => {
     clearParticles();
     cardAnimation?.cancel();
-    tabAnimation?.cancel();
   });
   let rotation;
   observeDemo(root, {
     target: stage,
     start() {
       rotation = setInterval(() => {
-        const next = tabs.find(tab => tab.dataset.plan !== root.dataset.plan);
+        const next = actions.find(action => action.dataset.plan !== root.dataset.plan);
         select(next);
       }, 5800);
     },
