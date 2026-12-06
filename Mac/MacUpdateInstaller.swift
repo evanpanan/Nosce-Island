@@ -10,28 +10,33 @@ enum MacUpdateInstallError: Error {
     case rollbackFailed(URL)
 }
 
+struct MacUpdateTransfer: Sendable {
+    var received: Int64 = 0
+    var expected: Int64?
+    var bytesPerSecond: Int64?
+
+    var fraction: Double? {
+        guard let expected, expected > 0 else { return nil }
+        return min(1, Double(received) / Double(expected))
+    }
+}
+
 enum MacUpdateInstaller {
     fileprivate static let maximumArchiveSize = 100 * 1024 * 1024
 
-    static func download(_ release: MacUpdateRelease, to folder: URL) async throws -> URL {
+    static func download(_ release: MacUpdateRelease, to folder: URL,
+                         onProgress: @escaping @Sendable (MacUpdateTransfer) -> Void) async throws -> URL {
         guard let archive = release.updateArchive else { throw MacUpdateInstallError.archiveUnavailable }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 180
-        let session = URLSession(configuration: configuration)
-        defer { session.finishTasksAndInvalidate() }
-
-        let (file, response) = try await session.download(
-            for: URLRequest(url: archive.url), delegate: UpdateDownloadDelegate(origin: archive.url)
-        )
-        defer { try? FileManager.default.removeItem(at: file) }
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-              let responseURL = http.url,
-              UpdateDownloadDelegate.allows(responseURL, origin: archive.url)
-        else { throw MacUpdateInstallError.archiveInvalid }
-        let destination = folder.appendingPathComponent("Update.zip")
-        try FileManager.default.moveItem(at: file, to: destination)
-        return destination
+        return try await withCheckedThrowingContinuation { continuation in
+            let destination = folder.appendingPathComponent("Update.zip")
+            let delegate = UpdateDownloadDelegate(origin: archive.url, destination: destination, onProgress: onProgress,
+                                                  completion: { continuation.resume(with: $0) })
+            let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+            session.downloadTask(with: URLRequest(url: archive.url)).resume()
+        }
     }
 
     static func prepare(_ archive: URL, in folder: URL, release: MacUpdateRelease, bundleID: String) throws -> URL {
@@ -145,9 +150,22 @@ enum MacUpdateInstaller {
 }
 
 private final class UpdateDownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    let origin: URL
+    private let origin: URL
+    private let destination: URL
+    private let onProgress: @Sendable (MacUpdateTransfer) -> Void
+    private let completion: @Sendable (Result<URL, Error>) -> Void
+    // URLSession invokes these callbacks on its serial delegate queue.
+    private var result: Result<URL, Error>?
+    private var sampledAt = ProcessInfo.processInfo.systemUptime
+    private var sampledBytes: Int64 = 0
 
-    init(origin: URL) { self.origin = origin }
+    init(origin: URL, destination: URL, onProgress: @escaping @Sendable (MacUpdateTransfer) -> Void,
+         completion: @escaping @Sendable (Result<URL, Error>) -> Void) {
+        self.origin = origin
+        self.destination = destination
+        self.onProgress = onProgress
+        self.completion = completion
+    }
 
     static func allows(_ url: URL, origin: URL) -> Bool {
         guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil else { return false }
@@ -161,8 +179,38 @@ private final class UpdateDownloadDelegate: NSObject, URLSessionDownloadDelegate
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                     didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        if max(totalBytesWritten, totalBytesExpectedToWrite) > Int64(MacUpdateInstaller.maximumArchiveSize) { downloadTask.cancel() }
+        if max(totalBytesWritten, totalBytesExpectedToWrite) > Int64(MacUpdateInstaller.maximumArchiveSize) {
+            downloadTask.cancel()
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        let duration = now - sampledAt
+        guard sampledBytes == 0 || duration >= 0.2 || totalBytesWritten == totalBytesExpectedToWrite else { return }
+        let speed = Double(totalBytesWritten - sampledBytes) / max(0.1, duration)
+        onProgress(MacUpdateTransfer(received: totalBytesWritten,
+                                     expected: totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : nil,
+                                     bytesPerSecond: speed > 0 ? Int64(speed) : nil))
+        sampledAt = now
+        sampledBytes = totalBytesWritten
     }
 
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        guard let response = downloadTask.response as? HTTPURLResponse, response.statusCode == 200,
+              let finalURL = response.url, Self.allows(finalURL, origin: origin)
+        else {
+            result = .failure(MacUpdateInstallError.archiveInvalid)
+            return
+        }
+        result = Result {
+            // URLSession removes its temporary file when this callback returns.
+            try FileManager.default.moveItem(at: location, to: destination)
+            return destination
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        session.finishTasksAndInvalidate()
+        if let error { completion(.failure(error)) }
+        else { completion(result ?? .failure(MacUpdateInstallError.archiveInvalid)) }
+    }
 }

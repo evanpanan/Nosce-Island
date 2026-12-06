@@ -376,5 +376,18 @@
   "更新未完成，当前版本已保留。请重试或确认安装权限。": {"en": "The current version was kept. Try again or check the installation permissions.", "fr": "La version actuelle a été conservée. Réessayez ou vérifiez les autorisations d’installation.", "ko": "현재 버전은 유지되었습니다. 다시 시도하거나 설치 권한을 확인하세요.", "es": "Se conservó la versión actual. Inténtalo de nuevo o comprueba los permisos de instalación."},
   "授权并安装": {"en": "Allow and Install", "fr": "Autoriser et installer", "ko": "허용 및 설치", "es": "Permitir e instalar"},
   "授权更新此文件夹中的 Nosce Island。": {"en": "Allow the update to replace Nosce Island in this folder.", "fr": "Autorisez le remplacement de Nosce Island dans ce dossier.", "ko": "이 폴더의 Nosce Island를 교체하도록 허용하세요.", "es": "Permite que la actualización sustituya Nosce Island en esta carpeta."},
-  "更新会在 Nosce Island 内下载和验证，安装完成后重新打开。": {"en": "Nosce Island will download and verify the update, then reopen after installation.", "fr": "Nosce Island téléchargera et vérifiera la mise à jour, puis se rouvrira après l’installation.", "ko": "Nosce Island에서 업데이트를 다운로드하고 확인한 다음 설치 후 다시 엽니다.", "es": "Nosce Island descargará y verificará la actualización y se volverá a abrir después de instalarla."}
+  "更新会在 Nosce Island 内下载和验证，安装完成后重新打开。": {"en": "Nosce Island will download and verify the update, then reopen after installation.", "fr": "Nosce Island téléchargera et vérifiera la mise à jour, puis se rouvrira après l’installation.", "ko": "Nosce Island에서 업데이트를 다운로드하고 확인한 다음 설치 후 다시 엽니다.", "es": "Nosce Island descargará y verificará la actualización y se volverá a abrir después de instalarla."},
+  "折线": {"en": "Line", "fr": "Courbe", "ko": "선형", "es": "Línea"},
+  "K 线": {"en": "Candles", "fr": "Bougies", "ko": "캔들", "es": "Velas"},
+  "开盘": {"en": "Open", "fr": "Ouverture", "ko": "시가", "es": "Apertura"},
+  "最高": {"en": "High", "fr": "Plus haut", "ko": "고가", "es": "Máximo"},
+  "最低": {"en": "Low", "fr": "Plus bas", "ko": "저가", "es": "Mínimo"},
+  "收盘": {"en": "Close", "fr": "Clôture", "ko": "종가", "es": "Cierre"},
+  "已收盘成交 K 线": {"en": "Completed trade candles", "fr": "Bougies de marché clôturées", "ko": "거래가 기준 마감 캔들", "es": "Velas de negociación cerradas"},
+  "所选周期内的已收盘 K 线不足": {"en": "Not enough completed candles in this period", "fr": "Pas assez de bougies clôturées sur cette période", "ko": "선택한 기간의 마감 캔들이 부족합니다", "es": "No hay suficientes velas cerradas en este periodo"},
+  "图表类型": {"en": "Chart type", "fr": "Type de graphique", "ko": "차트 유형", "es": "Tipo de gráfico"},
+  "收盘时间": {"en": "Close time", "fr": "Heure de clôture", "ko": "마감 시간", "es": "Hora de cierre"},
+  "价格": {"en": "Price", "fr": "Prix", "ko": "가격", "es": "Precio"},
+  "{0} {1} K 线图": {"en": "{0} candlestick chart for {1}", "fr": "Bougies de {0} sur {1}", "ko": "{0} {1} 캔들 차트", "es": "Velas de {0} en {1}"},
+  "等待确认安装位置…": {"en": "Waiting for installation permission…", "fr": "Autorisation d’installation en attente…", "ko": "설치 위치 확인 대기 중…", "es": "Esperando permiso de instalación…"}
 }

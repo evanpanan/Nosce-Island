@@ -102,7 +102,8 @@ struct MacMainView: View {
         let item = displayedTrend
         return GeometryReader { geometry in
             ScrollView {
-                MarketTrendView(item: item, range: $trendRange, plotHeight: max(250, geometry.size.height - 173))
+                MarketTrendView(item: item, range: $trendRange, plotHeight: max(250, geometry.size.height - 183),
+                                redUp: store.redUp)
                     .id(item.id)
                     .padding(24)
             }
@@ -432,27 +433,56 @@ struct MacUpdateBanner: View {
     var alwaysVisible = false
 
     var body: some View {
-        if let release = updates.available, alwaysVisible || updates.shouldShowBanner {
+        if let release = updates.available, alwaysVisible || updates.shouldShowBanner || updates.installing {
             VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 10) {
-                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(MarketPalette.accent)
-                    Text(tr("新版本 ", "Update ") + release.version).font(.callout.weight(.medium))
-                    Spacer(minLength: 4)
-                    if updates.installing {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        if !alwaysVisible {
-                            Button(tr("稍后", "Later")) { updates.deferUpdate() }.buttonStyle(.borderless).controlSize(.small)
+                if let transfer = updates.transfer {
+                    downloadProgress(transfer)
+                } else {
+                    HStack(spacing: 10) {
+                        Image(systemName: "arrow.down.circle.fill").foregroundStyle(MarketPalette.accent)
+                        Text(tr("新版本 ", "Update ") + release.version).font(.callout.weight(.medium))
+                        Spacer(minLength: 4)
+                        if updates.installing {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            if !alwaysVisible {
+                                Button(tr("稍后", "Later")) { updates.deferUpdate() }.buttonStyle(.borderless).controlSize(.small)
+                            }
+                            Button(tr("安装更新", "Install Update")) { Task { await updates.install() } }
+                                .buttonStyle(.borderedProminent).controlSize(.small).disabled(updates.checking)
                         }
-                        Button(tr("安装更新", "Install Update")) { Task { await updates.install() } }
-                            .buttonStyle(.borderedProminent).controlSize(.small).disabled(updates.checking)
                     }
-                }
-                if let notice = updates.notice {
-                    Text(notice).font(.caption).foregroundStyle(.secondary)
-                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    if let notice = updates.notice {
+                        Text(notice).font(.caption).foregroundStyle(.secondary)
+                            .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
             }.padding(12).background(MarketPalette.accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
         }
+    }
+
+    private func downloadProgress(_ transfer: MacUpdateTransfer) -> some View {
+        let label = tr("正在下载更新", "Downloading update")
+        let percentage = transfer.fraction.map { $0.formatted(.percent.precision(.fractionLength(0))) }
+        let received = ByteCountFormatter.string(fromByteCount: transfer.received, countStyle: .file)
+        let size = transfer.expected.map { received + " / " + ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? received
+        let speed = transfer.bytesPerSecond.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) + "/s" }
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .top, spacing: 9) {
+                Image(systemName: "arrow.down.to.line").foregroundStyle(MarketPalette.accent)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text([label, percentage].compactMap { $0 }.joined(separator: " "))
+                        .font(.callout.weight(.semibold)).monospacedDigit()
+                    Text([size, speed].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            if let fraction = transfer.fraction {
+                ProgressView(value: fraction).accessibilityLabel(label)
+            } else {
+                ProgressView().accessibilityLabel(label)
+            }
+        }.tint(MarketPalette.accent)
     }
 }

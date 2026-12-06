@@ -8,3 +8,5 @@ swiftc Mac/MacWatchlist.swift Tests/Mac/WatchlistChecks.swift -o "$task_bin/mac-
 swiftc Mac/MacUpdateRelease.swift Tests/Mac/UpdateChecks.swift -o "$task_bin/update-checks"
 "$task_bin/update-checks"
 
+swiftc Shared/IslandLanguage.swift Shared/MarketTrendHistory.swift Tests/Mac/TrendChecks.swift -o "$task_bin/trend-checks"
+"$task_bin/trend-checks"

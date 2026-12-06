@@ -14,6 +14,15 @@ enum MarketTrendRange: String, CaseIterable, Identifiable {
         }
     }
     var interval: String { rawValue }
+    var candleDuration: TimeInterval {
+        switch self {
+        case .quarterHour: return 15 * 60
+        case .hour: return 60 * 60
+        case .fourHours: return 4 * 60 * 60
+        case .day: return 86_400
+        case .week: return 7 * 86_400
+        }
+    }
     var duration: TimeInterval {
         let days: Double
         switch self {
@@ -28,16 +37,58 @@ enum MarketTrendRange: String, CaseIterable, Identifiable {
 }
 
 struct MarketTrendPoint: Identifiable {
+    struct Candle {
+        let open: Double
+        let high: Double
+        let low: Double
+    }
+
     var id: Date { time }
     let time: Date
     let close: Double
+    let candle: Candle?
+
+    init?(time: Date, close: String, open: String?, high: String?, low: String?) {
+        guard let close = Self.price(close) else { return nil }
+        self.time = time
+        self.close = close
+        if let open = Self.price(open), let high = Self.price(high), let low = Self.price(low),
+           low <= min(open, close), high >= max(open, close) {
+            candle = Candle(open: open, high: high, low: low)
+        } else {
+            candle = nil
+        }
+    }
+
+    private static func price(_ value: String?) -> Double? {
+        guard let value, let price = Double(value), price.isFinite, price > 0 else { return nil }
+        return price
+    }
+
+    /// History is sorted by close time. Exact ties choose the earlier candle.
+    static func nearest(to time: Date, in points: [Self]) -> Self? {
+        guard !points.isEmpty else { return nil }
+        var lower = 0, upper = points.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if points[middle].time < time { lower = middle + 1 }
+            else { upper = middle }
+        }
+        if lower == 0 { return points.first }
+        if lower == points.count { return points.last }
+        let before = points[lower - 1], after = points[lower]
+        return time.timeIntervalSince(before.time) <= after.time.timeIntervalSince(time) ? before : after
+    }
 }
 
 @MainActor enum MarketTrendHistory {
-    private struct HyperliquidClose: Decodable {
+    private struct HyperliquidCandle: Decodable {
         let s: String
         let T: Int64
         let c: String
+        let o: String?
+        let h: String?
+        let l: String?
     }
 
     static func source(for id: String) -> String? {
@@ -62,15 +113,25 @@ struct MarketTrendPoint: Identifiable {
         let start = end.addingTimeInterval(-range.duration)
         let from = Int64(start.timeIntervalSince1970 * 1_000)
         let to = Int64(end.timeIntervalSince1970 * 1_000)
-        var rows: [(Int64, String)] = []
+        var points: [Int64: MarketTrendPoint] = [:]
+
+        func append(_ time: Int64, close: String, open: String?, high: String?, low: String?) {
+            guard (from...to).contains(time),
+                  let point = MarketTrendPoint(time: Date(timeIntervalSince1970: Double(time) / 1_000),
+                                               close: close, open: open, high: high, low: low)
+            else { return }
+            if point.candle != nil || points[time]?.candle == nil { points[time] = point }
+        }
 
         if id.hasPrefix("hl:") {
             let request: [String: Any] = [
                 "coin": instrument, "interval": range.interval, "startTime": from, "endTime": to
             ]
             let candles = try await PublicMarketFeed.info(
-                ["type": "candleSnapshot", "req": request], as: [HyperliquidClose].self)
-            rows = candles.filter { $0.s == instrument }.map { ($0.T, $0.c) }
+                ["type": "candleSnapshot", "req": request], as: [HyperliquidCandle].self)
+            for candle in candles where candle.s == instrument {
+                append(candle.T, close: candle.c, open: candle.o, high: candle.h, low: candle.l)
+            }
         } else {
             var url = URLComponents()
             url.path = "/fapi/v1/klines"
@@ -85,17 +146,12 @@ struct MarketTrendPoint: Identifiable {
             guard let candles = try JSONSerialization.jsonObject(with: data) as? [[Any]] else {
                 throw URLError(.cannotParseResponse)
             }
-            rows = candles.compactMap { row in
-                guard row.count > 6, let close = row[4] as? String, let time = row[6] as? NSNumber else { return nil }
-                return (time.int64Value, close)
+            for row in candles {
+                guard row.count > 6, let close = row[4] as? String, let time = row[6] as? NSNumber else { continue }
+                append(time.int64Value, close: close, open: row[1] as? String, high: row[2] as? String, low: row[3] as? String)
             }
         }
 
-        var points: [Int64: MarketTrendPoint] = [:]
-        for (time, rawClose) in rows {
-            guard (from...to).contains(time), let close = Double(rawClose), close.isFinite, close > 0 else { continue }
-            points[time] = MarketTrendPoint(time: Date(timeIntervalSince1970: Double(time) / 1_000), close: close)
-        }
         return points.values.sorted { $0.time < $1.time }
     }
 }

@@ -48,9 +48,9 @@ jobs:
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
           <!-- nosce-macos-minimum: 13.0 -->
 
-          The desktop floating card has a tighter layout with one line per asset and grows with your watchlist. The pin and lock controls remain in the header.
+          The trend panel switches between a closing-price line and candlesticks. Move the pointer over either chart to inspect the closest closed period and its exact values.
 
-          This beta supports in-app updates for subsequent Mac releases. Nosce Island downloads and verifies future updates and uses macOS to authorize replacing the installed application and reopening it. Update from an older build by installing this DMG once.
+          In-app updates show the actual download progress, size, and speed, then verify the archive and ask macOS to authorize replacing the app. The app reopens after installation. Versions before Beta 14 need a one-time DMG upgrade.
 
           **Apple silicon and Intel — one Universal package. macOS 13 or later.**
 

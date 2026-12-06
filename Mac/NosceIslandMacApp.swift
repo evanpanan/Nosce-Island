@@ -174,6 +174,8 @@ import AppKit
     @Published private(set) var checking = false
     @Published private(set) var installing = false
     @Published private(set) var notice: String?
+    @Published private(set) var transfer: MacUpdateTransfer?
+    private var downloadID: UUID?
     @Published private var deferredUntil = UserDefaults.standard.object(forKey: "mac.deferredUpdateUntil") as? Date
     private var deferredVersion = UserDefaults.standard.string(forKey: "mac.deferredUpdate")
 
@@ -290,21 +292,37 @@ import AppKit
         }
 
         installing = true
-        defer { installing = false }
-        let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer {
+            installing = false
+            downloadID = nil
+            transfer = nil
+        }
+        let id = UUID()
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent(id.uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: work) }
 
         do {
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: false,
                                                     attributes: [.posixPermissions: 0o700])
-            notice = tr("正在下载更新", "Downloading update")
-            let archive = try await MacUpdateInstaller.download(release, to: work)
+            downloadID = id
+            transfer = MacUpdateTransfer()
+            notice = nil
+            let archive = try await MacUpdateInstaller.download(release, to: work) { [weak self] progress in
+                Task { @MainActor in
+                    guard let self, self.downloadID == id,
+                          progress.received >= (self.transfer?.received ?? 0) else { return }
+                    self.transfer = progress
+                }
+            }
+            downloadID = nil
+            transfer = nil
             notice = tr("正在验证更新…", "Verifying update…")
             let validated = try await Task.detached(priority: .userInitiated) {
                 try MacUpdateInstaller.prepare(archive, in: work, release: release, bundleID: bundleID)
             }.value
 
             let folder = installed.deletingLastPathComponent()
+            notice = tr("等待确认安装位置…", "Waiting for installation permission…")
             guard let selected = await authorizeInstallation(in: folder) else {
                 notice = nil
                 return
