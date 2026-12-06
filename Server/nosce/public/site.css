@@ -353,3 +353,34 @@
 @media(max-width:760px){
  .phone-description{margin:10px 0 13px}
 }
+
+/* Keep the language switch and download action together at every width. */
+.nav-actions{display:flex;align-items:center;gap:12px;flex:none}
+.nav-actions .nav-download{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.nav-actions .nav-download span{margin:0}
+.nav-actions .nav-download-short{display:none}
+.nav nav{flex-wrap:wrap;justify-content:center;column-gap:clamp(12px,1.4vw,26px);row-gap:8px}
+.nav nav a{white-space:nowrap}
+.site-languages{position:relative;z-index:5;color:var(--ink)}
+.site-languages summary{display:flex;align-items:center;gap:8px;padding:9px 3px 9px 2px;font-size:13px;line-height:20px;list-style:none;cursor:pointer;white-space:nowrap}
+.site-languages summary::-webkit-details-marker{display:none}
+.site-languages summary::after{content:"";width:6px;height:6px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;rotate:45deg;translate:0 -2px}
+.site-languages summary span[aria-hidden]{display:none}
+.site-languages ul{position:absolute;right:0;top:100%;z-index:1;min-width:142px;margin:5px 0 0;padding:5px;list-style:none;border:1px solid #c1cec2;border-radius:11px;background:#f9faf5;box-shadow:0 8px 22px #172f2920}
+.site-languages li a{display:block;padding:9px 12px;border-radius:7px;color:var(--ink);line-height:1.2;font-size:14px;white-space:nowrap}
+.site-languages li a:hover,.site-languages li a[aria-current=page]{background:#e4ece1}
+.site-languages summary:focus-visible,.site-languages a:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.member-plan-label{font-size:28px;letter-spacing:-.02em}
+@media(max-width:1090px){.nav{gap:18px}.nav-actions{gap:11px}.nav-actions .nav-download{padding-inline:13px}}
+@media(max-width:760px){.nav{gap:10px}.nav-actions{gap:10px}.site-languages summary{min-height:40px}}
+@media(max-width:520px){
+  .nav-actions .nav-download-full,.site-languages summary span[lang]{display:none}
+  .nav-actions .nav-download-short,.site-languages summary span[aria-hidden]{display:inline}
+}
+@media(max-width:380px){
+  .nav .brand{font-size:15px;gap:7px}
+  .nav .brand-mark{width:30px;height:30px}
+  .nav-actions{gap:7px}
+  .nav-actions .nav-download{padding-inline:9px;gap:5px}
+  .site-languages summary{gap:5px}
+}

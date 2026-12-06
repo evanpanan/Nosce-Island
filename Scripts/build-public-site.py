@@ -10,7 +10,16 @@ OUTPUT = ROOT / 'public'
 OUTPUT.mkdir(exist_ok=True)
 assets = OUTPUT / 'site-assets'
 assets.mkdir(exist_ok=True)
-shutil.copyfile(SOURCE / 'index.html', OUTPUT / 'index.html')
+
+languages_spec = importlib.util.spec_from_file_location('website_languages', ROOT / 'Server/nosce/website_languages.py')
+website_languages = importlib.util.module_from_spec(languages_spec)
+languages_spec.loader.exec_module(website_languages)
+for code in website_languages.LANGUAGES:
+    folder = OUTPUT / code
+    folder.mkdir(exist_ok=True)
+    (folder / 'index.html').write_text(website_languages.render_home(code), encoding='utf-8')
+(OUTPUT / 'index.html').write_text(website_languages.render_home(website_languages.SOURCE_LANGUAGE), encoding='utf-8')
+
 for file in SOURCE.iterdir():
     if file.is_file() and file.suffix in {'.css', '.js', '.svg', '.png'}:
         shutil.copyfile(file, assets / file.name)
@@ -27,4 +36,4 @@ if android is None:
 android_name = Path(android['path']).name
 shutil.copyfile(SOURCE / android_name, assets / android_name)
 (assets / 'android-release.json').write_text(json.dumps(android, ensure_ascii=False) + '\n')
-print('Built public website and verified Mac and Android releases without database access')
+print('Built all website languages and verified Mac and Android releases without database access')

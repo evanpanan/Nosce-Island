@@ -18,7 +18,8 @@ def test_public_home_assets_and_live_downloads_are_separate_from_admin(tmp_path)
         home = client.get('/')
         assert home.status_code == 200 and '菜单栏里的' in home.text
         assert home.text.index('id="mac"') < home.text.index('id="phone"')
-        assert 'class="nav-download" href="#download">下载 Island' in home.text
+        assert 'class="nav-download" href="#download"' in home.text
+        assert 'class="nav-download-full">下载 Island</span>' in home.text
         assert 'id="android-phone-download" class="button primary" href="#android-download-card">下载 Android 测试版' in home.text
         assert 'iPhone 版暂未开放' in home.text
         assert 'iOS 下载准备中' in home.text
@@ -33,7 +34,7 @@ def test_public_home_assets_and_live_downloads_are_separate_from_admin(tmp_path)
         assert not home.history and 'Location' not in home.headers
         assert "script-src 'self'" in home.headers['Content-Security-Policy']
         assert "wss://api.hyperliquid.xyz" in home.headers['Content-Security-Policy']
-        for name in ['site.css', 'site.js', 'hero-texture.js', 'market-feed.js', 'mark.svg', 'asset-btc.svg', 'asset-eth.svg', 'asset-sol.svg', 'asset-nvda.svg', 'asset-xmax.png']:
+        for name in ['site.css', 'site.js', 'site-language.js', 'hero-texture.js', 'market-feed.js', 'mark.svg', 'asset-btc.svg', 'asset-eth.svg', 'asset-sol.svg', 'asset-nvda.svg', 'asset-xmax.png']:
             response = client.get('/site-assets/' + name)
             assert response.status_code == 200
             assert 'public, max-age=' in response.headers['Cache-Control']
@@ -66,6 +67,28 @@ def test_public_home_assets_and_live_downloads_are_separate_from_admin(tmp_path)
         assert 'no-store' in public.headers['Cache-Control']
         runtime.save({'ios_download_url':''}, result['revision'], [])
         assert client.get('/api/public/downloads').json()['ios'] is None
+
+
+def test_localized_home_pages_have_static_copy_and_shared_downloads(tmp_path):
+    settings = cfg(tmp_path)
+    app = create_app(settings, injected_store=Store(':memory:', settings.token_key), run_workers=False)
+    release = android_release()
+    with TestClient(app) as client:
+        for code, locale, downloads in [
+            ('en', 'en-US', 'Downloads and compatibility'),
+            ('zh', 'zh-CN', '下载与兼容性'),
+            ('fr', 'fr-FR', 'Téléchargements et compatibilité'),
+            ('ko', 'ko-KR', '다운로드 및 호환성'),
+            ('es', 'es-ES', 'Descargas y compatibilidad'),
+        ]:
+            response = client.get(f'/{code}/')
+            assert response.status_code == 200
+            assert f'<html lang="{locale}">' in response.text
+            assert f'id="download-title">{downloads}</h2>' in response.text
+            assert f'href="{release["path"]}" download' in response.text
+            assert f'rel="canonical" href="https://island.nosce.xyz/{code}/"' in response.text
+            assert response.text.count('rel="alternate" hreflang=') == 6
+            assert "script-src 'self'" in response.headers['Content-Security-Policy']
 
 
 def test_public_links_ignore_unsafe_values():

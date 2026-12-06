@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f3f5ef">
+<title>Nosce Island — 行情，抬眼即见。</title>
+<meta name="description" content="iPhone 灵动岛、Android 悬浮窗与 Mac 菜单栏行情。体验自选行情，并下载 Android 和 Mac 测试版。">
+<meta property="og:title" content="Nosce Island — 行情，抬眼即见。"><meta property="og:description" content="少一点切换，多一点从容。探索灵动岛、悬浮窗与桌面小组件。"><meta property="og:type" content="website">
+<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=26"><script src="/site-assets/site-language.js?v=1" defer></script><script src="/site-assets/market-feed.js?v=14" defer></script><script src="/site-assets/site.js?v=23" defer></script><script src="/site-assets/hero-texture.js?v=6" defer></script>
+<link rel="canonical" href="https://island.nosce.xyz/zh/">
+<link rel="alternate" hreflang="en-US" href="https://island.nosce.xyz/en/">
+<link rel="alternate" hreflang="zh-CN" href="https://island.nosce.xyz/zh/">
+<link rel="alternate" hreflang="fr-FR" href="https://island.nosce.xyz/fr/">
+<link rel="alternate" hreflang="ko-KR" href="https://island.nosce.xyz/ko/">
+<link rel="alternate" hreflang="es-ES" href="https://island.nosce.xyz/es/">
+<link rel="alternate" hreflang="x-default" href="https://island.nosce.xyz/">
+</head>
+<body>
+<a class="skip" href="#main">跳转到内容</a>
+<header class="nav wrap"><a class="brand" href="#" aria-label="Nosce Island 首页"><span class="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg></span>Nosce Island</a><nav aria-label="主导航"><a href="#phone">灵动岛与悬浮窗</a><a href="#widgets">小组件</a><a href="#mac">Mac 版</a><a href="#pricing">免费与 Pro</a><a href="#questions">常见问题</a><a href="https://www.nosce.xyz/">NOSCE 主站</a></nav><div class="nav-actions"><a class="nav-download" href="#download"><span class="nav-download-full">下载 Island</span><span class="nav-download-short">下载</span><span class="nav-download-arrow" aria-hidden="true">↗</span></a><details class="site-languages"><summary aria-label="语言 · 简体中文"><span lang="zh-CN">简体中文</span><span aria-hidden="true">ZH</span></summary><ul aria-label="语言"><li><a href="/en/" lang="en-US" hreflang="en-US">English</a></li><li><a href="/zh/" lang="zh-CN" hreflang="zh-CN" aria-current="page">简体中文</a></li><li><a href="/fr/" lang="fr-FR" hreflang="fr-FR">Français</a></li><li><a href="/ko/" lang="ko-KR" hreflang="ko-KR">한국어</a></li><li><a href="/es/" lang="es-ES" hreflang="es-ES">Español</a></li></ul></details></div></header>
+<main id="main">
+<section class="section wrap mac-section" id="mac" aria-labelledby="mac-title"><div class="mac-copy"><p class="eyebrow">Nosce Island for Mac</p><h1 id="mac-title">菜单栏里的<br>自选行情。</h1><p>看一眼菜单栏，或把行情留在桌面。</p><a class="button primary" href="#mac-download-card">下载 Mac 测试版</a><p class="mac-requirements">macOS 13+ · Apple 芯片与 Intel</p></div><div class="mac-scene">
+  <div class="mac-device-motion">
+    <div class="mac-device">
+      <div class="mac-bezel">
+        <span class="mac-camera" aria-hidden="true"></span>
+        <div class="mac-screen" aria-label="Mac 桌面演示">
+          <div class="mac-menubar">
+            <span class="mac-menu-app">Nosce Island</span>
+            <button class="mac-menu-quote" type="button" aria-label="菜单栏行情" aria-expanded="false" aria-controls="mac-menu-panel">
+              <img data-mac-logo src="/site-assets/asset-btc.svg" width="16" height="16" alt="">
+              <b data-mac-symbol>BTC</b><strong data-mac-price>—</strong><span class="mac-menu-health" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="mac-menu-panel" id="mac-menu-panel" hidden>
+            <div class="mac-menu-heading">Nosce Island <span>Pro</span></div>
+            <p id="mac-menu-feed-state" class="market-health mac-menu-feed">正在连接</p>
+        <div class="mac-demo-row">
+          <img src="/site-assets/asset-btc.svg" width="26" height="26" alt="">
+          <b>BTC</b>
+          <div class="quote-value"><strong data-list-price="BTC">—</strong><small data-list-change="BTC">—</small></div>
+        </div>
+        <div class="mac-demo-row">
+          <img src="/site-assets/asset-eth.svg" width="26" height="26" alt="">
+          <b>ETH</b>
+          <div class="quote-value"><strong data-list-price="ETH">—</strong><small data-list-change="ETH">—</small></div>
+        </div>
+            <div class="mac-menu-bottom"><button type="button" data-mac-toggle aria-pressed="true" aria-controls="mac-floating-card">悬浮卡片</button></div>
+          </div>
+          <div class="mac-float" id="mac-floating-card" tabindex="0" aria-label="悬浮行情卡片，可拖动或使用方向键移动">
+            <button class="mac-window-close" type="button" aria-label="关闭悬浮卡片"></button>
+            <div class="mac-float-head">
+              <span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg> NOSCE ISLAND</span>
+              <div class="mac-card-tools">
+                <button type="button" data-mac-pin aria-label="始终置顶" title="始终置顶" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3 6 0-1 7 4 4H6l4-4ZM12 14v7"/></svg></button>
+                <button type="button" data-mac-lock aria-label="固定位置" title="固定位置" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="10" width="12" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button>
+              </div>
+            </div>
+        <div class="mac-demo-row">
+          <img src="/site-assets/asset-btc.svg" width="26" height="26" alt="">
+          <b>BTC</b>
+          <div class="quote-value"><strong data-list-price="BTC">—</strong><small data-list-change="BTC">—</small></div>
+        </div>
+        <div class="mac-demo-row">
+          <img src="/site-assets/asset-eth.svg" width="26" height="26" alt="">
+          <b>ETH</b>
+          <div class="quote-value"><strong data-list-price="ETH">—</strong><small data-list-change="ETH">—</small></div>
+        </div>
+            <div class="mac-float-footer">
+              <span id="mac-feed-state" class="market-health">正在连接</span>
+              <span>第一位优先</span>
+            </div>
+          </div>
+          <div class="mac-dock">
+            <span class="mac-dock-finder" aria-hidden="true"></span>
+            <button class="mac-dock-island" type="button" data-mac-toggle aria-pressed="true" aria-controls="mac-floating-card" aria-label="显示或隐藏 Nosce Island 悬浮卡片"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg></button>
+            <span class="mac-dock-browser" aria-hidden="true"></span>
+            <span class="mac-dock-notes" aria-hidden="true"></span>
+          </div>
+          <span class="mac-demo-cursor" aria-hidden="true"></span>
+        </div>
+      </div>
+      <div class="mac-chin" aria-hidden="true"></div></div><div class="mac-stand" aria-hidden="true"></div><div class="mac-foot" aria-hidden="true"></div></div>
+  <button class="mac-replay" type="button" aria-label="暂停自动演示" title="暂停自动演示" hidden><span aria-hidden="true">Ⅱ</span></button>
+</div></section>
+<section class="hero wrap phone-section" id="phone" aria-labelledby="hero-title">
+<div class="hero-copy">
+  <h2 id="hero-title">随手看一眼，<br>行情就在眼前。</h2>
+  <p class="phone-description">iPhone 灵动岛，Android 悬浮窗。</p>
+  <div class="phone-downloads" role="group" aria-label="手机版">
+    <a id="android-phone-download" class="button primary" href="#android-download-card">下载 Android 测试版</a>
+    <div id="ios-hero-status" class="phone-ios-status">
+      <span>iPhone 版暂未开放</span>
+    </div>
+  </div>
+</div>
+<div class="hero-stage" id="experience" data-phone-mode="ios">
+<div class="phone-motion"><div class="phone" aria-label="模拟 iPhone 灵动岛体验"><div class="phone-screen" id="phone-demo-screen"><div class="phone-status"><span>9:41</span><span class="system-icons" aria-label="网络与电池">▥ ◒ ▰</span></div>
+<button class="island" id="island" aria-expanded="false" aria-label="展开 BTC 灵动岛演示；点击固定"><span class="island-compact"><img class="island-asset-logo" data-island-logo src="/site-assets/asset-btc.svg" width="14" height="14" alt=""><b data-symbol>BTC</b><span data-price>—</span></span><span class="island-expanded" aria-hidden="true"><span class="expanded-label">NOSCE ISLAND <span id="island-source" class="market-health">正在连接</span></span><span class="expanded-price"><b><img class="island-asset-logo" data-island-logo src="/site-assets/asset-btc.svg" width="14" height="14" alt=""><span data-symbol>BTC</span></b><strong data-price>—</strong></span><span class="expanded-bottom"><span id="island-basis">合约 · 标记价格</span><span id="island-change">—</span></span><svg class="sparkline" id="island-chart" viewBox="0 0 300 44" aria-hidden="true"><path d=""/></svg></span></button>
+<div class="lock-clock"><span>星期三，11 月 4 日</span><strong>9:41</strong></div>
+<div class="android-scene" id="android-scene" hidden>
+  <div class="android-home" id="android-home" aria-hidden="true">
+    <p>星期三，11 月 4 日</p><strong>9:41</strong>
+    <div class="android-app-grid">
+      <span><i class="android-app-icon app-nosce"><img src="/site-assets/mark.svg" width="24" height="24" alt=""></i>Nosce Island</span>
+      <span><i class="android-app-icon app-notes"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="16" rx="2"/><path d="M9 9h6m-6 4h6m-6 4h3"/></svg></i>笔记</span>
+      <span><i class="android-app-icon app-weather"><svg viewBox="0 0 24 24"><path d="M17 18H7a4 4 0 0 1 0-8c.6-3 3-4.5 5.6-4 2.5.5 4 2.3 4.2 4.5A3.8 3.8 0 0 1 17 18Z"/></svg></i>天气</span>
+      <span><i class="android-app-icon app-music"><svg viewBox="0 0 24 24"><path d="M9 17V6l10-2v11M9 17c0 1.1-1.1 2-2.5 2S4 18.1 4 17s1.1-2 2.5-2S9 15.9 9 17Zm10-2c0 1.1-1.1 2-2.5 2s-2.5-.9-2.5-2 1.1-2 2.5-2 2.5.9 2.5 2Z"/></svg></i>音乐</span>
+    </div>
+  </div>
+  <div class="android-trend" id="android-trend" hidden>
+    <button type="button" id="android-trend-back" aria-label="返回 Android 桌面演示">‹ 返回</button>
+    <h3 id="android-trend-title">BTC 走势</h3><strong id="android-trend-price">—</strong>
+    <svg id="android-trend-chart" viewBox="0 0 300 92" preserveAspectRatio="none" aria-hidden="true"><path d=""/></svg>
+    <p id="android-trend-history">等待本次浏览行情</p>
+  </div>
+  <div class="android-rail" id="android-rail" tabindex="0" role="group" aria-label="Android 悬浮窗，可拖动或用方向键移动">
+    <button class="android-quote" type="button" data-android-asset="BTC" aria-controls="android-trend"><strong data-android-price>—</strong><small data-android-change>—</small><span>BTC</span></button>
+    <button class="android-quote" type="button" data-android-asset="ETH" aria-controls="android-trend"><strong data-android-price>—</strong><small data-android-change>—</small><span>ETH</span></button>
+    <button class="android-quote" type="button" data-android-asset="SOL" aria-controls="android-trend"><strong data-android-price>—</strong><small data-android-change>—</small><span>SOL</span></button>
+  </div>
+</div>
+<div class="wallpaper-orbit orbit-one"></div><div class="wallpaper-orbit orbit-two"></div><div class="phone-bottom"><span>◉</span><span>⌘</span></div><div class="home-indicator"></div></div></div></div>
+<div class="asset-switch" role="group" aria-label="选择演示资产"><button type="button" data-asset="BTC" aria-pressed="true">BTC</button><button type="button" data-asset="ETH" aria-pressed="false">ETH</button><button type="button" data-asset="SOL" aria-pressed="false">SOL</button></div>
+<div class="phone-mode-switch" role="group" aria-label="切换手机演示">
+  <button type="button" data-phone-mode="ios" aria-controls="phone-demo-screen" aria-pressed="true">灵动岛</button>
+  <button type="button" data-phone-mode="android" aria-controls="phone-demo-screen" aria-pressed="false">悬浮窗</button>
+</div>
+<p class="phone-feed-status" id="feed-status">正在连接 Hyperliquid 公开行情…</p></div>
+</section>
+
+<section class="widgets-section" id="widgets" aria-labelledby="widgets-title"><div class="wrap widgets-layout"><div class="widget-copy"><p class="eyebrow">桌面小组件</p><h2 id="widgets-title">你的桌面，<br>你的行情视角。</h2><p id="widget-description">从一个重点，到整个自选。<br>三种尺寸，适合你的桌面。</p><a class="button primary android-hero-action" href="#android-download-card" hidden>下载 Android 测试版</a></div><div class="widget-demo"><div class="widget-stage"><div class="widget-grid" aria-hidden="true"></div><div class="widget-motion"><article class="market-widget" data-size="medium" aria-label="中号小组件示例"><div class="widget-head"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg> NOSCE ISLAND</span><span id="widget-source" class="market-health">连接中</span></div><div class="widget-values"><div class="widget-asset"><div class="asset-row"><b class="asset-name"><img src="/site-assets/asset-btc.svg" width="20" height="20" alt="" loading="lazy">BTC</b><strong data-widget-price="BTC">—</strong></div><div class="asset-sub"><span>合约 · 标记价</span><span data-widget-change="BTC">—</span></div><svg viewBox="0 0 300 48" class="sparkline" aria-hidden="true"><path d=""/></svg></div><div class="widget-asset secondary"><div class="asset-row"><b class="asset-name"><img src="/site-assets/asset-eth.svg" width="20" height="20" alt="" loading="lazy">ETH</b><strong data-widget-price="ETH">—</strong></div><div class="asset-sub"><span>合约 · 标记价</span><span data-widget-change="ETH">—</span></div><svg viewBox="0 0 300 48" class="sparkline" aria-hidden="true"><path d=""/></svg></div><div class="widget-asset tertiary"><div class="asset-row"><b class="asset-name"><img src="/site-assets/asset-sol.svg" width="20" height="20" alt="" loading="lazy">SOL</b><strong data-widget-price="SOL">—</strong></div><div class="asset-sub"><span>合约 · 标记价</span><span data-widget-change="SOL">—</span></div></div></div><div class="widget-footer"><span>Nosce Island</span><span id="widget-received">等待行情</span></div></article></div></div><div class="widget-controls"><div class="size-switch" role="group" aria-label="小组件尺寸"><button type="button" data-size="small" aria-pressed="false">小</button><button type="button" data-size="medium" aria-pressed="true">中 · Pro</button><button type="button" data-size="large" aria-pressed="false">大 · Pro</button></div></div></div></div></section>
+
+<section class="section wrap pricing-section" id="pricing" aria-labelledby="pricing-title"><div class="pricing-heading"><div><p class="eyebrow">免费版与 Pro</p><h2 id="pricing-title">一个重点，免费关注。<br>更多关注，交给 Pro。</h2></div></div><div class="pricing-grid"><article class="pricing-card"><span class="plan-label">FREE</span><h3>从一个重点开始。</h3><div class="plan-price">$0 <small>免费版</small></div><ul><li>最多 3 个自选资产</li><li>单资产灵动岛与锁屏实时活动</li><li>小号单资产桌面小组件</li><li>Mac 单资产菜单栏与悬浮卡片</li><li>涨跌配色、五种语言与明暗主题</li><li>无广告</li></ul><a class="button" href="#download">免费获取 App ↗</a></article><article class="pricing-card pro-card"><span class="plan-label">NOSCE ISLAND PRO</span><h3>把自选，放在一起。</h3><div class="plan-price"><span class="member-plan-label">NOSCE 会员权益</span></div><p class="annual-note">会员绑定暂未开放</p><ul><li>最多 8 个自选资产</li><li>灵动岛与锁屏最多 8 个资产逐个轮播</li><li>小、中、大尺寸桌面小组件</li><li>Mac 菜单栏轮播与多资产悬浮卡片</li><li>中号最多 3 个，大号最多 8 个资产</li></ul><a class="button primary" href="https://www.nosce.xyz/">前往 NOSCE 主站</a></article></div><details class="pricing-terms"><summary>权益说明<span aria-hidden="true">+</span></summary><p>Island Pro 包含在 NOSCE 付费会员中，会员绑定尚未开放。</p><p>Pro 权益失效后保留全部自选，前三个可用；灵动岛恢复单资产，中、大号小组件需 Pro。美股个人测试资格与会员分开。</p></details></section>
+<section class="download-section" id="download" aria-labelledby="download-title">
+  <div class="wrap">
+    <div class="download-heading"><div><h2 id="download-title">下载与兼容性</h2></div></div>
+    <div class="download-grid">
+      <article class="download-card mac-download-card" id="mac-download-card">
+        <div class="platform-top"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="3" width="28" height="19" rx="3"/><path d="M12 22v6m8-6v6M8 28h16"/></svg><span id="mac-status" class="release-tag">准备中</span></div>
+        <h3>Mac</h3>
+        <p id="mac-description" class="download-description">下载后，将 Nosce Island 拖入「应用程序」。</p>
+        <div class="download-meta">
+          <p class="download-compatibility mac-compatibility">macOS 13+ · Apple 芯片与 Intel</p>
+          <p class="download-version" id="mac-version"></p>
+        </div>
+        <a id="mac-download" class="button platform-download" aria-disabled="true">Mac 测试版准备中</a>
+      </article>
+      <article class="download-card">
+        <div class="platform-top"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="8" y="2" width="16" height="28" rx="4"/><path d="M13 6h6m-5 20h4"/></svg><span id="ios-status" class="release-tag">尚未开放</span></div>
+        <h3>iPhone / iOS</h3>
+        <p id="ios-description" class="download-description">灵动岛与桌面小组件。</p>
+        <div class="download-meta"><p class="download-compatibility">兼容系统待公布</p></div>
+        <a id="ios-download" class="button platform-download" aria-disabled="true">iOS 下载准备中</a>
+      </article>
+      <article class="download-card" id="android-download-card">
+        <div class="platform-top"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m10 6-3-4m15 4 3-4M5 14a11 11 0 0 1 22 0Zm0 0v11h22V14M11 25v5m10-5v5M1 16v7m30-7v7"/><circle cx="11" cy="10" r=".6"/><circle cx="21" cy="10" r=".6"/></svg><span id="android-status" class="release-tag">测试版</span></div>
+        <h3>Android</h3>
+        <p id="android-description" class="download-description">自选行情、悬浮窗、走势图与桌面小组件。</p>
+        <div class="download-meta">
+          <p class="download-compatibility">Android 8.0 及以上</p>
+          <p class="download-version">0.1.0-beta.18</p>
+        </div>
+        <a id="android-download" class="button platform-download" href="/site-assets/Nosce-Island-Android-0.1.0-beta.18.apk" download>下载 Android 测试版（APK）</a>
+      </article>
+    </div>
+    <p class="download-note" id="download-note" role="status" hidden></p>
+    <noscript><p>请启用 JavaScript 查看最新下载状态。</p></noscript>
+  </div>
+</section>
+<section class="section wrap faq" id="questions" aria-labelledby="faq-title"><div><p class="eyebrow">常见问题</p><h2 id="faq-title">你可能想知道。</h2></div><div class="faq-items"><details><summary>Intel Mac 也能用吗？<span aria-hidden="true">+</span></summary><p>支持 Apple 芯片与 Intel，需 macOS <span id="mac-minimum-version">13</span> 或更新版本。</p></details><details><summary>Mac 提示无法验证开发者怎么办？<span aria-hidden="true">+</span></summary><p>确认从本站下载后，先尝试打开，再到「系统设置 → 隐私与安全性」为 Nosce Island 选择「仍要打开」。<a href="https://support.apple.com/zh-cn/102445">Apple 官方说明</a></p></details><details><summary>灵动岛和小组件会一直实时更新吗？<span aria-hidden="true">+</span></summary><p>App 内实时更新；后台灵动岛依赖推送，小组件由 iOS 调度，不保证逐秒刷新。</p></details><details><summary>支持哪些市场？<span aria-hidden="true">+</span></summary><p>支持 Hyperliquid 与 Binance 加密合约。美股 Alpaca IEX 仅供指定用户个人测试；港股暂不支持。</p></details></div></section>
+</main>
+<footer class="wrap footer"><a class="brand" href="#"><span class="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg></span>Nosce Island</a><div id="footer-links"><a href="https://www.nosce.xyz/">NOSCE 主站</a></div><small>© <span id="year">2026</span> Nosce Island · 行情展示工具，不提供投资建议。</small></footer>
+<template id="site-copy">{}</template>
+</body></html>
+

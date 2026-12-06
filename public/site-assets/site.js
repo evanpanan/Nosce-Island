@@ -1,5 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id);
+const pageLocale=document.documentElement.lang;
+const messages=JSON.parse($('site-copy')?.content.textContent||'{}');
+const copy=(source,...values)=>(messages[source]||source).replace(/\{(\d+)\}/g,(_,index)=>values[index]);
 // Put the relevant product first when visitors use a supported phone.
 function showPhoneHero(section, title){
  const mac=$('mac');
@@ -16,12 +19,12 @@ if (iphoneVisitor) {
  showPhoneHero('phone','hero-title');
 }else if(androidVisitor){
  showPhoneHero('phone','hero-title');
- $('widgets-title').textContent='把自选行情放到桌面。';
- $('widget-description').textContent='Android 自选与桌面小组件。';
+ $('widgets-title').textContent=copy('把自选行情放到桌面。');
+ $('widget-description').textContent=copy('Android 自选与桌面小组件。');
  document.querySelector('.android-hero-action').hidden=false;
  document.querySelector('.widget-controls').hidden=true;
  const widget=document.querySelector('.market-widget');
- widget.dataset.size='small';widget.setAttribute('aria-label','Android 小号组件示例');
+ widget.dataset.size='small';widget.setAttribute('aria-label',copy('Android 小号组件示例'));
 }
 const island=$('island'),phoneStage=$('experience'),androidScene=$('android-scene'),androidRail=$('android-rail');
 const phoneModeButtons=[...phoneStage.querySelectorAll('button[data-phone-mode]')];
@@ -34,7 +37,7 @@ function setPhoneMode(mode){
  phoneMode=mode;
  phoneStage.dataset.phoneMode=mode;
  for(const button of phoneModeButtons)button.setAttribute('aria-pressed',String(button.dataset.phoneMode===mode));
- phoneStage.querySelector('.phone').setAttribute('aria-label',android?'模拟 Android 悬浮窗体验':'模拟 iPhone 灵动岛体验');
+ phoneStage.querySelector('.phone').setAttribute('aria-label',android?copy('模拟 Android 悬浮窗体验'):copy('模拟 iPhone 灵动岛体验'));
  island.hidden=android;
  androidScene.hidden=!android;
  phoneStage.querySelector('.asset-switch').hidden=android;
@@ -55,7 +58,7 @@ function showAndroidTrend(symbol){
   button.setAttribute('aria-pressed',String(button.dataset.androidAsset===symbol));
  }
  if(symbol){
-  $('android-trend-title').textContent=symbol+' 走势';
+  $('android-trend-title').textContent=copy('{0} 走势',symbol);
   renderAndroidQuotes();
   $('android-trend-back').focus({preventScroll:true});
  }
@@ -117,7 +120,7 @@ androidRail.addEventListener('keydown',event=>{
 window.addEventListener('resize',()=>{
  if(phoneMode==='android'&&railPosition)moveAndroidRail(railPosition.x,railPosition.y);
 });
-function renderIsland(){const expanded=pinned||hovered||focused||demoOpen;island.classList.toggle('is-open',expanded);island.setAttribute('aria-expanded',String(expanded));island.querySelector('.island-expanded').setAttribute('aria-hidden',String(!expanded));island.querySelector('.island-compact').setAttribute('aria-hidden',String(expanded));island.setAttribute('aria-label',`${expanded?'收起':'展开'} ${current} 灵动岛演示；点击${pinned?'取消固定':'固定'}`);}
+function renderIsland(){const expanded=pinned||hovered||focused||demoOpen;island.classList.toggle('is-open',expanded);island.setAttribute('aria-expanded',String(expanded));island.querySelector('.island-expanded').setAttribute('aria-hidden',String(!expanded));island.querySelector('.island-compact').setAttribute('aria-hidden',String(expanded));island.setAttribute('aria-label',pinned?copy('收起 {0} 灵动岛演示；点击取消固定',current):expanded?copy('收起 {0} 灵动岛演示；点击固定',current):copy('展开 {0} 灵动岛演示；点击固定',current));}
 island.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'){hovered=true;renderIsland();}});
 island.addEventListener('pointerleave',()=>{hovered=false;renderIsland();});
 island.addEventListener('focus',()=>{if(island.matches(':focus-visible')){focused=true;renderIsland();}});
@@ -126,7 +129,7 @@ island.addEventListener('click',()=>{pinned=!pinned;if(!pinned){hovered=false;fo
 island.addEventListener('keydown',event=>{if(event.key==='Escape'){pinned=false;focused=false;hovered=false;renderIsland();}});
 function selectAsset(symbol){current=symbol;document.querySelectorAll('[data-asset]').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.asset===symbol)));renderMarket();renderIsland();}
 document.querySelectorAll('[data-asset]').forEach(button=>button.addEventListener('click',()=>{rotationPausedUntil=Date.now()+12000;selectAsset(button.dataset.asset);}));
-document.querySelectorAll('[data-size][type=button]').forEach(button=>button.addEventListener('click',()=>{const size=button.dataset.size;document.querySelectorAll('[data-size][type=button]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));const widget=document.querySelector('.market-widget');widget.dataset.size=size;widget.setAttribute('aria-label',({small:'小号',medium:'中号',large:'大号'}[size])+'小组件示例');renderMarket();}));
+document.querySelectorAll('[data-size][type=button]').forEach(button=>button.addEventListener('click',()=>{const size=button.dataset.size;document.querySelectorAll('[data-size][type=button]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));const widget=document.querySelector('.market-widget');widget.dataset.size=size;widget.setAttribute('aria-label',({small:copy('小号小组件示例'),medium:copy('中号小组件示例'),large:copy('大号小组件示例')}[size]));renderMarket();}));
 // Quiet asset rotation while the phone is visible; manual selection takes priority.
 const rotationAllowed=matchMedia('(prefers-reduced-motion: no-preference)');
 let rotation=null,rotationVisible=false,rotationPausedUntil=0;
@@ -153,7 +156,7 @@ function syncAndroidPhoneDownload(){
   if(value===null)entry.removeAttribute(attribute);
   else entry.setAttribute(attribute,value);
  }
- entry.textContent=published.hasAttribute('download')?'下载 Android 测试版':published.textContent;
+ entry.textContent=published.hasAttribute('download')?copy('下载 Android 测试版'):published.textContent;
 }
 syncAndroidPhoneDownload();
 function applyDownload(platform,value){
@@ -161,10 +164,10 @@ function applyDownload(platform,value){
  if(!url)return false;
  const link=$(platform+'-download');
  const isIOS=platform==='ios';
- const label=isIOS?(new URL(url).hostname==='testflight.apple.com'?'加入 iOS TestFlight 测试 ↗':'获取 iOS 版本 ↗'):'获取 Android 版本 ↗';
+ const label=isIOS?(new URL(url).hostname==='testflight.apple.com'?copy('加入 iOS TestFlight 测试 ↗'):copy('获取 iOS 版本 ↗')):copy('获取 Android 版本 ↗');
  link.removeAttribute('download');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.removeAttribute('aria-disabled');link.textContent=label;
- $(platform+'-status').textContent='可获取';
- $(platform+'-description').textContent=isIOS?'灵动岛与桌面小组件。':'自选行情、悬浮窗、走势图与桌面小组件。';
+ $(platform+'-status').textContent=copy('可获取');
+ $(platform+'-description').textContent=isIOS?copy('灵动岛与桌面小组件。'):copy('自选行情、悬浮窗、走势图与桌面小组件。');
  if(isIOS){
   const entry=link.cloneNode(true);
   entry.removeAttribute('id');
@@ -189,45 +192,47 @@ function applyMacDownload(release){
  const url=safeHTTPS(release.url);
  const expected='https://github.com/evanpanan/Nosce-Island/releases/download/mac-v'+version+'/Nosce-Island-'+version+'-mac-universal.dmg';
  if(url!==expected||!/^[a-f0-9]{64}$/.test(release.sha256||''))return false;
- const link=$('mac-download');link.href=url;link.rel='noopener noreferrer';link.removeAttribute('aria-disabled');link.textContent='下载 Mac 测试版（DMG）';
- $('mac-status').textContent='测试版';$('mac-version').textContent=version;
+ const link=$('mac-download');link.href=url;link.rel='noopener noreferrer';link.removeAttribute('aria-disabled');link.textContent=copy('下载 Mac 测试版（DMG）');
+ $('mac-status').textContent=copy('测试版');$('mac-version').textContent=version;
  const minimum=release.minimum_macos.split('.')[0];
- for(const info of document.querySelectorAll('.mac-requirements,.mac-compatibility')) info.textContent='macOS '+minimum+'+ · Apple 芯片与 Intel';
+ for(const info of document.querySelectorAll('.mac-requirements,.mac-compatibility')) info.textContent=copy('macOS {0}+ · Apple 芯片与 Intel',minimum);
  $('mac-minimum-version').textContent=minimum;
  return true;
 }
 let macDownloadReady=false,otherDownloadReady=$('android-download').hasAttribute('href'),downloadStatusError=false;
 function renderDownloadNote(){
- const note=$('download-note');note.hidden=macDownloadReady||otherDownloadReady||!downloadStatusError;note.textContent=note.hidden?'':'下载状态暂不可用，请刷新重试。';
+ const note=$('download-note');note.hidden=macDownloadReady||otherDownloadReady||!downloadStatusError;note.textContent=note.hidden?'':copy('下载状态暂不可用，请刷新重试。');
 }
 // Mac releases are static public metadata: database outages must not hide downloads.
 (async()=>{try{const response=await fetch('/site-assets/mac-release.json',{signal:AbortSignal.timeout(8000),credentials:'omit',cache:'no-store'});if(!response.ok)throw new Error('Unavailable');macDownloadReady=applyMacDownload(await response.json());}catch{downloadStatusError=true;}renderDownloadNote();})();
-(async()=>{try{const response=await fetch('/api/public/downloads',{signal:AbortSignal.timeout(8000),credentials:'omit'});if(!response.ok)throw new Error('Unavailable');const data=await response.json();const iosReady=applyDownload('ios',data.ios);const androidReady=applyDownload('android',data.android);otherDownloadReady=iosReady||androidReady||otherDownloadReady;addLegalLink('terms','用户协议',data.terms);addLegalLink('privacy','隐私政策',data.privacy);}catch{downloadStatusError=true;}renderDownloadNote();})();
+(async()=>{try{const response=await fetch('/api/public/downloads',{signal:AbortSignal.timeout(8000),credentials:'omit'});if(!response.ok)throw new Error('Unavailable');const data=await response.json();const iosReady=applyDownload('ios',data.ios);const androidReady=applyDownload('android',data.android);otherDownloadReady=iosReady||androidReady||otherDownloadReady;addLegalLink('terms',copy('用户协议'),data.terms);addLegalLink('privacy',copy('隐私政策'),data.privacy);}catch{downloadStatusError=true;}renderDownloadNote();})();
 $('year').textContent=String(new Date().getFullYear());
 
 // A single public connection feeds every surface on the website, not the iOS widgets.
 let feedState='connecting',marketRenderTimer=null;
 let macCurrent='BTC';
 const liveQuotes={},histories={BTC:[],ETH:[],SOL:[]};
-const currency=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2});
-const railAmount=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const currency=new Intl.NumberFormat(pageLocale,{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2});
+const railAmount=new Intl.NumberFormat(pageLocale,{minimumFractionDigits:2,maximumFractionDigits:2});
 const timeLabel=value=>{
  const date=new Date(value);
- const time=date.toLocaleTimeString('zh-CN',{hour12:false});
- return date.toDateString()===new Date().toDateString()?time:date.toLocaleDateString('zh-CN')+' '+time;
+ const time=date.toLocaleTimeString(pageLocale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+ return date.toDateString()===new Date().toDateString()?time:date.toLocaleDateString(pageLocale)+' '+time;
 };
-const healthLabels={current:'正常更新',reconnecting:'正在重连',outdated:'数据暂未更新',connecting:'正在连接'};
+const healthLabels={current:copy('正常更新'),reconnecting:copy('正在重连'),outdated:copy('数据暂未更新'),connecting:copy('正在连接')};
 function showHealth(element,quotes,{time=false,source=false}={}){
  const health=NoscePublicMarket.quoteHealth(quotes,Date.now(),feedState);
  element.dataset.health=health.state;
  const parts=[healthLabels[health.state]];
- if(source)parts.unshift('Hyperliquid · 合约标记价');
- if(time&&health.lastReceived!=null)parts.push('收到 '+timeLabel(health.lastReceived));
+ if(source)parts.unshift(copy('Hyperliquid · 合约标记价'));
+ if(time&&health.lastReceived!=null)parts.push(copy('收到 {0}',timeLabel(health.lastReceived)));
  const label=parts.join(' · ');
  if(element.textContent!==label)element.textContent=label;
  return health;
 }
-const formatChange=value=>Number.isFinite(value)?'24h '+(value>=0?'+':'')+value.toFixed(2)+'%':'—';
+const percent=new Intl.NumberFormat(pageLocale,{style:'percent',signDisplay:'always',minimumFractionDigits:2,maximumFractionDigits:2});
+const formatPercent=value=>Number.isFinite(value)?percent.format(value/100):'—';
+const formatChange=value=>Number.isFinite(value)?copy('24h {0}',formatPercent(value)):'—';
 function chartPath(values,height){if(values.length<2)return '';const low=Math.min(...values),high=Math.max(...values),span=high-low;return values.map((value,index)=>`${index?'L':'M'}${(index*300/(values.length-1)).toFixed(2)} ${(span?height-4-(value-low)/span*(height-8):height/2).toFixed(2)}`).join(' ');}
 function recordHistory(quote){const values=histories[quote.symbol];values.push(quote.price);if(values.length>60)values.shift();}
 function scheduleMarketRender(){if(!marketRenderTimer)marketRenderTimer=setTimeout(()=>{marketRenderTimer=null;renderMarket();},700);}
@@ -237,7 +242,7 @@ function renderAndroidQuotes(){
   const amount=button.querySelector('[data-android-price]'),change=button.querySelector('[data-android-change]');
   const state=NoscePublicMarket.quoteHealth([quote],Date.now(),feedState).state;
   const formatted=quote?railAmount.format(quote.price):'—';
-  const changeLabel=quote?formatChange(quote.change).replace('24h ',''):'—';
+  const changeLabel=quote?formatPercent(quote.change):'—';
   amount.textContent=formatted;
   change.textContent=changeLabel;
   for(const item of [amount,change]){
@@ -245,13 +250,13 @@ function renderAndroidQuotes(){
    item.classList.toggle('down',!!quote&&quote.change<0);
   }
   button.toggleAttribute('data-quote-outdated',state==='outdated');
-  button.setAttribute('aria-label',[symbol,formatted,quote?'24h '+changeLabel:healthLabels[state],'查看走势'].join(' · '));
+  button.setAttribute('aria-label',[symbol,formatted,quote?formatChange(quote.change):healthLabels[state],copy('查看走势')].join(' · '));
  }
  if(!androidSelected)return;
  const quote=liveQuotes[androidSelected],values=histories[androidSelected];
  $('android-trend-price').textContent=quote?currency.format(quote.price):'—';
  $('android-trend-chart').querySelector('path').setAttribute('d',chartPath(values,92));
- $('android-trend-history').textContent=values.length>1?'本次浏览走势':'等待本次浏览行情';
+ $('android-trend-history').textContent=values.length>1?copy('本次浏览走势'):copy('等待本次浏览行情');
 }
 function renderMarket(){
  const quotes=liveQuotes,quote=quotes[current],modeHistory=histories;
@@ -270,7 +275,7 @@ function renderMarket(){
  const size=document.querySelector('.market-widget').dataset.size;
  const widgetQuotes=['BTC','ETH','SOL'].slice(0,({small:1,medium:2,large:3})[size]).map(symbol=>quotes[symbol]);
  const health=showHealth($('widget-source'),widgetQuotes);
- $('widget-received').textContent=health.lastReceived==null?'等待行情':'收到 '+timeLabel(health.lastReceived);
+ $('widget-received').textContent=health.lastReceived==null?copy('等待行情'):copy('收到 {0}',timeLabel(health.lastReceived));
 }
 const publicFeed=new NoscePublicMarket.PublicMarketFeed(quote=>{liveQuotes[quote.symbol]=quote;recordHistory(quote);scheduleMarketRender();},state=>{feedState=state;scheduleMarketRender();});
 function runChosenFeed(){if(document.hidden)return;feedState='connecting';publicFeed.start();renderMarket();}
@@ -399,7 +404,7 @@ function renderMacQuote(){
  function sync() {
   clearTimeout(timer);
   replay.hidden = !rotationAllowed.matches;
-  const label = paused ? '播放自动演示' : '暂停自动演示';
+  const label = paused ? copy('播放自动演示') : copy('暂停自动演示');
   replay.setAttribute('aria-label', label);
   replay.title = label;
   replay.firstElementChild.textContent = paused ? '▶' : 'Ⅱ';

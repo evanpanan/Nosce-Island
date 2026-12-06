@@ -2,12 +2,13 @@
 from pathlib import Path
 from urllib.parse import urlsplit
 from fastapi import HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from .plans import plan_catalog
 from .public_release import android_release, mac_release
+from .website_languages import LANGUAGES, SOURCE_LANGUAGE, render_home
 
 PUBLIC = Path(__file__).with_name('public')
-ASSETS = {'site.css': 'text/css', 'site.js': 'text/javascript', 'hero-texture.js': 'text/javascript', 'market-feed.js': 'text/javascript', 'mark.svg': 'image/svg+xml'}
+ASSETS = {'site.css': 'text/css', 'site.js': 'text/javascript', 'site-language.js': 'text/javascript', 'hero-texture.js': 'text/javascript', 'market-feed.js': 'text/javascript', 'mark.svg': 'image/svg+xml'}
 ASSETS.update({f'asset-{symbol}.svg': 'image/svg+xml' for symbol in ('btc', 'eth', 'sol', 'bnb', 'xrp', 'doge', 'ada', 'avax', 'link', 'usdt', 'usdc', 'aapl', 'tsla', 'msft', 'googl', 'amzn', 'meta', 'nvda')})
 ASSETS['asset-xmax.png'] = 'image/png'
 ASSETS['mac-release.json'] = 'application/json'
@@ -37,12 +38,17 @@ def public_url(value):
 
 
 def mount_public_site(app, settings):
-    @app.get('/', include_in_schema=False)
-    async def website():
-        return FileResponse(PUBLIC / 'index.html', media_type='text/html', headers={
-            'Content-Security-Policy': CSP, 'Referrer-Policy': 'strict-origin-when-cross-origin',
-            'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-        })
+    def website(locale):
+        async def show():
+            return HTMLResponse(render_home(locale), headers={
+                'Content-Security-Policy': CSP, 'Referrer-Policy': 'strict-origin-when-cross-origin',
+                'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+            })
+        return show
+
+    app.add_api_route('/', website(SOURCE_LANGUAGE), include_in_schema=False, name='website')
+    for code in LANGUAGES:
+        app.add_api_route(f'/{code}/', website(code), include_in_schema=False, name=f'website_{code}')
 
     @app.get('/site-assets/{name}', include_in_schema=False)
     async def asset(name: str):
