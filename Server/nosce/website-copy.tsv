@@ -174,7 +174,6 @@ BTC / USD · 15 分钟	BTC / USD · 15 min	BTC / USD · 15 min	BTC / USD · 15�
 示例 BTC K 线，可拖动并绘制趋势线	BTC candle demo. Drag candles or draw a trend line.	Démo BTC. Déplacez les bougies ou tracez une tendance.	BTC 캔들 예시. 이동하거나 추세선을 그리세요.	Ejemplo de velas BTC. Arrastra o dibuja una tendencia.
 示例行情	Sample quotes	Cours d’exemple	예시 시세	Cotizaciones de ejemplo
 Android 测试版	Android beta	Bêta Android	Android 베타	Beta de Android
-网页交互演示	Interactive web demo	Démo web interactive	웹 인터랙티브 데모	Demostración web interactiva
 连接两个 K 线低点，拖动端点调整，再删除趋势线。	Connect two candle lows, drag an endpoint, then delete the trend line.	Reliez deux creux des bougies, déplacez une extrémité, puis supprimez la ligne.	캔들 저점 두 개를 연결하고 끝점을 끈 다음 추세선을 삭제합니다.	Une dos mínimos de las velas, arrastra un extremo y borra la línea de tendencia.
 沿两个 K 线低点画出趋势线。	Draw a trend line through two candle lows.	Tracez une ligne reliant deux creux.	캔들 저점 두 개를 이어 추세선을 그립니다.	Traza la línea entre dos mínimos de las velas.
 拖动右端点到相邻低点。	Drag the right endpoint to the nearby low.	Déplacez l’extrémité droite vers le creux voisin.	오른쪽 끝점을 인접한 저점으로 끕니다.	Arrastra el extremo derecho al mínimo cercano.
@@ -183,3 +182,4 @@ Android 测试版	Android beta	Bêta Android	Android 베타	Beta de Android
 示范已暂停。	Demo paused.	Démo en pause.	데모를 일시 중지했습니다.	Demostración en pausa.
 暂停示范	Pause demo	Mettre la démo en pause	데모 일시 중지	Pausar demostración
 删除	Delete	Supprimer	삭제	Eliminar
+购买 Island Pro	Buy Island Pro	Acheter Island Pro	Island Pro 구매	Comprar Island Pro

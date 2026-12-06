@@ -7,22 +7,23 @@
 .mobile-trend-copy {
   max-width: 450px;
 }
-.mobile-trend-copy .eyebrow {
-  margin-bottom: 16px;
-}
 .mobile-trend-copy h2 {
   margin: 0 0 18px;
   line-height: 1.1;
 }
-.mobile-trend-copy > p:not(.eyebrow) {
+.mobile-trend-copy > p:not(.mobile-trend-status) {
   color: var(--muted);
   line-height: 1.7;
   margin: 0 0 16px;
 }
 .mobile-trend-copy .mobile-trend-status {
-  min-height: 24px;
-  margin: 10px 0 0;
-  font-size: 13px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .mobile-trend-device {
   width: min(100%, 352px);

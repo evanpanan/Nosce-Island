@@ -5,7 +5,7 @@
 <title>Nosce Island — Tus cotizaciones de un vistazo</title>
 <meta name="description" content="Cotizaciones en la Dynamic Island del iPhone, una ventana flotante de Android y la barra de menús del Mac. Prueba la lista de seguimiento y descarga la beta para Android o Mac.">
 <meta property="og:title" content="Nosce Island — Tus cotizaciones de un vistazo"><meta property="og:description" content="Ten tus cotizaciones a la vista. Explora la Dynamic Island, la ventana flotante y los widgets de inicio."><meta property="og:type" content="website">
-<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=29"><link rel="stylesheet" href="/site-assets/upgrade.css?v=3"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=2"><script src="/site-assets/mobile-trend.js?v=2" defer></script><script src="/site-assets/upgrade.js?v=1" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=14" defer></script><script src="/site-assets/site.js?v=23" defer></script><script src="/site-assets/hero-texture.js?v=6" defer></script>
+<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=30"><link rel="stylesheet" href="/site-assets/upgrade.css?v=4"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=3"><script src="/site-assets/mobile-trend.js?v=2" defer></script><script src="/site-assets/upgrade.js?v=1" defer></script><script src="/site-assets/footer-owl.js?v=1" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=14" defer></script><script src="/site-assets/site.js?v=23" defer></script><script src="/site-assets/hero-texture.js?v=6" defer></script>
 <link rel="canonical" href="https://island.nosce.xyz/es/">
 <link rel="alternate" hreflang="en-US" href="https://island.nosce.xyz/en/">
 <link rel="alternate" hreflang="zh-CN" href="https://island.nosce.xyz/zh/">
@@ -130,7 +130,6 @@
 
 <section class="section wrap mobile-trend" id="mobile-trend" aria-labelledby="mobile-trend-title">
   <div class="mobile-trend-copy">
-    <p class="eyebrow">Demostración web interactiva</p>
     <h2 id="mobile-trend-title">Mira la tendencia,<br>y dibújala.</h2>
     <p>Une dos mínimos de las velas, arrastra un extremo y borra la línea de tendencia.</p>
     <button type="button" class="button primary" data-trend-action="play">Ver demostración</button>
@@ -196,7 +195,8 @@
           <div class="upgrade-panel" id="plan-island" role="tabpanel" aria-labelledby="tab-island">
             <h3>Comprar Island Pro por separado</h3>
             <p class="upgrade-offer"><strong id="island-price">US$30</strong> <small>Provisional</small> <span>Paga una vez, úsalo de por vida</span></p>
-            <p class="upgrade-status">El pago aún no está disponible.</p>
+            <button class="upgrade-cta" type="button" disabled aria-describedby="buyout-status">Comprar Island Pro</button>
+            <p class="upgrade-status" id="buyout-status">El pago aún no está disponible.</p>
           </div>
           <div class="upgrade-panel" id="plan-nosce" role="tabpanel" aria-labelledby="tab-nosce" hidden>
             <h3>Hazte miembro de NOSCE</h3>
@@ -270,17 +270,20 @@
 </main>
 <footer class="wrap footer"><a class="brand" href="#"><span class="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg></span>Nosce Island</a><div id="footer-links">
   <div class="footer-icons">
-    <a href="https://www.nosce.xyz/" aria-label="NOSCE" title="NOSCE">
+    <a class="footer-owl-link" href="https://www.nosce.xyz/" aria-label="NOSCE" title="NOSCE">
       <img src="/site-assets/nosce-owl.png" width="20" height="20" alt="">
     </a>
     <a aria-label="X (Twitter)" href="https://x.com/NOSCEowl/" rel="noopener noreferrer" target="_blank" title="X (Twitter)">
-      <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d="M18.9 1.15h3.68l-8.04 9.19L24 22.85h-7.4l-5.8-7.59-6.64 7.59H.47l8.6-9.83L0 1.15h7.59l5.25 6.94 6.06-6.94zm-1.29 19.5h2.04L6.49 3.24H4.3z"></path></svg>
+      <svg aria-hidden="true" fill="#000" viewBox="0 0 24 24"><path d="M18.9 1.15h3.68l-8.04 9.19L24 22.85h-7.4l-5.8-7.59-6.64 7.59H.47l8.6-9.83L0 1.15h7.59l5.25 6.94 6.06-6.94zm-1.29 19.5h2.04L6.49 3.24H4.3z"></path></svg>
     </a>
     <a aria-label="Telegram Bot" href="https://t.me/nosceaibot" rel="noopener noreferrer" target="_blank" title="Telegram Bot">
-      <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d="M21.6 3.5 18.3 20c-.2 1-1 .8-1.6.4l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.3L5.9 13 1 11.5c-1-.3-1-1 .2-1.5L20.3 2.6c.9-.3 1.6.2 1.3.9Z"></path></svg>
+      <img src="/site-assets/asset-telegram.svg" width="18" height="18" alt="">
     </a>
   </div>
 </div><small>© <span id="year">2026</span> Nosce Island · Herramienta de consulta de cotizaciones. No ofrece asesoramiento de inversión.</small></footer>
+<template id="footer-owl-template">
+  <span aria-hidden="true" class="footer-owl-mark" data-reaction="false" data-awake="false"><span class="nosce-owl__body"><span class="nosce-owl__tuft nosce-owl__tuft--left"></span><span class="nosce-owl__tuft nosce-owl__tuft--right"></span><span class="nosce-owl__wing nosce-owl__wing--left"></span><span class="nosce-owl__wing nosce-owl__wing--right"></span><span class="nosce-owl__foot nosce-owl__foot--left"><i></i><i></i><i></i></span><span class="nosce-owl__foot nosce-owl__foot--right"><i></i><i></i><i></i></span><span class="nosce-owl__feathers"></span><span class="nosce-owl__face"><span class="nosce-owl__eyes"><span class="nosce-owl__eye"><i></i></span><span class="nosce-owl__eye"><i></i></span></span><span class="nosce-owl__beak"></span></span></span></span>
+</template>
 <template id="site-copy">{"24h {0}": "24 h {0}", "Android 小号组件示例": "Ejemplo de widget pequeño de Android", "Android 自选与桌面小组件。": "Listas de seguimiento y widgets de inicio para Android.", "Hyperliquid · 合约标记价": "Hyperliquid · Precio de marca del perpetuo", "macOS {0}+ · Apple 芯片与 Intel": "macOS {0} o posterior · Chip de Apple e Intel", "{0} 走势": "Gráfico de {0}", "下载 Android 测试版": "Descargar beta para Android", "下载 Mac 测试版（DMG）": "Descargar beta para Mac (DMG)", "下载状态暂不可用，请刷新重试。": "El estado de descarga no está disponible. Actualiza la página para reintentar.", "中号小组件示例": "Ejemplo de widget mediano", "加入 iOS TestFlight 测试 ↗": "Unirse a la beta de iOS en TestFlight ↗", "可获取": "Disponible", "大号小组件示例": "Ejemplo de widget grande", "小号小组件示例": "Ejemplo de widget pequeño", "展开 {0} 灵动岛演示；点击固定": "Desplegar la demo de Dynamic Island para {0}. Pulsa para fijarla.", "把自选行情放到桌面。": "Pon tu lista de seguimiento en la pantalla de inicio.", "播放自动演示": "Reproducir demo automática", "收到 {0}": "Recibido a las {0}", "收起 {0} 灵动岛演示；点击取消固定": "Contraer la demo de Dynamic Island para {0}. Pulsa para desfijarla.", "收起 {0} 灵动岛演示；点击固定": "Contraer la demo de Dynamic Island para {0}. Pulsa para fijarla.", "数据暂未更新": "Cotizaciones sin actualizar", "暂停自动演示": "Pausar demo automática", "本次浏览走势": "Gráfico de esta sesión", "查看走势": "Ver gráfico", "模拟 Android 悬浮窗体验": "Demo de la ventana flotante de Android", "模拟 iPhone 灵动岛体验": "Demo de Dynamic Island del iPhone", "正在连接": "Conectando", "正在重连": "Reconectando", "正常更新": "Actualización normal", "测试版": "Beta", "灵动岛与桌面小组件。": "Dynamic Island y widgets de inicio.", "用户协议": "Condiciones de uso", "等待本次浏览行情": "Esperando cotizaciones de esta sesión", "等待行情": "Esperando cotizaciones", "自选行情、悬浮窗、走势图与桌面小组件。": "Cotizaciones de seguimiento, ventana flotante, gráficos y widgets de inicio.", "获取 Android 版本 ↗": "Descargar la versión para Android ↗", "获取 iOS 版本 ↗": "Descargar la versión para iOS ↗", "隐私政策": "Política de privacidad"}</template>
 </body></html>
 
