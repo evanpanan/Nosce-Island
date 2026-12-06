@@ -198,6 +198,18 @@ struct MacCandleChart: View {
     @State private var viewport: CandleViewport
     @State private var cursor: Int?
     @State private var studies: [CandleIndicator: [[Double?]]] = [:]
+    #if os(macOS)
+    @State private var selectedLine: Int?
+    @State private var lineEdit: LineEdit?
+
+    private struct LineEdit {
+        enum Part { case start, end, segment }
+        let part: Part
+        let origin: CGPoint
+        let original: CandleTrendLine
+        var preview: CandleTrendLine?
+    }
+    #endif
 
     private enum Pane { case price, volume, macd }
 
@@ -231,12 +243,14 @@ struct MacCandleChart: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 readout
+                #if os(iOS)
                 Button { viewport = CandleViewport(count: points.count); cursor = nil } label: {
                     Image(systemName: "arrow.counterclockwise")
                 }
                 .help(tr("重置 K 线视图", "Reset chart view"))
                 .accessibilityLabel(tr("重置 K 线视图", "Reset chart view"))
                 .disabled(viewport == CandleViewport(count: points.count))
+                #endif
             }
             GeometryReader { geometry in
                 let height = min(geometry.size.height, max(220, geometry.size.width * 0.73))
@@ -245,13 +259,19 @@ struct MacCandleChart: View {
         }
         .onAppear(perform: computeStudies)
         .onChange(of: indicators) { _ in computeStudies() }
-        .onChange(of: drawing) { _ in
+        .onChange(of: drawing) { enabled in
             draftStart = nil
             draftEnd = nil
             pressedAt = nil
             cursor = nil
+            #if os(macOS)
+            if enabled { clearLineSelection() }
+            #endif
         }
         #if os(macOS)
+        .onChange(of: trendLines.count) { count in
+            if let selectedLine, selectedLine >= count { clearLineSelection() }
+        }
         .onExitCommand { if drawing { drawing = false } }
         #endif
     }
@@ -342,6 +362,9 @@ struct MacCandleChart: View {
                                   viewport.pan(by: fraction)
                                   cursor = viewport.index(at: at)
                               })
+                #if os(macOS)
+                .editing(pane == .price && !drawing ? handleLineEdit : nil)
+                #endif
             }
     }
 
@@ -456,23 +479,135 @@ struct MacCandleChart: View {
     }
 
     private func drawTrendLines(_ context: GraphicsContext, scale: CandlePriceScale) {
-        func position(_ anchor: CandleTrendAnchor) -> CGPoint {
-            CGPoint(x: viewport.position(timeline.slot(for: anchor.time)) * scale.area.width,
-                    y: scale.y(anchor.price))
-        }
         var plot = context
         plot.clip(to: Path(scale.area))
         let style = StrokeStyle(lineWidth: 1.75, lineCap: .round)
         let color = Color.primary.opacity(0.82)
-        for line in trendLines {
-            stroke(plot, from: position(line.start), to: position(line.end), color: color, style: style)
+        for (index, line) in trendLines.enumerated() {
+            #if os(macOS)
+            if index == selectedLine { continue }
+            #endif
+            stroke(plot, from: position(line.start, scale: scale), to: position(line.end, scale: scale),
+                   color: color, style: style)
         }
+        #if os(macOS)
+        if let selectedLine, trendLines.indices.contains(selectedLine) {
+            let line = lineEdit?.preview ?? trendLines[selectedLine]
+            let start = position(line.start, scale: scale)
+            let end = position(line.end, scale: scale)
+            stroke(plot, from: start, to: end, color: MarketPalette.accent,
+                   style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            for point in [start, end] {
+                let handle = Path(ellipseIn: CGRect(x: point.x - 4, y: point.y - 4, width: 8, height: 8))
+                plot.fill(handle, with: .color(chartBackground))
+                plot.stroke(handle, with: .color(MarketPalette.accent), lineWidth: 1.5)
+            }
+        }
+        #endif
         if let draftStart {
-            let start = position(draftStart)
-            if let draftEnd { stroke(plot, from: start, to: position(draftEnd), color: color, style: style) }
+            let start = position(draftStart, scale: scale)
+            if let draftEnd { stroke(plot, from: start, to: position(draftEnd, scale: scale), color: color, style: style) }
             plot.fill(Path(ellipseIn: CGRect(x: start.x - 3, y: start.y - 3, width: 6, height: 6)), with: .color(color))
         }
     }
+
+    private func position(_ anchor: CandleTrendAnchor, scale: CandlePriceScale) -> CGPoint {
+        CGPoint(x: viewport.position(timeline.slot(for: anchor.time)) * scale.area.width, y: scale.y(anchor.price))
+    }
+
+    #if os(macOS)
+    private func clearLineSelection() {
+        selectedLine = nil
+        lineEdit = nil
+    }
+
+    private func lineHit(at mouse: CGPoint, scale: CandlePriceScale) -> (index: Int, part: LineEdit.Part)? {
+        guard scale.area.insetBy(dx: -2, dy: -2).contains(mouse) else { return nil }
+        var closest: (index: Int, part: LineEdit.Part, distance: CGFloat)?
+        for index in trendLines.indices.reversed() {
+            let line = trendLines[index]
+            let start = position(line.start, scale: scale)
+            let end = position(line.end, scale: scale)
+            let startDistance = hypot(mouse.x - start.x, mouse.y - start.y)
+            let endDistance = hypot(mouse.x - end.x, mouse.y - end.y)
+            if index == selectedLine, min(startDistance, endDistance) <= 9 {
+                return (index, startDistance <= endDistance ? .start : .end)
+            }
+
+            let dx = end.x - start.x, dy = end.y - start.y
+            let lengthSquared = dx * dx + dy * dy
+            let projection = lengthSquared == 0 ? 0 : ((mouse.x - start.x) * dx + (mouse.y - start.y) * dy) / lengthSquared
+            let fraction = min(max(projection, 0), 1)
+            let distance = hypot(mouse.x - start.x - fraction * dx, mouse.y - start.y - fraction * dy)
+            let endpointDistance = min(startDistance, endDistance)
+            guard distance <= 7 || endpointDistance <= 9 else { continue }
+            let part: LineEdit.Part = endpointDistance <= 9 ? (startDistance <= endDistance ? .start : .end) : .segment
+            if closest.map({ distance < $0.distance }) ?? true {
+                closest = (index, part, distance)
+            }
+        }
+        return closest.map { ($0.index, $0.part) }
+    }
+
+    private func movedLine(_ edit: LineEdit, at location: CGPoint, scale: CandlePriceScale) -> CandleTrendLine? {
+        let dx = location.x - edit.origin.x, dy = location.y - edit.origin.y
+        guard edit.preview != nil || hypot(dx, dy) >= 3 else { return nil }
+
+        func moveEndpoint(_ endpoint: CandleTrendAnchor) -> CandleTrendAnchor {
+            let original = position(endpoint, scale: scale)
+            let x = min(max(original.x + dx, scale.area.minX), scale.area.maxX)
+            let y = min(max(original.y + dy, scale.area.minY), scale.area.maxY)
+            return CandleTrendAnchor(time: timeline.time(at: viewport.slot(at: x / scale.area.width)), price: scale.price(at: y))
+        }
+
+        let line = edit.original
+        switch edit.part {
+        case .start: return CandleTrendLine(start: moveEndpoint(line.start), end: line.end)
+        case .end: return CandleTrendLine(start: line.start, end: moveEndpoint(line.end))
+        case .segment:
+            let shift = viewport.slot(at: (edit.origin.x + dx) / scale.area.width) - viewport.slot(at: edit.origin.x / scale.area.width)
+            let priceShift = scale.price(at: edit.origin.y + dy) - scale.price(at: edit.origin.y)
+            func translate(_ endpoint: CandleTrendAnchor) -> CandleTrendAnchor {
+                CandleTrendAnchor(time: timeline.time(at: timeline.slot(for: endpoint.time) + shift),
+                                  price: endpoint.price + priceShift)
+            }
+            return CandleTrendLine(start: translate(line.start), end: translate(line.end))
+        }
+    }
+
+    private func handleLineEdit(_ action: CandleLineAction, _ location: CGPoint, _ size: CGSize) -> Bool {
+        switch action {
+        case .cancel:
+            guard selectedLine != nil else { return false }
+            if lineEdit != nil { lineEdit = nil } else { clearLineSelection() }
+            return true
+        case .delete:
+            guard let selectedLine, trendLines.indices.contains(selectedLine) else { return false }
+            clearLineSelection()
+            trendLines.remove(at: selectedLine)
+            return true
+        case .down, .contextMenu:
+            guard let scale = scale(in: size, pane: .price), let hit = lineHit(at: location, scale: scale) else {
+                if action == .down { clearLineSelection() }
+                return false
+            }
+            selectedLine = hit.index
+            lineEdit = action == .down ? LineEdit(part: hit.part, origin: location, original: trendLines[hit.index]) : nil
+            return true
+        case .drag, .up:
+            guard var edit = lineEdit, let selectedLine, trendLines.indices.contains(selectedLine),
+                  let scale = scale(in: size, pane: .price) else { return false }
+            edit.preview = movedLine(edit, at: location, scale: scale)
+            if action == .up {
+                lineEdit = nil
+                if let preview = edit.preview { trendLines[selectedLine] = preview }
+            } else {
+                lineEdit = edit
+            }
+            return true
+        }
+    }
+    #endif
 
     private func handleDrawing(_ action: CandlePointerAction, _ location: CGPoint, _ size: CGSize) {
         if action == .cancel { drawing = false; return }
@@ -498,6 +633,8 @@ struct MacCandleChart: View {
             if beganLine && hypot(location.x - pressedAt.x, location.y - pressedAt.y) < 4 { return }
             guard draftStart != anchor else { return }
             trendLines.append(CandleTrendLine(start: draftStart, end: anchor))
+            self.draftStart = nil
+            draftEnd = nil
             drawing = false
         case .exit, .cancel:
             break
@@ -536,12 +673,21 @@ struct MacCandleChart: View {
 private enum CandlePointerAction { case move, down, drag, up, exit, cancel }
 
 #if os(macOS)
+private enum CandleLineAction { case down, drag, up, cancel, contextMenu, delete }
+
 private struct CandlePointer: NSViewRepresentable {
     let gutter: CGFloat
     let drawing: ((CandlePointerAction, CGPoint, CGSize) -> Void)?
     let hover: (Double?) -> Void
     let zoom: (Double, Double) -> Void
     let pan: (Double, Double) -> Void
+    var editLine: ((CandleLineAction, CGPoint, CGSize) -> Bool)? = nil
+
+    func editing(_ action: ((CandleLineAction, CGPoint, CGSize) -> Bool)?) -> Self {
+        var pointer = self
+        pointer.editLine = action
+        return pointer
+    }
 
     func makeNSView(context: Context) -> PointerView { PointerView() }
     func updateNSView(_ view: PointerView, context: Context) { view.events = self }
@@ -550,8 +696,9 @@ private struct CandlePointer: NSViewRepresentable {
         var events: CandlePointer?
         private var tracking: NSTrackingArea?
         private var previousX: CGFloat?
+        private var editingLine = false
         override var isFlipped: Bool { true }
-        override var acceptsFirstResponder: Bool { events?.drawing != nil }
+        override var acceptsFirstResponder: Bool { events?.drawing != nil || events?.editLine != nil }
         private var plotWidth: CGFloat { max(1, bounds.width - (events?.gutter ?? 0)) }
 
         override func updateTrackingAreas() {
@@ -583,15 +730,20 @@ private struct CandlePointer: NSViewRepresentable {
             routeDrawing(.exit, event: event)
         }
         override func mouseDown(with event: NSEvent) {
+            editingLine = false
             if events?.drawing != nil {
                 window?.makeFirstResponder(self)
                 routeDrawing(.down, event: event)
+            } else if routeEdit(.down, event: event) {
+                window?.makeFirstResponder(self)
+                editingLine = true
             } else {
                 previousX = fraction(event) == nil ? nil : x(event)
             }
         }
         override func mouseDragged(with event: NSEvent) {
             if events?.drawing != nil { routeDrawing(.drag, event: event); return }
+            if editingLine { routeEdit(.drag, event: event); return }
             guard let previousX else { return }
             let current = x(event)
             self.previousX = current
@@ -599,18 +751,49 @@ private struct CandlePointer: NSViewRepresentable {
         }
         override func mouseUp(with event: NSEvent) {
             previousX = nil
-            routeDrawing(.up, event: event)
+            if editingLine {
+                routeEdit(.up, event: event)
+                editingLine = false
+            } else {
+                routeDrawing(.up, event: event)
+            }
             mouseMoved(with: event)
         }
         override func cancelOperation(_ sender: Any?) {
             if let drawing = events?.drawing { drawing(.cancel, .zero, bounds.size) }
-            else { super.cancelOperation(sender) }
+            else if events?.editLine?(.cancel, .zero, bounds.size) != true { super.cancelOperation(sender) }
+        }
+        override func keyDown(with event: NSEvent) {
+            switch event.keyCode {
+            case 51, 117:
+                if events?.editLine?(.delete, .zero, bounds.size) == true { return }
+            case 53:
+                cancelOperation(nil)
+                return
+            default: break
+            }
+            super.keyDown(with: event)
+        }
+        override func menu(for event: NSEvent) -> NSMenu? {
+            guard routeEdit(.contextMenu, event: event) else { return super.menu(for: event) }
+            window?.makeFirstResponder(self)
+            let menu = NSMenu()
+            let item = NSMenuItem(title: tr("删除趋势线", "Delete trend line"), action: #selector(deleteLine(_:)), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+            return menu
+        }
+        @objc private func deleteLine(_ sender: Any?) {
+            _ = events?.editLine?(.delete, .zero, bounds.size)
+        }
+        @discardableResult private func routeEdit(_ action: CandleLineAction, event: NSEvent) -> Bool {
+            events?.editLine?(action, convert(event.locationInWindow, from: nil), bounds.size) ?? false
         }
         private func routeDrawing(_ action: CandlePointerAction, event: NSEvent) {
             events?.drawing?(action, convert(event.locationInWindow, from: nil), bounds.size)
         }
         override func scrollWheel(with event: NSEvent) {
-            guard let position = fraction(event) else { return }
+            guard !editingLine, let position = fraction(event) else { return }
             if abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
                 events?.pan(event.scrollingDeltaX / plotWidth, position)
             } else if event.momentumPhase.isEmpty, event.scrollingDeltaY != 0 {
@@ -619,7 +802,7 @@ private struct CandlePointer: NSViewRepresentable {
             }
         }
         override func magnify(with event: NSEvent) {
-            if let position = fraction(event) { events?.zoom(exp(-event.magnification), position) }
+            if !editingLine, let position = fraction(event) { events?.zoom(exp(-event.magnification), position) }
         }
     }
 }

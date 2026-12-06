@@ -37,8 +37,12 @@ struct MacQuoteRow: View {
             MacAssetLogo(item: item, size: compact ? 26 : 34)
             VStack(alignment: .leading, spacing: 5) {
                 Text(item.symbol).font(compact ? .headline : .title3.weight(.semibold)).lineLimit(1)
-                if !compact { Text(item.typeLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                if store.activeIDs.contains(item.id) {
+                if !compact {
+                    Text(item.typeLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    if let source = quote?.source ?? MarketTrendHistory.source(for: item.id) {
+                        Text(source).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                } else if store.activeIDs.contains(item.id) {
                     Label(health.label, systemImage: health == .outdated ? "clock" : "circle.fill")
                         .font(.caption2).foregroundStyle(health == .current ? MarketPalette.accent : Color.secondary)
                         .lineLimit(1)
@@ -74,10 +78,12 @@ struct MacMainView: View {
     @State private var trendRange: MarketTrendRange = .quarterHour
     @State private var rightTab: RightTab = .watchlist
     @State private var matches: [Instrument] = []
+    @State private var showUpdateReminder = false
     @Environment(\.openWindow) private var openWindow
 
     private enum RightTab: Hashable { case watchlist, market }
     private var displayedTrend: Instrument { store.trendInstrument ?? store.activeItems.first ?? store.primary }
+    private var readyVersion: String? { updates.installing ? nil : updates.ready?.releaseVersion }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -110,6 +116,13 @@ struct MacMainView: View {
             .onChange(of: search) { _ in filterMarkets() }
             .onChange(of: market) { _ in filterMarkets() }
             .onChange(of: store.catalogRevision) { _ in filterMarkets() }
+            .task(id: readyVersion) {
+                showUpdateReminder = false
+                guard readyVersion != nil else { return }
+                do { try await Task.sleep(for: .seconds(15)) } catch { return }
+                guard !Task.isCancelled else { return }
+                showUpdateReminder = true
+            }
             .sheet(isPresented: $showMembership) { MacMembershipView(commerce: store.commerce) }
     }
 
@@ -146,17 +159,26 @@ struct MacMainView: View {
 
             Divider()
             VStack(alignment: .trailing, spacing: 6) {
-                HStack(spacing: 8) {
-                    ViewThatFits(in: .horizontal) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
                         floatingCardToggle.fixedSize(horizontal: true, vertical: false)
-                        floatingCardToggle.labelsHidden()
+                        Spacer(minLength: 0)
+                        footerActions
                     }
-                    Spacer(minLength: 0)
-                    MacUpdateControl()
-                    Button(store.isPro ? "Pro" : tr("查看 Pro", "View Pro")) { showMembership = true }
-                        .lineLimit(1).fixedSize()
-                    Button { openWindow(id: "preferences") } label: { Image(systemName: "slider.horizontal.3") }
-                        .help(tr("设置", "Settings"))
+                    HStack(spacing: 8) {
+                        floatingCardToggle.labelsHidden()
+                        Spacer(minLength: 0)
+                        footerActions
+                    }
+                    VStack(alignment: .trailing, spacing: 8) {
+                        floatingCardToggle.frame(maxWidth: .infinity, alignment: .leading)
+                        footerActions
+                    }
+                }
+                if showUpdateReminder, readyVersion != nil, updates.notice == nil {
+                    Label(tr("更新已下载，可以安装并重启。", "Update downloaded. Ready to install and restart."),
+                          systemImage: "checkmark.circle")
+                        .font(.caption).foregroundStyle(MarketPalette.accent).multilineTextAlignment(.trailing)
                 }
                 if updates.available != nil, let notice = updates.notice {
                     Text(notice).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
@@ -166,6 +188,16 @@ struct MacMainView: View {
             if let notice = store.actionNotice {
                 Text(notice).font(.caption).foregroundStyle(.secondary).padding([.horizontal, .bottom], 12)
             }
+        }
+    }
+
+    private var footerActions: some View {
+        HStack(spacing: 8) {
+            MacUpdateControl()
+            Button(store.isPro ? "Pro" : tr("查看 Pro", "View Pro")) { showMembership = true }
+                .lineLimit(1).fixedSize()
+            Button { openWindow(id: "preferences") } label: { Image(systemName: "slider.horizontal.3") }
+                .help(tr("设置", "Settings"))
         }
     }
 
@@ -184,9 +216,6 @@ struct MacMainView: View {
                         if !store.activeIDs.contains(item.id) {
                             Text(tr("已保留 · Pro 启用", "Saved · needs Pro"))
                                 .font(.caption2).foregroundStyle(.secondary).padding(.bottom, 8)
-                        } else if let quote = store.quotes[item.id], quote.basis == "last" {
-                            Text(tr("成交 ", "Trade ") + quote.updatedAt.formatted(date: .omitted, time: .shortened))
-                                .font(.caption2.monospacedDigit()).foregroundStyle(.secondary).padding(.bottom, 8)
                         }
                     }
                     .padding(.horizontal, 12)
@@ -423,19 +452,6 @@ struct MacSettingsView: View {
                 Toggle(tr("红涨绿跌", "Red up, green down"), isOn: $store.redUp)
                 Toggle(tr("菜单栏轮播 · Pro", "Menu bar rotation · Pro"), isOn: $store.rotate).disabled(!store.isPro)
             }
-            Section(tr("行情数据源", "Quote sources")) {
-                ForEach(store.savedItems) { item in
-                    LabeledContent(item.symbol) {
-                        if let quote = store.quotes[item.id] {
-                            Text([quote.source, quote.basisLabel, quote.statusLabel].joined(separator: " · "))
-                        } else if let source = MarketTrendHistory.source(for: item.id) {
-                            Text(source + " · " + tr("合约标记价", "Perp mark price"))
-                        } else {
-                            Text("—")
-                        }
-                    }
-                }
-            }
             Section(tr("悬浮卡片", "Floating card")) {
                 Toggle(tr("显示卡片", "Show card"), isOn: $store.floatingVisible)
                 Toggle(tr("始终置顶", "Keep on top"), isOn: $store.floatingPinned)
@@ -506,21 +522,26 @@ struct MacUpdateControl: View {
                 let ready = updates.ready != nil
                 let label = ready ? tr("安装并重启", "Install and Restart")
                     : updates.notice == nil ? tr("更新", "Update") : tr("重试更新", "Retry update")
-                let icon = ready ? "arrow.clockwise" : "arrow.down.circle"
                 Button {
                     Task {
                         if ready { await updates.installReadyUpdate() } else { await updates.downloadUpdate() }
                     }
                 } label: {
-                    ViewThatFits(in: .horizontal) {
-                        Label(label, systemImage: icon).fixedSize()
-                        Image(systemName: icon)
+                    if ready {
+                        Text(label).fixedSize()
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            Label(label, systemImage: "arrow.down.circle").fixedSize()
+                            Image(systemName: "arrow.down.circle")
+                        }
                     }
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 .accessibilityLabel(label)
-                .help(tr("安装 Nosce Island \(release.version)", "Install Nosce Island \(release.version)"))
+                .help(ready ? tr("更新已下载并验证。点击后会退出 Nosce Island，安装更新并重新打开。",
+                                 "The update is downloaded and verified. Click to quit Nosce Island, install the update, and reopen it.")
+                            : tr("安装 Nosce Island \(release.version)", "Install Nosce Island \(release.version)"))
             }
         }
     }
