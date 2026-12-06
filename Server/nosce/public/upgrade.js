@@ -1,7 +1,7 @@
 (() => {
   const root = document.querySelector("#upgrade");
   if (!root) return;
-  const actions = [...root.querySelectorAll(".plan-tabs button")];
+  const actions = [...root.querySelectorAll(".plan-actions button")];
   const stage = root.querySelector(".upgrade-stage");
   const pass = root.querySelector(".stage-pass");
   const heading = root.querySelector("#pass-title");

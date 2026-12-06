@@ -27,27 +27,8 @@
   font-weight: 650;
 }
 .pricing-amount {
-  position: relative;
   font-size: 0.72em;
   font-variant-numeric: tabular-nums;
-  transition: color 220ms ease;
-}
-.pricing-amount::after {
-  content: "";
-  position: absolute;
-  inset: 52% -2px auto;
-  height: 2px;
-  background: currentColor;
-  border-radius: 2px;
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 220ms ease;
-}
-[data-plan="nosce"] .pro-card .pricing-amount {
-  color: #8a484c;
-}
-[data-plan="nosce"] .pro-card .pricing-amount::after {
-  transform: scaleX(1);
 }
 .pricing-plans .pricing-card > .pricing-download {
   justify-self: start;
@@ -69,6 +50,10 @@
 }
 .pricing-section .pricing-card ul {
   margin: 14px 0 22px;
+}
+.pricing-section .pricing-card :is(ul, .upgrade-benefit) {
+  color: inherit;
+  font-size: 13px;
   line-height: 1.8;
 }
 .pricing-section .pricing-card li + li {
@@ -79,9 +64,6 @@
   grid-template-columns: auto 1fr;
   gap: 10px;
   margin: 0 0 14px;
-  color: var(--upgrade-muted);
-  font-size: 13px;
-  line-height: 1.8;
   visibility: hidden;
 }
 .upgrade-benefit > span {
@@ -137,48 +119,32 @@
 .upgrade-controls {
   width: 100%;
 }
-.plan-tabs {
-  position: relative;
-  isolation: isolate;
+.plan-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   width: min(100%, 291px);
+  gap: 10px;
+}
+.plan-actions button {
   min-height: 52px;
-  padding: 4px;
-  border: 1px solid #c6d3c2;
-  border-radius: 13px;
-  background: #f4f7ef;
-  gap: 0;
-}
-.plan-tabs::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  top: 4px;
-  bottom: 4px;
-  left: 4px;
-  width: calc((100% - 8px) / 2);
-  background: #dbe8d9;
-  border-radius: 9px;
-  transition: transform 340ms cubic-bezier(0.22, 0.85, 0.26, 1);
-}
-[data-plan="nosce"] .plan-tabs::before {
-  transform: translateX(100%);
-}
-.plan-tabs button {
   padding: 11px 6px;
-  border: 0;
+  border: 1px solid #bdcdbd;
   cursor: pointer;
   font: inherit;
   font-size: 13px;
   font-weight: 650;
   color: #456253;
-  background: transparent;
-  border-radius: 9px;
-  white-space: normal;
+  background: #f4f7ef;
+  border-radius: 12px;
+  transition: background-color 200ms, border-color 200ms, transform 180ms ease;
 }
-.plan-tabs button[aria-pressed="true"] {
+.plan-actions button[aria-pressed="true"] {
+  border-color: #94ac9e;
   color: #193c2e;
+  background: #dbe8d9;
+}
+.plan-actions button:active {
+  transform: scale(0.97);
 }
 .upgrade-dialog {
   width: min(440px, calc(100% - 32px));
@@ -519,7 +485,8 @@
     animation: none !important;
     transition: none !important;
   }
-  .pricing-download:is(:hover, :active) {
+  .pricing-download:is(:hover, :active),
+  .plan-actions button:active {
     transform: none;
   }
 }
