@@ -11,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -52,6 +53,10 @@ final class AndroidUpdates {
     private static Release permissionRelease;
     private static AtomicBoolean download;
     private static AlertDialog progress;
+    private static LinearLayout offerControls;
+    private static ProgressBar downloadBar;
+    private static TextView downloadLabel;
+    private static int receivedBytes, expectedBytes;
     private static int preparedSession = -1;
     private static int installingSession = -1;
     private static Intent confirmation;
@@ -120,7 +125,8 @@ final class AndroidUpdates {
             return;
         }
         if (download != null) {
-            if (!download.get() && (progress == null || progress.getOwnerActivity() != activity)) {
+            if (!download.get() && !showingInlineProgress(activity)
+                    && (progress == null || progress.getOwnerActivity() != activity)) {
                 showProgress(activity);
             }
             return;
@@ -192,15 +198,10 @@ final class AndroidUpdates {
                 ui.add(content, line, 6);
             }
         }
-        UpdateSwipeControl slider = new UpdateSwipeControl(activity, ui, () -> {
-            AlertDialog dialog = releaseDialog;
-            if (dialog == null) return;
-            dialog.dismiss();
-            requestUpdate(activity, release);
-        });
-        LinearLayout.LayoutParams sliderLayout = new LinearLayout.LayoutParams(-1, ui.dp(52));
-        sliderLayout.topMargin = ui.dp(20);
-        content.addView(slider, sliderLayout);
+        offerControls = ui.column();
+        ui.add(content, offerControls, 20);
+        UpdateSwipeControl slider = new UpdateSwipeControl(activity, ui, () -> requestUpdate(activity, release));
+        offerControls.addView(slider, new LinearLayout.LayoutParams(-1, ui.dp(52)));
         AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(IslandLanguage.text(activity, "发现新版本 ") + release.version)
                 .setView(content).setNegativeButton(IslandLanguage.text(activity, "稍后"), null).create();
         releaseDialog = dialog;
@@ -210,12 +211,15 @@ final class AndroidUpdates {
             if (releaseDialog == dialog) {
                 releaseDialog = null;
                 displayedRelease = null;
+                offerControls = null;
+                if (progress == null) { downloadBar = null; downloadLabel = null; }
             }
         });
         dialog.show();
     }
 
     private static void requestUpdate(Activity activity, Release release) {
+        if (waitingForPermission || download != null) return;
         if (activity.getPackageManager().canRequestPackageInstalls()) {
             startDownload(activity, release);
             return;
@@ -242,7 +246,7 @@ final class AndroidUpdates {
         permissionRelease = null;
         waitingForPermission = false;
         if (activity.getPackageManager().canRequestPackageInstalls()) startDownload(activity, release);
-        else toast(activity, IslandLanguage.text(activity, "未授权安装，更新已取消"));
+        else showRetry(activity, release, "未授权安装，更新已取消");
     }
 
     private static void startDownload(Activity activity, Release release) {
@@ -250,36 +254,93 @@ final class AndroidUpdates {
         Context context = activity.getApplicationContext();
         AtomicBoolean cancelled = new AtomicBoolean();
         download = cancelled;
+        receivedBytes = 0;
+        expectedBytes = 0;
         showProgress(activity);
         WORKER.execute(() -> {
             int session;
             try {
-                session = UpdateInstaller.prepare(context, release, cancelled);
+                session = UpdateInstaller.prepare(context, release, cancelled, (received, expected) ->
+                        activity.runOnUiThread(() -> {
+                            if (download != cancelled || cancelled.get()) return;
+                            receivedBytes = received;
+                            expectedBytes = expected;
+                            renderDownload();
+                        }));
             } catch (Exception error) {
                 session = -1;
             }
             int result = session;
-            activity.runOnUiThread(() -> finishDownload(context, cancelled, result));
+            activity.runOnUiThread(() -> finishDownload(context, release, cancelled, result));
         });
     }
 
+    private static boolean showingInlineProgress(Activity activity) {
+        return releaseDialog != null && releaseDialog.getOwnerActivity() == activity && downloadBar != null;
+    }
+
     private static void showProgress(Activity activity) {
-        if (progress != null) progress.dismiss();
-        ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setIndeterminate(true);
+        IslandUi ui = new IslandUi(activity);
+        downloadLabel = ui.text("", 14, ui.ink, true);
+        downloadBar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        downloadBar.setMax(100);
+        LinearLayout panel = ui.column();
+        panel.addView(downloadLabel);
+        ui.add(panel, downloadBar, 8);
         AtomicBoolean cancelled = download;
-        progress = new AlertDialog.Builder(activity).setTitle(IslandLanguage.text(activity, "正在下载更新"))
-                .setMessage(IslandLanguage.text(activity, "下载完成后会打开系统安装确认。")).setView(bar)
-                .setNegativeButton(IslandLanguage.text(activity, "取消下载"), (dialog, button) -> cancelled.set(true)).create();
-        progress.setOwnerActivity(activity);
-        progress.setCanceledOnTouchOutside(false);
-        progress.setOnCancelListener(dialog -> cancelled.set(true));
-        progress.show();
+
+        if (releaseDialog != null && releaseDialog.getOwnerActivity() == activity && offerControls != null) {
+            offerControls.removeAllViews();
+            offerControls.addView(panel);
+            releaseDialog.setCancelable(false);
+            releaseDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setVisibility(View.GONE);
+            ui.add(offerControls, ui.button(IslandLanguage.text(activity, "取消下载"), 13, () -> cancelled.set(true)), 6);
+        } else {
+            if (progress != null) progress.dismiss();
+            panel.setPadding(ui.dp(24), ui.dp(12), ui.dp(24), ui.dp(8));
+            progress = new AlertDialog.Builder(activity).setView(panel)
+                    .setNegativeButton(IslandLanguage.text(activity, "取消下载"), (dialog, button) -> cancelled.set(true)).create();
+            progress.setOwnerActivity(activity);
+            progress.setCanceledOnTouchOutside(false);
+            progress.setOnCancelListener(dialog -> cancelled.set(true));
+            progress.show();
+        }
+        renderDownload();
+    }
+
+    private static void renderDownload() {
+        if (downloadLabel == null || downloadBar == null) return;
+        Context context = downloadLabel.getContext();
+        boolean verifying = receivedBytes < 0;
+        boolean measurable = !verifying && expectedBytes > 0;
+        int percent = measurable ? Math.min(100, (int) (100L * receivedBytes / expectedBytes)) : 0;
+        String title = IslandLanguage.text(context, verifying ? "正在验证更新…" : "正在下载更新");
+        downloadLabel.setText(measurable ? title + " " + percent + "%" : title);
+        downloadBar.setIndeterminate(!measurable);
+        if (measurable) downloadBar.setProgress(percent);
+    }
+
+    private static void showRetry(Activity activity, Release release, String reason) {
+        String message = IslandLanguage.text(activity, reason);
+        if (release == null || offerControls == null || releaseDialog == null
+                || releaseDialog.getOwnerActivity() != activity) {
+            toast(activity, message);
+            return;
+        }
+        IslandUi ui = new IslandUi(activity);
+        offerControls.removeAllViews();
+        offerControls.addView(ui.text(message, 14, ui.ink, false));
+        ui.add(offerControls, ui.button(IslandLanguage.text(activity, "重试更新"), 14,
+                () -> requestUpdate(activity, release)), 8);
+        releaseDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setVisibility(View.VISIBLE);
+        releaseDialog.setCancelable(true);
+        downloadBar = null;
+        downloadLabel = null;
     }
 
     static void destroyed(Activity activity) {
         if (releaseDialog != null && releaseDialog.getOwnerActivity() == activity) {
-            if (activity.isChangingConfigurations()) offer = displayedRelease;
+            if (activity.isChangingConfigurations() && download == null && !waitingForPermission) offer = displayedRelease;
             releaseDialog.dismiss();
             releaseDialog = null;
             displayedRelease = null;
@@ -287,32 +348,38 @@ final class AndroidUpdates {
         if (progress != null && progress.getOwnerActivity() == activity) {
             progress.dismiss();
             progress = null;
+            downloadLabel = null;
+            downloadBar = null;
         }
     }
 
-    private static void finishDownload(Context context, AtomicBoolean cancelled, int session) {
+    private static void finishDownload(Context context, Release release, AtomicBoolean cancelled, int session) {
         download = null;
         Activity activity = activeActivity();
-        // The progress dialog holds window focus while the activity is still visible.
-        if (activity == null && progress != null && progress.isShowing()) {
-            Activity owner = progress.getOwnerActivity();
-            if (owner != null && owner.getWindow().getDecorView().isShown()
-                    && progress.getWindow().getDecorView().hasWindowFocus()) activity = owner;
-        }
+        if (activity == null) activity = visibleOwner(releaseDialog != null ? releaseDialog : progress);
         if (progress != null) {
             progress.dismiss();
             progress = null;
         }
-        if (cancelled.get()) {
+        downloadLabel = null;
+        downloadBar = null;
+        if (cancelled.get() || session < 0) {
             UpdateInstaller.abandon(context, session);
+            String reason = cancelled.get() ? "已取消更新" : "下载或校验失败，请重试";
+            if (activity != null) showRetry(activity, release, reason);
+            else if (!cancelled.get()) offer = release;
             return;
         }
-        if (session < 0) {
-            toast(context, IslandLanguage.text(context, "下载或校验失败，请重新检查更新"));
-            return;
-        }
+        if (releaseDialog != null) releaseDialog.dismiss();
         preparedSession = session;
         if (activity != null) install(activity);
+    }
+
+    private static Activity visibleOwner(AlertDialog dialog) {
+        if (dialog == null || !dialog.isShowing()) return null;
+        Activity owner = dialog.getOwnerActivity();
+        return owner != null && !owner.isFinishing() && !owner.isDestroyed()
+                && dialog.getWindow() != null && dialog.getWindow().getDecorView().hasWindowFocus() ? owner : null;
     }
 
     private static void install(Activity activity) {

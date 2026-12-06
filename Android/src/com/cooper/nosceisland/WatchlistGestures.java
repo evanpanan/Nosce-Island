@@ -1,5 +1,6 @@
 package com.cooper.nosceisland;
 
+import android.animation.ValueAnimator;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.HapticFeedbackConstants;
@@ -114,7 +115,15 @@ final class WatchlistGestures {
         for (int i = 0; i < rows.getChildCount(); i++) {
             if (i == source) continue;
             int translation = i > source && i <= to ? -extent : i >= to && i < source ? extent : 0;
-            rowAt(i).wrapper.setTranslationY(translation);
+            Row neighbor = rowAt(i);
+            if (neighbor.targetOffset == translation) continue;
+            neighbor.targetOffset = translation;
+            neighbor.wrapper.animate().cancel();
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                neighbor.wrapper.animate().translationY(translation).setDuration(155).start();
+            } else {
+                neighbor.wrapper.setTranslationY(translation);
+            }
         }
     }
 
@@ -246,6 +255,7 @@ final class WatchlistGestures {
         final String id;
         final View wrapper, card, delete;
         final Drawable background;
+        int targetOffset;
 
         Row(String id, View wrapper, View card, View delete, Drawable background) {
             this.id = id;

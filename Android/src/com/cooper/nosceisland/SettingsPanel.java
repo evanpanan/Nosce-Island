@@ -24,6 +24,8 @@ final class SettingsPanel extends ScrollView {
     private final Switch floatingSwitch;
     private boolean updatingSwitch;
     private boolean waitingForOverlayPermission;
+    private boolean overlayPermissionDialog;
+    private boolean overlayActionFailed;
     private final Runnable onOverlayStyleChanged;
 
     SettingsPanel(MainActivity activity, IslandUi ui, Bundle state) {
@@ -108,49 +110,69 @@ final class SettingsPanel extends ScrollView {
                 () -> AndroidUpdates.check(activity, true));
     }
 
+    boolean overlayPermissionPending() {
+        return overlayPermissionDialog || waitingForOverlayPermission;
+    }
+
+    String overlayControlTitle(boolean running) {
+        String label;
+        if (running) label = "隐藏悬浮卡片";
+        else if (overlayPermissionPending()) label = "等待悬浮窗权限…";
+        else if (overlayActionFailed) label = "重试开启悬浮窗";
+        else label = "显示悬浮卡片";
+        return IslandLanguage.text(activity, label);
+    }
+
     boolean handlePermissionReturn() {
         if (!waitingForOverlayPermission) return false;
         waitingForOverlayPermission = false;
         if (Settings.canDrawOverlays(activity)) {
             startCard();
-            return true;
+        } else {
+            overlayActionFailed = true;
+            activity.refreshOverlayControls();
         }
-        toast(IslandLanguage.text(activity, "未允许悬浮显示"));
-        return false;
+        return true;
     }
 
     void saveState(Bundle state) { state.putBoolean("waiting_overlay", waitingForOverlayPermission); }
 
     void enableOverlay() {
+        if (overlayPermissionPending()) return;
+        overlayActionFailed = false;
         if (Settings.canDrawOverlays(activity)) {
             startCard();
             return;
         }
         setOverlayChecked(false);
-        new AlertDialog.Builder(activity).setTitle(IslandLanguage.text(activity, "允许显示悬浮卡片"))
+        overlayPermissionDialog = true;
+        activity.refreshOverlayControls();
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(IslandLanguage.text(activity, "允许显示悬浮卡片"))
                 .setMessage(IslandLanguage.text(activity, "在系统设置中选择 Nosce Island，允许在其他应用上层显示，然后返回。"))
                 .setNegativeButton(IslandLanguage.text(activity, "取消"), null)
-                .setPositiveButton(IslandLanguage.text(activity, "打开系统设置"), (dialog, button) -> {
+                .setPositiveButton(IslandLanguage.text(activity, "打开系统设置"), (window, button) -> {
                     waitingForOverlayPermission = true;
                     try {
                         activity.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                                 Uri.parse("package:" + activity.getPackageName())));
                     } catch (ActivityNotFoundException error) {
                         waitingForOverlayPermission = false;
+                        overlayActionFailed = true;
                         toast(IslandLanguage.text(activity, "请在系统设置中为 Nosce Island 开启悬浮窗权限"));
                     }
-                }).show();
+                }).create();
+        dialog.setOnDismissListener(ignored -> {
+            overlayPermissionDialog = false;
+            activity.refreshOverlayControls();
+        });
+        dialog.show();
     }
 
     private void startCard() {
         DisplayOptions.setOverlayEnabled(activity, true);
-        if (FloatingCardService.startFromActivity(activity)) {
-            setOverlayChecked(true);
-        } else {
-            DisplayOptions.setOverlayEnabled(activity, false);
-            setOverlayChecked(false);
-            toast(IslandLanguage.text(activity, "无法开启悬浮卡片，请检查悬浮窗权限"));
-        }
+        overlayActionFailed = !FloatingCardService.startFromActivity(activity);
+        if (overlayActionFailed) DisplayOptions.setOverlayEnabled(activity, false);
+        activity.refreshOverlayControls();
     }
 
     void reflectOverlay() {

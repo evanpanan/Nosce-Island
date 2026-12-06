@@ -13,26 +13,24 @@ import AppKit
             MacMainView(store: store).environmentObject(updates).environment(\.locale, locale).preferredColorScheme(store.colorScheme)
                 .frame(minWidth: 750, minHeight: 480).task { startWatching() }
         }.defaultSize(width: 1050, height: 650)
-            .commands { CommandGroup(after: .appInfo) {
-                Button(tr("检查更新…", "Check for Updates…")) { Task { await updates.check(manual: true) } }.disabled(updates.checking)
-            }; CommandGroup(replacing: .appSettings) {
+            .commands { CommandGroup(replacing: .appSettings) {
                 Button(tr("设置…", "Settings…")) { openWindow(id: "preferences") }
                     .keyboardShortcut(",", modifiers: [.command])
             }; CommandGroup(after: .windowArrangement) {
                 Button(tr("显示／隐藏悬浮卡片", "Toggle floating card")) { store.floatingVisible.toggle() }.keyboardShortcut("f", modifiers: [.command, .shift])
             } }
-        MenuBarExtra { MacMenuView(store: store).environmentObject(updates).environment(\.locale, locale).preferredColorScheme(store.colorScheme).task { startWatching() } } label: {
+        MenuBarExtra { MacMenuView(store: store).environment(\.locale, locale).preferredColorScheme(store.colorScheme).task { startWatching() } } label: {
             // MenuBarExtra bridges a native title and icon, not an arbitrary HStack.
             // Keep symbol and price in one Text so the price cannot be dropped.
             Label {
-                Text(menuText + (updates.shouldShowBanner ? " ↑" : "")).monospacedDigit().fixedSize()
+                Text(menuText).monospacedDigit().fixedSize()
             } icon: {
                 Image(nsImage: menuIcon)
             }.labelStyle(.titleAndIcon)
-                .accessibilityLabel(menuText + ", " + menuHealth.label + (updates.shouldShowBanner ? tr("，有软件更新", ", update available") : "")).task { startWatching() }
+                .accessibilityLabel(menuText + ", " + menuHealth.label).task { startWatching() }
         }.menuBarExtraStyle(.window)
         Window(tr("Nosce Island 设置", "Nosce Island Settings"), id: "preferences") {
-            MacSettingsView(store: store).environmentObject(updates).environment(\.locale, locale).preferredColorScheme(store.colorScheme)
+            MacSettingsView(store: store).environment(\.locale, locale).preferredColorScheme(store.colorScheme)
         }.windowResizability(.contentSize)
     }
     private func startWatching() {
@@ -171,19 +169,11 @@ import AppKit
 // Checks published GitHub betas, with the website manifest as a fallback.
 @MainActor final class MacUpdateStore: ObservableObject {
     @Published private(set) var available: MacUpdateRelease?
-    @Published private(set) var checking = false
+    private var checking = false
     @Published private(set) var installing = false
     @Published private(set) var notice: String?
     @Published private(set) var transfer: MacUpdateTransfer?
     private var downloadID: UUID?
-    @Published private var deferredUntil = UserDefaults.standard.object(forKey: "mac.deferredUpdateUntil") as? Date
-    private var deferredVersion = UserDefaults.standard.string(forKey: "mac.deferredUpdate")
-
-    var shouldShowBanner: Bool {
-        guard let available else { return false }
-        return available.version != deferredVersion || Date() >= (deferredUntil ?? .distantPast)
-    }
-
     private var timer: Timer?
     private var activation: NSObjectProtocol?
     private var lastCheck: Date?
@@ -210,7 +200,7 @@ import AppKit
         await check()
     }
 
-    func check(manual: Bool = false) async {
+    private func check() async {
         guard !checking, !installing else { return }
         checking = true
         defer {
@@ -223,24 +213,14 @@ import AppKit
             let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
             let system = ProcessInfo.processInfo.operatingSystemVersion
             let newer = releases.filter { $0.isNewer(than: version, build: build) }
-            available = newer.first { $0.supports(system) }
-            if available != nil {
-                notice = nil
-            } else if let incompatible = newer.first {
-                notice = tr("新版需要 macOS ", "The update requires macOS ") + incompatible.minimum_macos
-            } else {
-                notice = lastCheckFailed ? unavailableNotice : tr("已是最新版本", "You're up to date")
-            }
+            guard !installing else { return }
+            let release = newer.first { $0.supports(system) && $0.updateArchive != nil }
+            if release?.version != available?.version { notice = nil }
+            available = release
         } catch {
-            // Keep an already discovered update visible during a transient outage.
+            // A transient outage should leave an already-discovered update actionable.
             lastCheckFailed = true
-            notice = unavailableNotice
         }
-        if manual { showResult() }
-    }
-
-    private var unavailableNotice: String {
-        tr("暂时无法检查更新，请稍后重试。", "Couldn't check for updates. Try again later.")
     }
 
     private func fetchReleases() async throws -> [MacUpdateRelease] {
@@ -251,7 +231,6 @@ import AppKit
             return releases
         } catch {
             lastCheckFailed = true
-            if let available { return [available] }
             let data = try await fetch(Self.manifestURL, limit: 65536)
             let release = try JSONDecoder().decode(MacUpdateRelease.self, from: data)
             guard release.downloadURL != nil else { throw URLError(.badServerResponse) }
@@ -269,17 +248,8 @@ import AppKit
         return data
     }
 
-    func deferUpdate() {
-        guard let version = available?.version else { return }
-        deferredVersion = version
-        let until = Date().addingTimeInterval(24 * 60 * 60)
-        deferredUntil = until
-        UserDefaults.standard.set(version, forKey: "mac.deferredUpdate")
-        UserDefaults.standard.set(until, forKey: "mac.deferredUpdateUntil")
-    }
-
     func install() async {
-        guard !installing, !checking, let release = available,
+        guard !installing, let release = available,
               let bundleID = Bundle.main.bundleIdentifier else { return }
         guard release.updateArchive != nil else {
             notice = tr("此版本的应用内更新包尚未就绪。", "The in-app update is not ready yet.")
@@ -363,21 +333,4 @@ import AppKit
         return response == .OK ? panel.url : nil
     }
 
-    private func showResult() {
-        let alert = NSAlert()
-        if let release = available {
-            alert.messageText = tr("发现新版本 ", "Update available: ") + release.version
-            alert.informativeText = tr("更新会在 Nosce Island 内下载和验证，安装完成后重新打开。", "Nosce Island will download and verify the update, then reopen after installation.")
-            alert.addButton(withTitle: tr("安装更新", "Install Update"))
-            alert.addButton(withTitle: tr("稍后", "Later"))
-        } else {
-            alert.messageText = notice ?? tr("已是最新版本", "You're up to date")
-            alert.addButton(withTitle: tr("好", "OK"))
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        let result = alert.runModal()
-        guard available != nil else { return }
-        if result == .alertFirstButtonReturn { Task { await install() } }
-        if result == .alertSecondButtonReturn { deferUpdate() }
-    }
 }

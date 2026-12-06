@@ -25,6 +25,7 @@ import ServiceManagement
     @Published var loginEnabled = SMAppService.mainApp.status == .enabled
     @Published var loginNotice: String?
     @Published var actionNotice: String?
+    @Published private(set) var removal: WatchlistRemoval?
     private let api = NosceAPI()
     lazy var commerce: CommerceStore = {
         let commerce = CommerceStore(api: api)
@@ -119,12 +120,40 @@ import ServiceManagement
         defaults.set(floatingOpacity, forKey: "mac.floatingOpacity")
     }
     func toggle(_ item: Instrument) {
+        let index = watchlist.ids.firstIndex(of: item.id)
+        let previousCount = watchlist.ids.count
         var next = watchlist
         guard next.toggle(item.id, isPro: isPro) else {
-            actionNotice = tr("免费版最多 3 个自选，Pro 最多 8 个。", "Free supports 3 watchlist assets; Pro supports 8."); return
+            if index == nil {
+                actionNotice = tr("免费版最多 3 个自选，Pro 最多 8 个。", "Free supports 3 watchlist assets; Pro supports 8.")
+            }
+            return
         }
         watchlist = next; saveSelection()
+        if let index {
+            removal = WatchlistRemoval(id: item.id, symbol: item.symbol, index: index, previousCount: previousCount)
+        } else if removal?.id == item.id {
+            removal = nil
+        }
     }
+
+    func undoRemoval() {
+        guard let removal else { return }
+        if let restored = removal.restoring(to: watchlist.ids, limit: isPro ? 8 : 3) {
+            watchlist = MacWatchlist(restored)
+            self.removal = nil
+            saveSelection()
+        } else if Date() >= removal.expiresAt {
+            self.removal = nil
+        } else {
+            actionNotice = tr("自选已满，请先移除一项", "Your watchlist is full. Remove another asset first.")
+        }
+    }
+
+    func dismissRemoval(_ removal: WatchlistRemoval) {
+        if self.removal == removal { self.removal = nil }
+    }
+
     func move(_ id: String, before target: String) { watchlist.move(id, before: target); saveSelection() }
     func move(_ id: String, onto target: String) {
         let previous = watchlist

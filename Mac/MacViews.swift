@@ -68,9 +68,12 @@ struct MacQuoteRow: View {
 
 struct MacMainView: View {
     @ObservedObject var store: MacMarketStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject private var updates: MacUpdateStore
     @State private var search = ""
     @State private var market = "All"
     @State private var dragging: String?
+    @State private var dropTarget: String?
     @State private var showMembership = false
     @State private var trendRange: MarketTrendRange = .quarterHour
     @State private var rightTab: RightTab = .watchlist
@@ -82,10 +85,27 @@ struct MacMainView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            MacUpdateBanner()
             HSplitView {
                 trendPane.frame(minWidth: 415, idealWidth: 660, maxWidth: .infinity)
                 instrumentsPane.frame(minWidth: 310, idealWidth: 355, maxWidth: 520)
+            }
+            if store.removal != nil || updates.available != nil {
+                Divider()
+                HStack(alignment: .center, spacing: 12) {
+                    if let removal = store.removal {
+                        HStack(spacing: 8) {
+                            Text(tr("已删除 ", "Removed ") + removal.symbol).lineLimit(1)
+                            Button(tr("撤销", "Undo")) { store.undoRemoval() }.buttonStyle(.borderless)
+                        }
+                        .task(id: removal) {
+                            do { try await Task.sleep(for: .seconds(max(0, removal.expiresAt.timeIntervalSinceNow))) }
+                            catch { return }
+                            store.dismissRemoval(removal)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    MacUpdateControl()
+                }.padding(.horizontal, 16).padding(.vertical, 8)
             }
         }.tint(MarketPalette.accent)
             .onAppear {
@@ -135,7 +155,8 @@ struct MacMainView: View {
 
             Divider()
             HStack(spacing: 8) {
-                Toggle(tr("悬浮卡片", "Floating card"), isOn: $store.floatingVisible).toggleStyle(.switch)
+                Toggle(store.floatingVisible ? tr("悬浮卡已开启", "Floating card is on") : tr("悬浮卡片", "Floating card"),
+                       isOn: $store.floatingVisible).toggleStyle(.switch)
                 Spacer(minLength: 0)
                 Button(store.isPro ? "Pro" : tr("查看 Pro", "View Pro")) { showMembership = true }
                 Button { openWindow(id: "preferences") } label: { Image(systemName: "slider.horizontal.3") }
@@ -180,13 +201,23 @@ struct MacMainView: View {
                     .contentShape(Rectangle())
                     .onTapGesture { store.requestTrend(item) }
                     .accessibilityAction(named: Text(tr("查看走势", "View trend"))) { store.requestTrend(item) }
-                    .onDrag { dragging = item.id; return NSItemProvider(object: item.id as NSString) }
-                    .onDrop(of: [UTType.text], isTargeted: nil) { providers in
+                    .padding(.top, showsInsertion(before: item.id) ? 10 : 0)
+                    .padding(.bottom, showsInsertion(after: item.id) ? 10 : 0)
+                    .onDrag {
+                        dragging = item.id
+                        return NSItemProvider(object: item.id as NSString)
+                    }
+                    .onDrop(of: [UTType.text], isTargeted: dropBinding(for: item.id)) { providers in
                         guard let source = dragging, source != item.id, let provider = providers.first else { return false }
                         dragging = nil
+                        dropTarget = nil
                         provider.loadObject(ofClass: NSString.self) { value, _ in
-                            guard let payload = value as? String, payload == source else { return }
-                            Task { @MainActor in store.move(source, onto: item.id) }
+                            guard let payload = value as? NSString, payload as String == source else { return }
+                            Task { @MainActor in
+                                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                                    store.move(source, onto: item.id)
+                                }
+                            }
                         }
                         return true
                     }
@@ -199,6 +230,28 @@ struct MacMainView: View {
                 }
             }.padding([.horizontal, .bottom], 12)
         }
+    }
+
+    private func dropBinding(for id: String) -> Binding<Bool> {
+        Binding(get: { dropTarget == id }, set: { inside in
+            guard dragging != nil, dragging != id else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                if inside { dropTarget = id }
+                else if dropTarget == id { dropTarget = nil }
+            }
+        })
+    }
+
+    private func showsInsertion(before id: String) -> Bool {
+        guard dropTarget == id, let dragging, let source = store.watchlist.ids.firstIndex(of: dragging),
+              let target = store.watchlist.ids.firstIndex(of: id) else { return false }
+        return source > target
+    }
+
+    private func showsInsertion(after id: String) -> Bool {
+        guard dropTarget == id, let dragging, let source = store.watchlist.ids.firstIndex(of: dragging),
+              let target = store.watchlist.ids.firstIndex(of: id) else { return false }
+        return source < target
     }
 
     private var marketPane: some View {
@@ -268,7 +321,6 @@ struct MacMenuView: View {
                     .buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
             } } }
                 .frame(height: min(CGFloat(store.activeItems.count) * 76, 360))
-            MacUpdateBanner()
             Divider()
             Toggle(tr("悬浮卡片", "Floating card"), isOn: $store.floatingVisible)
             HStack {
@@ -358,7 +410,6 @@ struct MacFloatingView: View {
 
 struct MacSettingsView: View {
     @AppStorage(IslandLanguage.preference) private var language = "system"
-    @EnvironmentObject private var updates: MacUpdateStore
     @ObservedObject var store: MacMarketStore
     var body: some View {
         Form {
@@ -393,11 +444,6 @@ struct MacSettingsView: View {
                 Text(tr("后台需授权这台 Mac 的编号。IEX 个人测试资格与 Pro 分开。", "Authorize this Mac's ID in the admin console. Personal IEX testing is separate from Pro.")).font(.caption).foregroundStyle(.secondary)
                 Button(tr("重新检查", "Check again")) { Task { await store.commerce.refresh(); store.reloadCatalog() } }
             }
-            Section(tr("软件更新", "Software Update")) {
-                MacUpdateBanner(alwaysVisible: true)
-                Button(updates.checking ? tr("正在检查…", "Checking…") : tr("检查更新…", "Check for Updates…")) { Task { await updates.check(manual: true) } }.disabled(updates.checking)
-                if let notice = updates.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
-            }
             Section { Text("Nosce Island · Mac " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")).font(.caption).foregroundStyle(.secondary) }
         }.formStyle(.grouped).frame(width: 480, height: 650).onAppear { store.refreshLoginStatus() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.refreshLoginStatus() }
@@ -428,61 +474,54 @@ struct MacMembershipView: View {
 }
 
 
-struct MacUpdateBanner: View {
+struct MacUpdateControl: View {
     @EnvironmentObject private var updates: MacUpdateStore
-    var alwaysVisible = false
 
     var body: some View {
-        if let release = updates.available, alwaysVisible || updates.shouldShowBanner || updates.installing {
-            VStack(alignment: .leading, spacing: 7) {
-                if let transfer = updates.transfer {
-                    downloadProgress(transfer)
-                } else {
-                    HStack(spacing: 10) {
-                        Image(systemName: "arrow.down.circle.fill").foregroundStyle(MarketPalette.accent)
-                        Text(tr("新版本 ", "Update ") + release.version).font(.callout.weight(.medium))
-                        Spacer(minLength: 4)
-                        if updates.installing {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            if !alwaysVisible {
-                                Button(tr("稍后", "Later")) { updates.deferUpdate() }.buttonStyle(.borderless).controlSize(.small)
-                            }
-                            Button(tr("安装更新", "Install Update")) { Task { await updates.install() } }
-                                .buttonStyle(.borderedProminent).controlSize(.small).disabled(updates.checking)
-                        }
-                    }
-                    if let notice = updates.notice {
-                        Text(notice).font(.caption).foregroundStyle(.secondary)
-                            .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                    }
+        if let release = updates.available {
+            if let transfer = updates.transfer {
+                downloadProgress(transfer).frame(width: 236)
+            } else if updates.installing {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(updates.notice ?? tr("正在安装并重启…", "Installing and restarting…"))
+                        .font(.callout).foregroundStyle(.secondary)
                 }
-            }.padding(12).background(MarketPalette.accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+            } else {
+                HStack(spacing: 8) {
+                    if let notice = updates.notice {
+                        Text(notice).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                    Button { Task { await updates.install() } } label: {
+                        Label(updates.notice == nil ? tr("更新", "Update") : tr("重试更新", "Retry update"),
+                              systemImage: "arrow.down.circle")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .help(tr("安装 Nosce Island \(release.version)", "Install Nosce Island \(release.version)"))
+                }
+            }
         }
     }
 
     private func downloadProgress(_ transfer: MacUpdateTransfer) -> some View {
         let label = tr("正在下载更新", "Downloading update")
-        let percentage = transfer.fraction.map { $0.formatted(.percent.precision(.fractionLength(0))) }
+        let percent = transfer.fraction.map { $0.formatted(.percent.precision(.fractionLength(0))) }
         let received = ByteCountFormatter.string(fromByteCount: transfer.received, countStyle: .file)
         let size = transfer.expected.map { received + " / " + ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? received
         let speed = transfer.bytesPerSecond.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) + "/s" }
-        return VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .top, spacing: 9) {
-                Image(systemName: "arrow.down.to.line").foregroundStyle(MarketPalette.accent)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text([label, percentage].compactMap { $0 }.joined(separator: " "))
-                        .font(.callout.weight(.semibold)).monospacedDigit()
-                    Text([size, speed].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text([label, percent].compactMap { $0 }.joined(separator: " ")).font(.caption.weight(.semibold))
+                Spacer(minLength: 4)
+                Text([size, speed].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
             if let fraction = transfer.fraction {
                 ProgressView(value: fraction).accessibilityLabel(label)
             } else {
                 ProgressView().accessibilityLabel(label)
             }
-        }.tint(MarketPalette.accent)
+        }.monospacedDigit().tint(MarketPalette.accent)
     }
 }

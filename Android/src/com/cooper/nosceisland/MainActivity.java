@@ -346,13 +346,12 @@ public final class MainActivity extends Activity {
         if (FloatingCardService.isRunning()) {
             FloatingCardService.disable(this);
         } else {
-            if (!Settings.canDrawOverlays(this)) switchScreen(Screen.SETTINGS);
             settingsPanel.enableOverlay();
         }
         refreshOverlayControls();
     }
 
-    private void refreshOverlayControls() {
+    void refreshOverlayControls() {
         updateOverlayButton();
         settingsPanel.reflectOverlay();
     }
@@ -360,7 +359,8 @@ public final class MainActivity extends Activity {
     private void updateOverlayButton() {
         if (overlayButton == null) return;
         boolean running = FloatingCardService.isRunning();
-        overlayButton.setText(running ? IslandLanguage.text(this, "隐藏悬浮卡片") : IslandLanguage.text(this, "显示悬浮卡片"));
+        overlayButton.setText(settingsPanel.overlayControlTitle(running));
+        overlayButton.setEnabled(!settingsPanel.overlayPermissionPending());
         overlayButton.setSelected(running);
         overlayButton.setMinHeight(ui.dp(51));
         overlayButton.setTextColor(running ? ui.ink : ui.dark ? 0xff143129 : Color.WHITE);

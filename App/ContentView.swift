@@ -4,6 +4,7 @@ import StoreKit
 struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject var store: MarketStore
     @EnvironmentObject var commerce: CommerceStore
     @State private var tab = 0
@@ -13,6 +14,7 @@ struct ContentView: View {
     @State private var market = "All"
     @State private var activityActionPending = false
     @State private var endingWatch = false
+    @State private var activityError: String?
     @State private var confirmDeletion = false
     @State private var deleting = false
     @State private var detailInstrument: Instrument?
@@ -21,12 +23,12 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            NavigationStack { dashboard }
-                .tabItem { Label(tr("自选", "Watchlist"), systemImage: "star") }.tag(0)
-            NavigationStack { instruments }
-                .tabItem { Label(tr("市场", "Markets"), systemImage: "chart.bar.xaxis") }.tag(1)
-            NavigationStack { settings }
-                .tabItem { Label(tr("设置", "Settings"), systemImage: "slider.horizontal.3") }.tag(2)
+            NavigationStack { dashboard.toolbar(.hidden, for: .tabBar) }.tag(0)
+            NavigationStack { instruments.toolbar(.hidden, for: .tabBar) }.tag(1)
+            NavigationStack { settings.toolbar(.hidden, for: .tabBar) }.tag(2)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            IslandTabBar(selection: $tab)
         }
         .onOpenURL { url in
             if url.scheme == "nosceisland", url.host == "watch" { tab = 0 }
@@ -75,7 +77,7 @@ struct ContentView: View {
                     }
                     .listRowInsets(EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 20))
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                }.onMove { store.moveSelected(from: $0, to: $1) }
+                }.onMove { commitMove(from: $0, to: $1) }
             } header: {
                 HStack {
                     Text(tr("我的自选", "Watchlist"))
@@ -102,24 +104,27 @@ struct ContentView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { watchControls }
     }
     private var watchControls: some View {
-        VStack(spacing: 10) {
-            if store.activityRunning {
-                Text(tr("灵动岛已开启", "Island is active"))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+        VStack(spacing: 8) {
+            watchlistUndo
             Button {
                 guard !activityActionPending else { return }
+                activityError = nil
                 endingWatch = store.activityRunning
                 activityActionPending = true
                 Task {
                     defer { activityActionPending = false }
-                    if store.activityRunning { await store.endActivity() } else { await store.startActivity() }
+                    if endingWatch {
+                        await store.endActivity()
+                    } else {
+                        await store.startActivity(reportInline: true)
+                        if !store.activityRunning { activityError = store.lastActivityResult }
+                    }
                 }
             } label: {
                 HStack(spacing: 8) {
-                    if store.activityStarting || activityActionPending { ProgressView().tint(store.activityRunning ? Color.primary : (colorScheme == .light ? .white : .black)) }
-                    else { Image(systemName: store.activityRunning ? "stop.circle" : "waveform.path") }
-                    Text(activityActionPending ? (endingWatch ? tr("正在结束…", "Stopping…") : tr("正在开启…", "Starting…")) : (store.activityRunning ? tr("结束盯盘", "Stop watching") : tr("显示到灵动岛", "Show on Dynamic Island")))
+                    if activityActionPending { ProgressView().tint(store.activityRunning ? Color.primary : (colorScheme == .light ? .white : .black)) }
+                    else { Image(systemName: store.activityRunning ? "checkmark.circle.fill" : "waveform.path") }
+                    Text(activityControlTitle)
                 }.font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12)
             }
             .buttonStyle(.borderedProminent)
@@ -127,13 +132,46 @@ struct ContentView: View {
             .foregroundStyle(store.activityRunning ? Color.primary : (colorScheme == .light ? .white : .black))
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .disabled(store.activityStarting || activityActionPending)
-        }.padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity).background(.regularMaterial)
+            if let activityError {
+                Text(activityError).font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }.padding(.horizontal, 20).padding(.vertical, 10).frame(maxWidth: .infinity).background(.regularMaterial)
+    }
+
+    private var activityControlTitle: String {
+        if activityActionPending {
+            return endingWatch ? tr("正在结束…", "Stopping…") : tr("正在开启…", "Starting…")
+        }
+        if store.activityRunning { return tr("灵动岛已开启 · 结束盯盘", "Island active · Stop watching") }
+        if activityError != nil { return tr("重试开启灵动岛", "Retry starting Dynamic Island") }
+        return tr("显示到灵动岛", "Show on Dynamic Island")
+    }
+
+    @ViewBuilder private var watchlistUndo: some View {
+        if let removal = store.removal {
+            HStack {
+                Text(tr("已删除 ", "Removed ") + removal.symbol).lineLimit(1)
+                Spacer(minLength: 8)
+                Button(tr("撤销", "Undo")) { store.undoRemoval() }
+                    .buttonStyle(.borderless).disabled(store.activityStarting)
+                    .padding(.vertical, 5)
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 12).padding(.vertical, 5)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .task(id: removal) {
+                do { try await Task.sleep(for: .seconds(max(0, removal.expiresAt.timeIntervalSinceNow))) }
+                catch { return }
+                store.dismissRemoval(removal)
+            }
+        }
     }
     private func watchlistActions<Row: View>(_ item: Instrument, includeSaved: Bool = false, @ViewBuilder row: () -> Row) -> some View {
         let ids = includeSaved ? store.selected : store.activeSelected
         return row()
             .moveDisabled(store.activityStarting)
-            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 if !store.activityStarting && store.selected.count > 1 {
                     Button(role: .destructive) { store.toggle(item) } label: {
                         Label(tr("删除", "Remove"), systemImage: "trash")
@@ -230,6 +268,9 @@ struct ContentView: View {
             selectedAssetsSection
             availableAssetsSection
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            watchlistUndo.padding(.horizontal, 20)
+        }
         .navigationTitle(tr("市场", "Markets"))
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: tr("搜索代码或名称", "Symbol or name"))
         .scrollDismissesKeyboard(.interactively)
@@ -259,11 +300,17 @@ struct ContentView: View {
             }
         }
     }
+    private func commitMove(from offsets: IndexSet, to destination: Int) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.86)) {
+            store.moveSelected(from: offsets, to: destination)
+        }
+    }
+
     private func moveAsset(_ id: String, by delta: Int) {
         guard let index = store.selected.firstIndex(of: id) else { return }
         let target = index + delta
         guard store.selected.indices.contains(target) else { return }
-        store.moveSelected(from: IndexSet(integer: index), to: delta > 0 ? target + 1 : target)
+        commitMove(from: IndexSet(integer: index), to: delta > 0 ? target + 1 : target)
     }
     private var selectedAssetsSection: some View {
         Section {
@@ -271,7 +318,7 @@ struct ContentView: View {
                 watchlistActions(item, includeSaved: true) {
                     assetTrendButton(item, saved: true)
                 }.padding(.vertical, 2)
-            }.onMove { store.moveSelected(from: $0, to: $1) }
+            }.onMove { commitMove(from: $0, to: $1) }
         } header: { Text(tr("我的自选", "My watchlist") + " · \(store.activeSelected.count)/\(store.watchlistLimit)") }
           footer: { Text(store.isPro ? tr("灵动岛与小组件按此顺序显示。", "The Island and widgets follow this order.") : tr("第一位显示在灵动岛和小号小组件。", "The first asset appears in the Island and small widget.")) }
     }
@@ -625,5 +672,61 @@ private struct AssetLogo: View {
                 }
             }
         }.frame(width: 30, height: 30).clipShape(Circle()).accessibilityHidden(true)
+    }
+}
+
+private struct IslandTabBar: View {
+    @Binding var selection: Int
+    @GestureState private var fingerX: CGFloat?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
+
+    private var labels: [(String, String)] {
+        [(tr("自选", "Watchlist"), "star"), (tr("市场", "Markets"), "chart.bar.xaxis"),
+         (tr("设置", "Settings"), "slider.horizontal.3")]
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let cell = geometry.size.width / CGFloat(labels.count)
+            let settled = (CGFloat(selection) + 0.5) * cell
+            let center = min(geometry.size.width - cell / 2, max(cell / 2, fingerX ?? settled))
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(scheme == .dark ? Color.white.opacity(0.13) : Color.black.opacity(0.075))
+                    .frame(width: cell - 8 + (fingerX == nil || reduceMotion ? 0 : 7), height: 45)
+                    .position(x: center, y: geometry.size.height / 2)
+                    .allowsHitTesting(false)
+                HStack(spacing: 0) {
+                    ForEach(labels.indices, id: \.self) { index in
+                        let title = labels[index]
+                        Button { selection = index } label: {
+                            VStack(spacing: 3) {
+                                Image(systemName: title.1).font(.system(size: 16, weight: .semibold))
+                                Text(title.0).font(.caption2.weight(.medium)).lineLimit(1)
+                            }
+                            .foregroundStyle(selection == index ? Color.primary : Color.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(title.0)
+                        .accessibilityAddTraits(selection == index ? .isSelected : [])
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .highPriorityGesture(DragGesture(minimumDistance: 8)
+                .updating($fingerX) { value, state, _ in state = value.location.x }
+                .onEnded { value in
+                    guard cell > 0 else { return }
+                    selection = max(0, min(labels.count - 1, Int(value.location.x / cell)))
+                })
+            .animation(reduceMotion || fingerX != nil ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: center)
+        }
+        .frame(height: 51)
+        .padding(.horizontal, 18)
+        .padding(.bottom, 3)
+        .background(.regularMaterial)
     }
 }

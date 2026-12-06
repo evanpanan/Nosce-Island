@@ -389,5 +389,14 @@
   "收盘时间": {"en": "Close time", "fr": "Heure de clôture", "ko": "마감 시간", "es": "Hora de cierre"},
   "价格": {"en": "Price", "fr": "Prix", "ko": "가격", "es": "Precio"},
   "{0} {1} K 线图": {"en": "{0} candlestick chart for {1}", "fr": "Bougies de {0} sur {1}", "ko": "{0} {1} 캔들 차트", "es": "Velas de {0} en {1}"},
-  "等待确认安装位置…": {"en": "Waiting for installation permission…", "fr": "Autorisation d’installation en attente…", "ko": "설치 위치 확인 대기 중…", "es": "Esperando permiso de instalación…"}
+  "等待确认安装位置…": {"en": "Waiting for installation permission…", "fr": "Autorisation d’installation en attente…", "ko": "설치 위치 확인 대기 중…", "es": "Esperando permiso de instalación…"},
+  "更新": {"en": "Update", "fr": "Mettre à jour", "ko": "업데이트", "es": "Actualizar"},
+  "重试更新": {"en": "Retry update", "fr": "Réessayer la mise à jour", "ko": "업데이트 다시 시도", "es": "Reintentar actualización"},
+  "安装 Nosce Island {0}": {"en": "Install Nosce Island {0}", "fr": "Installer Nosce Island {0}", "ko": "Nosce Island {0} 설치", "es": "Instalar Nosce Island {0}"},
+  "悬浮卡已开启": {"en": "Floating card is on", "fr": "Fenêtre flottante activée", "ko": "플로팅 카드 켜짐", "es": "Ventana flotante activada"},
+  "等待悬浮窗权限…": {"en": "Waiting for overlay permission…", "fr": "Autorisation de superposition en attente…", "ko": "오버레이 권한 대기 중…", "es": "Esperando permiso de superposición…"},
+  "重试开启悬浮窗": {"en": "Retry opening floating card", "fr": "Réessayer d’ouvrir la fenêtre flottante", "ko": "플로팅 카드 다시 열기", "es": "Reintentar abrir la ventana flotante"},
+  "下载或校验失败，请重试": {"en": "Download or verification failed. Try again.", "fr": "Le téléchargement ou la vérification a échoué. Réessayez.", "ko": "다운로드 또는 확인에 실패했습니다. 다시 시도하세요.", "es": "La descarga o verificación falló. Inténtalo de nuevo."},
+  "灵动岛已开启 · 结束盯盘": {"en": "Island active · Stop watching", "fr": "Dynamic Island activée · Arrêter le suivi", "ko": "다이내믹 아일랜드 켜짐 · 추적 종료", "es": "Isla Dinámica activa · Detener seguimiento"},
+  "重试开启灵动岛": {"en": "Retry starting Dynamic Island", "fr": "Réessayer d’activer Dynamic Island", "ko": "다이내믹 아일랜드 다시 켜기", "es": "Reintentar activar Isla Dinámica"}
 }

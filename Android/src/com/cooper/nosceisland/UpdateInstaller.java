@@ -27,7 +27,13 @@ public final class UpdateInstaller extends BroadcastReceiver {
         AndroidUpdates.installResult(context, intent);
     }
 
-    static int prepare(Context context, AndroidUpdates.Release release, AtomicBoolean cancelled) throws Exception {
+    interface DownloadProgress {
+        // A negative received count marks the verification step.
+        void changed(int received, int expected);
+    }
+
+    static int prepare(Context context, AndroidUpdates.Release release, AtomicBoolean cancelled,
+                       DownloadProgress progress) throws Exception {
         PackageInstaller installer = context.getPackageManager().getPackageInstaller();
         // Remove a partial session left by a killed download. Committed sessions belong to the system.
         for (PackageInstaller.SessionInfo previous : installer.getMySessions()) {
@@ -36,7 +42,7 @@ public final class UpdateInstaller extends BroadcastReceiver {
         File file = new File(context.getCacheDir(), FILE);
         int id = -1;
         try {
-            download(release, file, cancelled);
+            download(release, file, cancelled, progress);
             PackageInfo archive = context.getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(), 0);
             PackageInfo current = AndroidUpdates.installedPackage(context);
             if (archive == null || current == null || !context.getPackageName().equals(archive.packageName)
@@ -57,7 +63,7 @@ public final class UpdateInstaller extends BroadcastReceiver {
             try (PackageInstaller.Session session = installer.openSession(id);
                     InputStream source = new FileInputStream(file);
                     OutputStream target = session.openWrite("base.apk", 0, file.length())) {
-                transfer(source, target, cancelled, null);
+                transfer(source, target, cancelled, null, null, -1);
                 session.fsync(target);
             }
             return id;
@@ -69,7 +75,8 @@ public final class UpdateInstaller extends BroadcastReceiver {
         }
     }
 
-    private static void download(AndroidUpdates.Release release, File output, AtomicBoolean cancelled) throws Exception {
+    private static void download(AndroidUpdates.Release release, File output, AtomicBoolean cancelled,
+                                 DownloadProgress progress) throws Exception {
         HttpURLConnection connection = AndroidUpdates.connect(release.path);
         try {
             if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) throw new IOException("APK unavailable");
@@ -77,8 +84,9 @@ public final class UpdateInstaller extends BroadcastReceiver {
             if (length > MAX_APK_BYTES) throw new IOException("Oversized APK");
             MessageDigest hash = MessageDigest.getInstance("SHA-256");
             try (InputStream input = connection.getInputStream(); OutputStream target = new FileOutputStream(output)) {
-                transfer(input, target, cancelled, hash);
+                transfer(input, target, cancelled, hash, progress, length);
             }
+            progress.changed(-1, length);
             byte[] expected = new byte[32];
             for (int i = 0; i < expected.length; i++) {
                 expected[i] = (byte) Integer.parseInt(release.digest.substring(i * 2, i * 2 + 2), 16);
@@ -91,14 +99,22 @@ public final class UpdateInstaller extends BroadcastReceiver {
     }
 
     private static void transfer(InputStream source, OutputStream target, AtomicBoolean cancelled,
-                                 MessageDigest digest) throws IOException {
+                                 MessageDigest digest, DownloadProgress progress, int expected) throws IOException {
         byte[] buffer = new byte[32_768];
         int total = 0;
+        long lastProgress = 0;
         for (int length; (length = source.read(buffer)) != -1;) {
             total += length;
             if (cancelled.get() || total > MAX_APK_BYTES) throw new IOException("Transfer stopped");
             target.write(buffer, 0, length);
             if (digest != null) digest.update(buffer, 0, length);
+            if (progress != null) {
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (now - lastProgress >= 150 || total == expected) {
+                    progress.changed(total, expected);
+                    lastProgress = now;
+                }
+            }
         }
     }
 

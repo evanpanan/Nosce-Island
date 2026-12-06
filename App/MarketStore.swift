@@ -19,6 +19,7 @@ import WidgetKit
     private var membershipRefreshTask: Task<Void, Never>?
     @Published var activityRunning = false
     @Published var activityStarting = false
+    @Published private(set) var removal: WatchlistRemoval?
     @Published var lastActivityResult = tr("尚未开启盯盘", "Watching is not active")
     @Published var lastActivityID = "—"
     @Published var lastActivityState = "none"
@@ -184,27 +185,52 @@ import WidgetKit
     }
     func toggle(_ item: Instrument) {
         guard !activityStarting else { return }
-        let previous = selected
-        let before = activityIDs
-        if selected.contains(item.id) {
-            guard selected.count > 1 else { return }
-            selected.removeAll { $0 == item.id }
+        var next = selected
+        let index = next.firstIndex(of: item.id)
+        let previousCount = next.count
+        if let index {
+            guard next.count > 1 else { return }
+            next.remove(at: index)
         } else {
-            guard selected.count < watchlistLimit else {
+            guard next.count < watchlistLimit else {
                 if !isPro { showPro = true } else { message = tr("Pro 最多关注 8 个资产。", "Pro supports up to 8 instruments.") }
                 return
             }
-            selected.append(item.id)
+            next.append(item.id)
         }
-        guard activitySelectionAllowed(activityIDs) else {
-            selected = previous
+        guard applySelection(next) else { return }
+        if let index {
+            removal = WatchlistRemoval(id: item.id, symbol: item.symbol, index: index, previousCount: previousCount)
+        } else if removal?.id == item.id {
+            removal = nil
+        }
+    }
+
+    func undoRemoval() {
+        guard !activityStarting, let removal else { return }
+        guard let restored = removal.restoring(to: selected, limit: watchlistLimit) else {
+            if Date() >= removal.expiresAt { self.removal = nil }
+            else { message = tr("自选已满，请先移除一项", "Your watchlist is full. Remove another asset first.") }
             return
         }
-        UserDefaults.standard.set(selected, forKey: "selectedServerV1")
+        if applySelection(restored) { self.removal = nil }
+    }
+
+    func dismissRemoval(_ removal: WatchlistRemoval) {
+        if self.removal == removal { self.removal = nil }
+    }
+
+    private func applySelection(_ next: [String]) -> Bool {
+        guard activitySelectionAllowed(access.displayIDs(in: next)) else { return false }
+        let before = activityIDs
+        selected = next
+        UserDefaults.standard.set(next, forKey: "selectedServerV1")
         syncWidgets(force: true)
         if foreground { startRefreshing() }
         if before != activityIDs { Task { await updateActivity() } }
+        return true
     }
+
     func moveSelected(from offsets: IndexSet, to destination: Int) {
         guard !activityStarting else { return }
         let next = WatchlistOrder.moving(selected, from: offsets, to: destination)
@@ -481,14 +507,19 @@ import WidgetKit
             }
         }
     }
-    func startActivity() async {
+    func startActivity(reportInline: Bool = false) async {
         guard !activityStarting else { return }
         activityStarting = true
         defer { activityStarting = false }
+        func fail(_ text: String) {
+            lastActivityResult = text
+            if !reportInline { message = text }
+        }
         do {
             guard UIApplication.shared.applicationState == .active,
                   ActivityAuthorizationInfo().areActivitiesEnabled else {
-                message = tr("请在 App 前台开启盯盘，并允许实时活动。", "Start in the foreground and allow Live Activities."); return
+                fail(tr("请在 App 前台开启盯盘，并允许实时活动。", "Start in the foreground and allow Live Activities."))
+                return
             }
             syncActivityState()
             if activityRunning { return }
@@ -506,7 +537,8 @@ import WidgetKit
                 }
             }
             guard islandQuotes.count == activityIDs.count, islandQuotes.allSatisfy({ !$0.isStale(at: Date()) }) else {
-                message = tr("请等待全部已选资产的有效报价。", "Wait for valid quotes for all selected instruments."); return
+                fail(tr("请等待全部已选资产的有效报价。", "Wait for valid quotes for all selected instruments."))
+                return
             }
             let state = MarketActivityAttributes.ContentState(quotes: islandQuotes, redUp: redUp, foregroundOnly: !remoteUpdates)
             finishRegistrationBackgroundTask()
@@ -523,7 +555,10 @@ import WidgetKit
                 ? tr("灵动岛已开启，正在连接后台更新。", "Dynamic Island started. Connecting background updates.")
                 : tr("灵动岛已开启。返回桌面查看；App 离开前台后暂停更新，返回后继续。", "Dynamic Island started. View it on Home; updates pause when the app leaves the foreground and resume when you return.")
             scheduleLocalActivityUpdate()
-        } catch { finishRegistrationBackgroundTask(); message = error.localizedDescription; lastActivityResult = error.localizedDescription }
+        } catch {
+            finishRegistrationBackgroundTask()
+            fail(error.localizedDescription)
+        }
     }
     private func scheduleLocalActivityUpdate() {
         guard let activity = observed, running(activity), activity.content.state.foregroundOnly else { return }
