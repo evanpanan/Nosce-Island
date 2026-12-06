@@ -20,30 +20,24 @@
     }
   }
 
-  function updateLinks() {
-    for (const link of links) {
-      link.search = location.search;
-      link.hash = location.hash;
-    }
-  }
   for (const link of links) {
+    // A previous in-page download click can leave a hash even after scrolling back to the header.
+    link.search = location.search;
     link.addEventListener('click', event => {
       try { localStorage.setItem(preference, link.hreflang.toLowerCase().split('-')[0]); }
       catch { /* The links still work when storage is unavailable. */ }
       if (link.pathname === location.pathname && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
         event.preventDefault();
         menu.open = false;
-        menu.querySelector('summary').focus();
+        menu.querySelector('summary').focus({ preventScroll: true });
       }
     });
   }
-  updateLinks();
-  window.addEventListener('hashchange', updateLinks);
   menu.addEventListener('keydown', event => {
     if (event.key === 'Escape' && menu.open) {
       event.preventDefault();
       menu.open = false;
-      menu.querySelector('summary').focus();
+      menu.querySelector('summary').focus({ preventScroll: true });
     }
   });
   document.addEventListener('click', event => {

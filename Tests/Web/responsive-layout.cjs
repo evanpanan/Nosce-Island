@@ -15,10 +15,10 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
   ios:width===430?'https://testflight.apple.com/join/fixture':null,
   android:width===1024?'https://example.com/official-android.apk':null,
   privacy:width===430?'https://example.com/privacy':null,
-  terms:'javascript:alert(1)'}});if(p.startsWith('/api/'))return route.fulfill({json:{}});let file=path.join(__dirname,'../../public',p==='/'?'index.html':p);if(!fs.existsSync(file))return route.abort();return route.fulfill({path:file});};
+  terms:'javascript:alert(1)'}});if(p.startsWith('/api/'))return route.fulfill({json:{}});let file=path.join(__dirname,'../../public',p.endsWith('/')?p+'index.html':p);if(!fs.existsSync(file))return route.abort();return route.fulfill({path:file});};
  await page.routeWebSocket('wss://api.hyperliquid.xyz/ws',()=>{});
  await page.route('**/*',serve);
- await page.goto('http://nosce.test');
+ await page.goto('http://nosce.test/?source=test');
  assert.equal(await page.locator('main > section').first().getAttribute('id'),mobile?'phone':'mac');
  assert.equal(await page.locator('h1').count(),1);
  assert.equal(await page.locator('.nav-download').getAttribute('href'),'#download');
@@ -27,8 +27,26 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
  await globe.click();
  assert.equal(await globe.locator('svg').evaluate(svg=>getComputedStyle(svg).transform),'none');
  assert.equal(await page.locator('.site-languages a[aria-current=page]').getAttribute('hreflang'),'zh-CN');
+ const languageOption=page.locator('.site-languages a[aria-current=page]');
+ const background=node=>getComputedStyle(node).backgroundColor;
+ assert.equal(await globe.evaluate(background),'rgba(0, 0, 0, 0)');
+ assert.equal(await languageOption.evaluate(background),'rgba(0, 0, 0, 0)');
  await page.keyboard.press('Escape');
  assert.equal(await page.locator('.site-languages').getAttribute('open'),null);
+ if(width===390||width===1440){
+  await page.locator('.nav-download').click();
+  assert.equal(new URL(page.url()).hash,'#download');
+  await page.evaluate(()=>{window.scrollTo({top:0,behavior:'instant'});});
+  await globe.click();
+  await page.locator('.site-languages a[hreflang^=fr]').click();
+  await page.waitForURL('http://nosce.test/fr/?source=test');
+  assert.equal(await page.evaluate(()=>window.scrollY),0);
+  assert.equal(await page.locator('html').getAttribute('lang'),'fr-FR');
+  await page.locator('.nav-download').click();
+  await page.waitForURL('http://nosce.test/fr/?source=test#download');
+  await page.waitForFunction(()=>document.querySelector('#download').getBoundingClientRect().top<110);
+  await page.goto('http://nosce.test/zh/');
+ }
  assert(await page.locator('#android-phone-download').isVisible());
  if(width===1024){
   await page.waitForFunction(()=>document.getElementById('android-phone-download').href==='https://example.com/official-android.apk');

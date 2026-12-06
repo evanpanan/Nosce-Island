@@ -363,13 +363,15 @@
 .nav nav a{white-space:nowrap}
 /* Mirror the NOSCE globe control in Island's light palette. */
 .site-languages{position:relative;z-index:5;color:var(--ink)}
-.site-languages summary{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid transparent;border-radius:50%;list-style:none;cursor:pointer}
+.site-languages summary{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid transparent;border-radius:50%;list-style:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .site-languages summary::-webkit-details-marker{display:none}
 .site-languages summary svg{width:21px;height:21px}
-.site-languages[open] summary,.site-languages summary:hover{background:#e4ebe0;border-color:#d5dfd4}
+.site-languages summary:hover,.site-languages summary:active{color:var(--green)}
+.site-languages summary:active svg{scale:.88}
 .site-languages ul{position:absolute;right:0;top:100%;min-width:166px;margin:8px 0 0;padding:6px;list-style:none;border:1px solid #d1dcd0;border-radius:14px;background:#f8faf4f7;box-shadow:0 12px 26px #172f2924;backdrop-filter:blur(16px)}
-.site-languages li a{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:39px;padding:8px 11px;border-radius:9px;color:var(--muted);line-height:1.2;font-size:14px;white-space:nowrap}
-.site-languages li a:hover,.site-languages li a[aria-current=page]{background:#e6eee2;color:var(--ink)}
+.site-languages li a{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:39px;padding:8px 11px;border-radius:9px;color:var(--muted);line-height:1.2;font-size:14px;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.site-languages li a:hover,.site-languages li a[aria-current=page]{color:var(--ink)}
+.site-languages li a:active{color:var(--green);opacity:.72}
 .site-languages li a[aria-current=page]::after{content:"";width:8px;height:5px;margin:0 2px 3px 0;border-left:2px solid var(--green);border-bottom:2px solid var(--green);transform:rotate(-45deg)}
 .site-languages summary:focus-visible,.site-languages a:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .member-plan-label{font-size:28px;letter-spacing:-.02em}
