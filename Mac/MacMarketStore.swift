@@ -52,10 +52,9 @@ import ServiceManagement
     }
     var activeIDs: [String] { watchlist.active(isPro: isPro) }
     var activeItems: [Instrument] { activeIDs.map(instrument) }
-    var displayItems: [Instrument] { watchlist.display(isPro: isPro).map(instrument) }
     var savedItems: [Instrument] { watchlist.ids.map(instrument) }
     var primary: Instrument {
-        let items = displayItems
+        let items = activeItems
         let index = isPro && rotate ? Int(now.timeIntervalSince1970 / 6) % max(items.count, 1) : 0
         return items.isEmpty ? Instrument(id: "hl:BTC") : items[index]
     }

@@ -9,7 +9,6 @@ struct MacWatchlist: Codable, Equatable {
         if ids.isEmpty { ids = ["hl:BTC"] }
     }
     func active(isPro: Bool) -> [String] { Array(ids.prefix(isPro ? 8 : 3)) }
-    func display(isPro: Bool) -> [String] { Array(active(isPro: isPro).prefix(isPro ? 8 : 1)) }
     mutating func toggle(_ id: String, isPro: Bool) -> Bool {
         if let index = ids.firstIndex(of: id) {
             guard ids.count > 1 else { return false }

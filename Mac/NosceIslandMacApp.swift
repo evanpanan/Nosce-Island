@@ -13,7 +13,9 @@ import AppKit
         Window("Nosce Island", id: "watchlist") {
             MacMainView(store: store, rightTab: $rightTab).environmentObject(updates)
                 .environment(\.locale, locale).preferredColorScheme(store.colorScheme)
-                .frame(minWidth: 850, minHeight: 525).task { startWatching() }
+                .frame(minWidth: 850, minHeight: 525)
+                .background(MainWindowFrame())
+                .task { startWatching() }
         }.defaultSize(width: 1180, height: 700)
             .commands { CommandGroup(replacing: .appSettings) {
                 Button(tr("设置…", "Settings…")) { showMain(.settings) }
@@ -89,6 +91,24 @@ import AppKit
     }
 }
 
+private struct MainWindowFrame: NSViewRepresentable {
+    func makeNSView(context: Context) -> FrameView { FrameView() }
+    func updateNSView(_ view: FrameView, context: Context) {}
+
+    final class FrameView: NSView {
+        private weak var configuredWindow: NSWindow?
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            super.viewWillMove(toWindow: newWindow)
+            guard let newWindow, configuredWindow !== newWindow else { return }
+            configuredWindow = newWindow
+            let name = "NosceIslandMainWindow"
+            if !newWindow.isVisible { newWindow.setFrameUsingName(name) }
+            newWindow.setFrameAutosaveName(name)
+        }
+    }
+}
+
 @MainActor final class MacAppDelegate: NSObject, NSApplicationDelegate {
     weak var store: MacMarketStore?
     private let appURL = Bundle.main.bundleURL.resolvingSymlinksInPath()
@@ -137,7 +157,7 @@ import AppKit
     func update() {
         guard let store else { return }
         if !store.floatingVisible { panel?.orderOut(nil); return }
-        let count = store.displayItems.count
+        let count = store.activeItems.count
         if panel == nil {
             let window = NSPanel(contentRect: NSRect(x: 160, y: 220, width: MacFloatingView.width,
                                                      height: MacFloatingView.contentHeight(for: count)),
@@ -152,13 +172,14 @@ import AppKit
             let content = NSHostingView(rootView: MacFloatingView(store: store))
             content.sizingOptions = []
             window.contentView = content
-            let restoredLegacyFrame = !window.setFrameUsingName(frameName) && window.setFrameUsingName("NosceIslandFloatingCard")
-            fitContents(of: window, rows: count, resetWidth: restoredLegacyFrame, display: false)
+            let restoredFrame = window.setFrameUsingName(frameName)
+            let restoredLegacyFrame = !restoredFrame && window.setFrameUsingName("NosceIslandFloatingCard")
             window.setFrameAutosaveName(frameName)
+            fitContents(of: window, rows: count, keepHeight: restoredFrame, resetWidth: restoredLegacyFrame, display: false)
             displayedRows = count
             panel = window
         } else if let window = panel, count != displayedRows {
-            fitContents(of: window, rows: count, display: true)
+            fitContents(of: window, rows: count, keepHeight: count > displayedRows, display: true)
             displayedRows = count
         }
         panel?.level = store.floatingPinned ? .floating : .normal
@@ -169,15 +190,16 @@ import AppKit
         panel?.orderFrontRegardless()
     }
 
-    private func fitContents(of window: NSPanel, rows: Int, resetWidth: Bool = false, display: Bool) {
+    private func fitContents(of window: NSPanel, rows: Int, keepHeight: Bool, resetWidth: Bool = false, display: Bool) {
         var frame = window.frame
         var content = window.contentRect(forFrameRect: frame)
         if resetWidth { content.size.width = MacFloatingView.width }
-        content.size.height = MacFloatingView.contentHeight(for: rows)
+        let requiredHeight = MacFloatingView.contentHeight(for: rows)
+        content.size.height = keepHeight ? max(content.height, requiredHeight) : requiredHeight
         let size = window.frameRect(forContentRect: content).size
         frame.origin.y = frame.maxY - size.height
         frame.size = size
-        window.setFrame(window.constrainFrameRect(frame, to: window.screen), display: display)
+        if frame != window.frame { window.setFrame(window.constrainFrameRect(frame, to: window.screen), display: display) }
     }
 
     func windowWillClose(_ notification: Notification) { store?.floatingVisible = false }
@@ -291,10 +313,18 @@ import AppKit
         guard !installing, let ready else { return }
         installing = true
         notice = tr("正在安装并重启…", "Installing and restarting…")
-        defer { installing = false }
+        let shouldRestoreVisibility = !NSApp.isHidden
+        var didRelaunch = false
+        defer {
+            installing = false
+            if !didRelaunch && shouldRestoreVisibility { NSApp.unhide(nil) }
+        }
 
         do {
+            // The installer keeps this process alive until it verifies the new instance.
+            NSApp.hide(nil)
             try await MacUpdateService.install(ready)
+            didRelaunch = true
             self.ready = nil
             NSApp.terminate(nil)
         } catch MacUpdateInstallError.archiveInvalid {

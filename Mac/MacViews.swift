@@ -396,7 +396,7 @@ struct MacFloatingView: View {
             Divider().frame(height: Self.dividerHeight)
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(store.displayItems) { item in
+                    ForEach(store.activeItems) { item in
                         Button {
                             store.requestTrend(item)
                             store.openWatchlist?()
@@ -466,7 +466,8 @@ struct MacSettingsView: View {
                         .accessibilityLabel(tr("不透明度", "Opacity"))
                     Text("\(Int(store.floatingOpacity * 100))%").monospacedDigit().frame(width: 38, alignment: .trailing)
                 }
-                Text(tr("免费版显示第一个自选；Pro 可显示全部有效自选。", "Free shows the first asset; Pro shows all active watchlist assets.")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("悬浮卡片按自选顺序显示，免费版最多 3 个，Pro 最多 8 个。",
+                        "The card follows your watchlist order, up to 3 assets on Free or 8 on Pro.")).font(.caption).foregroundStyle(.secondary)
             }
             Section(tr("启动", "Startup")) {
                 Toggle(tr("登录 Mac 时启动", "Launch at login"), isOn: Binding(get: { store.loginEnabled }, set: { store.setLogin($0) }))
@@ -498,7 +499,8 @@ struct MacMembershipView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack { Text("Nosce Island Pro").font(.title2.weight(.semibold)); Spacer(); Button(tr("完成", "Done")) { dismiss() } }
-            Text(tr("8 个自选。菜单栏轮播。多资产悬浮卡片。", "8 assets. Menu bar rotation. Multi-asset floating card.")).foregroundStyle(.secondary)
+            Text(tr("最多 8 个自选，悬浮卡片同步显示，支持菜单栏轮播。",
+                    "Up to 8 watchlist assets on the floating card, with rotation in the menu bar.")).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 6) {
                 Text(tr("NOSCE 会员包含 Island Pro", "Island Pro is included with NOSCE membership")).font(.headline)
                 Text(tr("会员互通准备中，尚未开放绑定与领取。上线后，NOSCE 付费会员无需另购 Island Pro。", "Membership linking is coming. Once available, paid NOSCE members can use Island Pro without a separate subscription.")).font(.callout).foregroundStyle(.secondary)
