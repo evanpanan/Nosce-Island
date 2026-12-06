@@ -22,11 +22,52 @@
   margin: 0;
   font-weight: 650;
 }
-.pricing-plans .pricing-card > .button {
+.pricing-section .pro-card > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+}
+.pricing-amount {
+  position: relative;
+  font-size: 0.72em;
+  font-variant-numeric: tabular-nums;
+  transition: color 220ms ease;
+}
+.pricing-amount::after {
+  content: "";
+  position: absolute;
+  inset: 52% -2px auto;
+  height: 2px;
+  background: currentColor;
+  border-radius: 2px;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 220ms ease;
+}
+[data-plan="nosce"] .pricing-amount {
+  color: #8a484c;
+}
+[data-plan="nosce"] .pricing-amount::after {
+  transform: scaleX(1);
+}
+.pricing-plans .pricing-card > .pricing-download {
   justify-self: start;
   min-width: 0;
   min-height: 52px;
   margin-top: 0;
+  transition: background-color 200ms, box-shadow 200ms, transform 180ms ease;
+}
+@media (hover: hover) {
+  .pricing-download:hover {
+    background: #f8fbf6;
+    box-shadow: 0 4px 12px #19342a18;
+    transform: translateY(-2px);
+  }
+}
+.pricing-download:active {
+  background: #dbe8d9;
+  transform: scale(0.97);
 }
 .pricing-section .pricing-card ul {
   margin: 14px 0 22px;
@@ -202,7 +243,7 @@
     transform: translate(2px, -2px);
   }
 }
-.upgrade-shell button:focus-visible {
+.upgrade-shell :is(button, .pricing-download):focus-visible {
   outline: 2px solid #318362;
   outline-offset: 3px;
 }
@@ -456,6 +497,9 @@
   .upgrade-shell *::after {
     animation: none !important;
     transition: none !important;
+  }
+  .pricing-download:is(:hover, :active) {
+    transform: none;
   }
 }
 
