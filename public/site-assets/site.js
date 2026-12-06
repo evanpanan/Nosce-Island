@@ -233,7 +233,7 @@ function renderDownloadNote(){
 $('year').textContent=String(new Date().getFullYear());
 
 // A single public connection feeds every surface on the website, not the iOS widgets.
-let feedState='connecting',marketRenderTimer=null;
+let feedState='connecting',marketRenderTimer=null,latestTrendCandle=null;
 let macCurrent='BTC';
 const liveQuotes={},histories={BTC:[],ETH:[],SOL:[]};
 const currency=new Intl.NumberFormat(pageLocale,{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2});
@@ -244,11 +244,11 @@ const timeLabel=value=>{
  return date.toDateString()===new Date().toDateString()?time:date.toLocaleDateString(pageLocale)+' '+time;
 };
 const healthLabels={current:copy('正常更新'),reconnecting:copy('正在重连'),outdated:copy('数据暂未更新'),connecting:copy('正在连接')};
-function showHealth(element,quotes,{time=false,source=false}={}){
- const health=NoscePublicMarket.quoteHealth(quotes,Date.now(),feedState);
+function showHealth(element,quotes,{time=false,source=false,transport=feedState}={}){
+ const health=NoscePublicMarket.quoteHealth(quotes,Date.now(),transport);
  element.dataset.health=health.state;
  const parts=[healthLabels[health.state]];
- if(source)parts.unshift(copy('Hyperliquid · 合约标记价'));
+ if(source)parts.unshift(source===true?copy('Hyperliquid · 合约标记价'):source);
  if(time&&health.lastReceived!=null)parts.push(copy('收到 {0}',timeLabel(health.lastReceived)));
  const label=parts.join(' · ');
  if(element.textContent!==label)element.textContent=label;
@@ -263,6 +263,25 @@ function setQuoteTone(element,value){
 function chartPath(values,height){if(values.length<2)return '';const low=Math.min(...values),high=Math.max(...values),span=high-low;return values.map((value,index)=>`${index?'L':'M'}${(index*300/(values.length-1)).toFixed(2)} ${(span?height-4-(value-low)/span*(height-8):height/2).toFixed(2)}`).join(' ');}
 function recordHistory(quote){const values=histories[quote.symbol];values.push(quote.price);if(values.length>60)values.shift();}
 function scheduleMarketRender(){if(!marketRenderTimer)marketRenderTimer=setTimeout(()=>{marketRenderTimer=null;renderMarket();},700);}
+function renderDemoQuotes(){
+ for(const element of document.querySelectorAll('[data-demo-price], [data-demo-change]')){
+  const {demoPrice,demoChange}=element.dataset;
+  const quote=liveQuotes[demoPrice||demoChange];
+  const change=quote?.change;
+  if(demoPrice){
+   element.textContent=quote?currency.format(quote.price):'—';
+   setQuoteTone(element,quote?.movement);
+  }else{
+   element.textContent=element.hasAttribute('data-show-period')?formatChange(change):formatPercent(change);
+   setQuoteTone(element,change);
+  }
+ }
+ showHealth($('pro-feed-status'),Object.keys(histories).map(symbol=>liveQuotes[symbol]),{source:true});
+ showHealth($('trend-feed-status'),[latestTrendCandle],{
+  source:copy('Hyperliquid · 成交 K 线'),
+  transport:latestTrendCandle?.transport==='snapshot'?'snapshot':feedState,
+ });
+}
 function renderAndroidQuotes(){
  for(const button of androidQuotes){
   const symbol=button.dataset.androidAsset,quote=liveQuotes[symbol];
@@ -310,6 +329,7 @@ function renderMarket(){
   setQuoteTone(item,isPrice?q?.movement:q?.change);
  }
  renderMacQuote();
+ renderDemoQuotes();
  const islandGraph=$('island-chart').querySelector('path');islandGraph.setAttribute('d',chartPath(modeHistory[current],44));
  document.querySelectorAll('.widget-asset').forEach(item=>{const symbol=item.querySelector('[data-widget-price]').dataset.widgetPrice,path=item.querySelector('.sparkline path');if(path)path.setAttribute('d',chartPath(modeHistory[symbol],48));});
  showHealth($('island-source'),[quote]);
@@ -321,7 +341,15 @@ function renderMarket(){
  const health=showHealth($('widget-source'),widgetQuotes);
  $('widget-received').textContent=health.lastReceived==null?copy('等待行情'):copy('收到 {0}',timeLabel(health.lastReceived));
 }
-const publicFeed=new NoscePublicMarket.PublicMarketFeed(quote=>{liveQuotes[quote.symbol]=quote;recordHistory(quote);scheduleMarketRender();},state=>{feedState=state;scheduleMarketRender();});
+const publicFeed=new NoscePublicMarket.PublicMarketFeed(
+ quote=>{liveQuotes[quote.symbol]=quote;recordHistory(quote);scheduleMarketRender();},
+ state=>{feedState=state;scheduleMarketRender();},
+ {onCandles(candles,latest){
+  latestTrendCandle=latest;
+  $('mobile-trend').dispatchEvent(new CustomEvent('trend-candles',{detail:candles}));
+  scheduleMarketRender();
+ }},
+);
 function runChosenFeed(){if(document.hidden)return;feedState='connecting';publicFeed.start();renderMarket();}
 function stopChosenFeed(){publicFeed.stop();}
 document.addEventListener('visibilitychange',()=>{stopChosenFeed();if(!document.hidden)runChosenFeed();});

@@ -335,17 +335,11 @@
 .stage-caption {
   position: absolute;
   bottom: 20px;
-  display: flex;
-  align-items: center;
-  gap: 9px;
+  max-width: calc(100% - 28px);
+  text-align: center;
   font-size: 10px;
   letter-spacing: 0.05em;
   color: #c3d5c7;
-}
-.stage-caption span {
-  width: 15px;
-  height: 1px;
-  background: #c3d5c76b;
 }
 .upgrade-particles {
   position: absolute;

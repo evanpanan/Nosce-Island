@@ -1,5 +1,5 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
-const {PublicMarketFeed,parseContext,quoteHealth}=require('../../Server/nosce/public/market-feed.js');
+const {PublicMarketFeed,parseContext,parseCandle,quoteHealth}=require('../../Server/nosce/public/market-feed.js');
 test('public quote decoder accepts only valid, supported mark prices',()=>{
  assert.equal(parseContext('BTC',{markPx:'80195',prevDayPx:'80000'},123,'stream').price,80195);
  assert.equal(parseContext('BTC',{markPx:'80195',prevDayPx:'80000'},123,'stream').receivedAt,123);
@@ -53,6 +53,37 @@ test('quote health retains the last successful time through reconnect and expiry
  assert.deepEqual(quoteHealth([quote],2000,'reconnecting'),{state:'reconnecting',lastReceived:1000});
  assert.deepEqual(quoteHealth([quote],16000,'reconnecting'),{state:'outdated',lastReceived:1000});
  assert.deepEqual(quoteHealth([quote,undefined],2000,'snapshot'),{state:'outdated',lastReceived:1000});
+});
+test('trade candles replace the open bar and keep a newer stream update through a late snapshot',async()=>{
+ const interval=900_000, open=interval*100, updates=[];
+ let clock=open+100, complete;
+ class WS{constructor(){WS.last=this;this.messages=[];}send(message){this.messages.push(JSON.parse(message));}close(){}}
+ const feed=new PublicMarketFeed(()=>{},()=>{},{
+  WebSocket:WS,now:()=>clock,onCandles:bars=>updates.push(bars),
+  fetch:(_url,request)=>JSON.parse(request.body).type==='candleSnapshot'
+   ?new Promise(resolve=>complete=resolve):Promise.resolve({ok:false}),
+ });
+ function candle(time,close,overrides={}){
+  return {s:'BTC',i:'15m',t:time,o:'90',h:'120',l:'80',c:String(close),...overrides};
+ }
+ assert.equal(parseCandle(candle(open,123)),null);
+ assert.equal(parseCandle(candle(open,100,{s:'ETH'})),null);
+ feed.start();
+ try{
+  WS.last.onopen();
+  assert(WS.last.messages.some(({subscription:s})=>s.type==='candle'&&s.coin==='BTC'&&s.interval==='15m'));
+  const send=data=>WS.last.onmessage({data:JSON.stringify({channel:'candle',data})});
+  clock++;
+  send(candle(open,105));
+  complete({ok:true,json:async()=>[candle(open-interval,91),candle(open,92)]});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(updates.at(-1).map(c=>c.close),[91,105]);
+  send([candle(open,101)]);
+  assert.deepEqual(updates.at(-1).map(c=>c.close),[91,101]);
+  clock+=interval;
+  send(candle(open+interval,99));
+  assert.deepEqual(updates.at(-1).map(c=>c.close),[91,101,99]);
+ }finally{feed.stop();}
 });
 test('stream disconnect is reported immediately and a successful snapshot recovers it',async()=>{
  const states=[];

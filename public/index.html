@@ -5,7 +5,7 @@
 <title>Nosce Island — 行情，抬眼即见。</title>
 <meta name="description" content="iPhone 灵动岛、Android 悬浮窗与 Mac 菜单栏行情。体验自选行情，并下载 Android 和 Mac 测试版。">
 <meta property="og:title" content="Nosce Island — 行情，抬眼即见。"><meta property="og:description" content="少一点切换，多一点从容。探索灵动岛、悬浮窗与桌面小组件。"><meta property="og:type" content="website">
-<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=33"><link rel="stylesheet" href="/site-assets/upgrade.css?v=5"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=3" defer></script><script src="/site-assets/upgrade.js?v=2" defer></script><script src="/site-assets/footer-owl.js?v=1" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=15" defer></script><script src="/site-assets/site.js?v=25" defer></script><script src="/site-assets/hero-texture.js?v=7" defer></script>
+<link rel="icon" href="/site-assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=33"><link rel="stylesheet" href="/site-assets/upgrade.css?v=6"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=4"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=4" defer></script><script src="/site-assets/upgrade.js?v=2" defer></script><script src="/site-assets/footer-owl.js?v=1" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/site.js?v=26" defer></script><script src="/site-assets/hero-texture.js?v=7" defer></script>
 <link rel="canonical" href="https://island.nosce.xyz/zh/">
 <link rel="alternate" hreflang="en-US" href="https://island.nosce.xyz/en/">
 <link rel="alternate" hreflang="zh-CN" href="https://island.nosce.xyz/zh/">
@@ -142,16 +142,16 @@
   </div>
   <div class="mobile-trend-device">
     <div class="mobile-trend-pair">BTC / USD · 15 分钟</div>
-    <div class="mobile-trend-values"><strong data-quote-tone="down">$45,136.00</strong><span data-quote-tone="up">24h +5.70%</span></div>
+    <div class="mobile-trend-values"><strong data-demo-price="BTC" title="合约标记价">—</strong><span data-demo-change="BTC" data-show-period>—</span></div>
     <h3>BTC 走势</h3>
     <div class="mobile-trend-tools">
-      <button type="button" data-trend-action="left">向左平移</button>
-      <button type="button" data-trend-action="draw" aria-pressed="false">画线</button>
-      <button type="button" data-trend-action="reset">重置图表</button>
+      <button type="button" data-trend-action="left" disabled>向左平移</button>
+      <button type="button" data-trend-action="draw" aria-pressed="false" disabled>画线</button>
+      <button type="button" data-trend-action="reset" disabled>重置图表</button>
       <button type="button" data-trend-action="delete" disabled>删除</button>
     </div>
-    <canvas aria-label="示例 BTC K 线，可拖动并绘制趋势线" tabindex="0"></canvas>
-    <p>示例行情</p>
+    <canvas aria-label="BTC 成交 K 线，可拖动并绘制趋势线" tabindex="0"></canvas>
+    <p id="trend-feed-status">正在连接</p>
   </div>
 </section>
 <section class="widgets-section" id="widgets" aria-labelledby="widgets-title"><div class="wrap widgets-layout"><div class="widget-copy"><p class="eyebrow">桌面小组件</p><h2 id="widgets-title">你的桌面，<br>你的行情视角。</h2><p id="widget-description">从一个重点，到整个自选。<br>三种尺寸，适合你的桌面。</p><a class="button primary android-hero-action" href="#android-download-card" hidden>下载 Android 测试版</a></div><div class="widget-demo"><div class="widget-stage"><div class="widget-grid" aria-hidden="true"></div><div class="widget-motion"><article class="market-widget" data-size="medium" aria-label="中号小组件示例"><div class="widget-head"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 5 21 5-16 3 6h4"/></svg> NOSCE ISLAND</span><span id="widget-source" class="market-health">连接中</span></div><div class="widget-values"><div class="widget-asset"><div class="asset-row"><b class="asset-name"><img src="/site-assets/asset-btc.svg" width="20" height="20" alt="" loading="lazy">BTC</b><strong data-widget-price="BTC">—</strong></div><div class="asset-sub"><span>合约 · 标记价</span><span data-widget-change="BTC">—</span></div><svg viewBox="0 0 300 48" class="sparkline" aria-hidden="true"><path d=""/></svg></div><div class="widget-asset secondary"><div class="asset-row"><b class="asset-name"><img src="/site-assets/asset-eth.svg" width="20" height="20" alt="" loading="lazy">ETH</b><strong data-widget-price="ETH">—</strong></div><div class="asset-sub"><span>合约 · 标记价</span><span data-widget-change="ETH">—</span></div><svg viewBox="0 0 300 48" class="sparkline" aria-hidden="true"><path d=""/></svg></div><div class="widget-asset tertiary"><div class="asset-row"><b class="asset-name"><img src="/site-assets/asset-sol.svg" width="20" height="20" alt="" loading="lazy">SOL</b><strong data-widget-price="SOL">—</strong></div><div class="asset-sub"><span>合约 · 标记价</span><span data-widget-change="SOL">—</span></div></div></div><div class="widget-footer"><span>Nosce Island</span><span id="widget-received">等待行情</span></div></article></div></div><div class="widget-controls"><div class="size-switch" role="group" aria-label="小组件尺寸"><button type="button" data-size="small" aria-pressed="false">小</button><button type="button" data-size="medium" aria-pressed="true">中 · Pro</button><button type="button" data-size="large" aria-pressed="false">大 · Pro</button></div></div></div></div></section>
@@ -210,12 +210,12 @@
           <span class="pass-lifetime">终身权益</span>
         </div>
         <div class="pass-watchlist">
-          <div class="pass-row"><img src="/site-assets/asset-btc.svg" alt="" width="24" height="24"><b>BTC</b><strong data-quote-tone="up">$44,160.00</strong><small data-quote-tone="down">−2.14%</small></div>
-          <div class="pass-row"><img src="/site-assets/asset-eth.svg" alt="" width="24" height="24"><b>ETH</b><strong data-quote-tone="down">$1,399.20</strong><small data-quote-tone="up">+1.10%</small></div>
-          <div class="pass-row"><img src="/site-assets/asset-sol.svg" alt="" width="24" height="24"><b>SOL</b><strong data-quote-tone="down">$58.32</strong><small data-quote-tone="down">−0.70%</small></div>
+          <div class="pass-row"><img src="/site-assets/asset-btc.svg" alt="" width="24" height="24"><b>BTC</b><strong data-demo-price="BTC">—</strong><small data-demo-change="BTC">—</small></div>
+          <div class="pass-row"><img src="/site-assets/asset-eth.svg" alt="" width="24" height="24"><b>ETH</b><strong data-demo-price="ETH">—</strong><small data-demo-change="ETH">—</small></div>
+          <div class="pass-row"><img src="/site-assets/asset-sol.svg" alt="" width="24" height="24"><b>SOL</b><strong data-demo-price="SOL">—</strong><small data-demo-change="SOL">—</small></div>
         </div>
       </div>
-      <div class="stage-caption"><span></span> 示例行情 · 多资产卡片 <span></span></div>
+      <div class="stage-caption" id="pro-feed-status">正在连接</div>
       <canvas class="upgrade-particles"></canvas>
     </div>
   </div>

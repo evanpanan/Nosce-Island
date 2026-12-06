@@ -108,6 +108,8 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
  assert(await page.locator('[data-mac-price]').evaluate(e=>getComputedStyle(e).color===getComputedStyle(document.querySelector('.mac-float [data-list-price=BTC]')).color));
  if(width===1440){
   await page.evaluate(()=>selectAsset('BTC'));
+  assert.equal(await page.locator('.mobile-trend-values [data-demo-price]').textContent(),money.format(44001));
+  assert.equal(await page.locator('.pass-row [data-demo-price=BTC]').textContent(),money.format(44001));
   const contrast=await page.evaluate(()=>{
    const tones=(amount,change)=>[amount,change].map(s=>{
     const element=document.querySelector(s);
@@ -119,6 +121,7 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
     tones('[data-widget-price=BTC]','[data-widget-change=BTC]'),
     tones('[data-android-asset=BTC] [data-android-price]','[data-android-asset=BTC] [data-android-change]'),
     tones('.pass-row strong','.pass-row small'),
+    tones('.mobile-trend-values strong','.mobile-trend-values span'),
    ];
   });
   for(const [[priceTone,priceColor],[changeTone,changeColor]] of contrast){

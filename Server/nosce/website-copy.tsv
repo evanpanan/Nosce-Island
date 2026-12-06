@@ -156,7 +156,6 @@ NOSCE 会员	NOSCE membership	Abonnement NOSCE	NOSCE 멤버십	Membresía NOSCE
 开通 NOSCE 会员	Get NOSCE membership	Devenir membre NOSCE	NOSCE 멤버십 가입	Hazte miembro de NOSCE
 计划为 NOSCE 会员提供终身 Island Pro，权益领取尚未开放。	Lifetime Island Pro is planned for NOSCE members. Claims are not open yet.	Island Pro à vie est prévu pour les membres NOSCE. L’activation est en préparation.	NOSCE 회원에게 Island Pro 평생 이용 혜택을 제공할 예정입니다. 혜택 신청은 아직 열리지 않았습니다.	Island Pro de por vida está previsto para miembros de NOSCE. La activación aún no está abierta.
 终身权益	Lifetime access	Accès à vie	평생 이용	Acceso de por vida
-示例行情 · 多资产卡片	Sample quotes · Multi-asset card	Cours d’exemple · Carte multiactif	예시 시세 · 멀티 자산 카드	Cotizaciones de ejemplo · Tarjeta multiactivo
 看走势，	See the trend,	Suivez la tendance,	차트를 보고	Mira la tendencia,
 也能画趋势线。	and draw it.	et tracez vos lignes.	추세선도 그려 보세요.	y dibújala.
 向左拖动 K 线，为最新行情留出右侧空间。选择「画线」，点两个位置或按住拖动，画出一条线段。	Drag the candles left to leave room on the right. Choose Draw, then tap two points or drag to place a segment.	Faites glisser les bougies vers la gauche. Choisissez Tracer, puis touchez deux points ou faites glisser.	캔들을 왼쪽으로 끌어 오른쪽 여백을 만드세요. 그리기를 누른 후 두 점을 탭하거나 끌어서 선분을 그리세요.	Desliza las velas a la izquierda. Elige Dibujar y toca dos puntos o arrastra para trazar un segmento.
@@ -168,11 +167,12 @@ BTC / USD · 15 分钟	BTC / USD · 15 min	BTC / USD · 15 min	BTC / USD · 15�
 向左平移	Pan left	Déplacer à gauche	왼쪽으로 이동	Mover a la izquierda
 画线	Draw	Tracer	그리기	Dibujar
 重置图表	Reset chart	Réinitialiser le graphique	차트 재설정	Restablecer gráfico
-示例 BTC K 线，可拖动并绘制趋势线	BTC candle demo. Drag candles or draw a trend line.	Démo BTC. Déplacez les bougies ou tracez une tendance.	BTC 캔들 예시. 이동하거나 추세선을 그리세요.	Ejemplo de velas BTC. Arrastra o dibuja una tendencia.
-示例行情	Sample quotes	Cours d’exemple	예시 시세	Cotizaciones de ejemplo
 Android 测试版	Android beta	Bêta Android	Android 베타	Beta de Android
 连接两个 K 线低点，拖动端点调整，再删除趋势线。	Connect two candle lows, drag an endpoint, then delete the trend line.	Reliez deux creux des bougies, déplacez une extrémité, puis supprimez la ligne.	캔들 저점 두 개를 연결하고 끝점을 끈 다음 추세선을 삭제합니다.	Une dos mínimos de las velas, arrastra un extremo y borra la línea de tendencia.
 端点已调整。	Endpoint adjusted.	Extrémité ajustée.	끝점을 조정했습니다.	Extremo ajustado.
 趋势线已删除。	Trend line deleted.	Ligne de tendance supprimée.	추세선을 삭제했습니다.	Línea de tendencia eliminada.
 删除	Delete	Supprimer	삭제	Eliminar
 购买 Island Pro	Buy Island Pro	Acheter Island Pro	Island Pro 구매	Comprar Island Pro
+BTC 成交 K 线，可拖动并绘制趋势线	BTC trade candlesticks. Drag to pan or draw a trend line.	Chandeliers BTC. Faites glisser pour déplacer le graphique ou tracer une tendance.	BTC 체결 캔들 차트. 드래그하여 이동하거나 추세선을 그리세요.	Velas de transacciones BTC. Arrastra para mover el gráfico o trazar una línea de tendencia.
+Hyperliquid · 成交 K 线	Hyperliquid · Trade candles	Hyperliquid · Chandeliers de transactions	Hyperliquid · 체결 캔들	Hyperliquid · Velas de transacciones
+合约标记价	Perpetual mark price	Prix de référence du perpétuel	무기한 선물 표시가	Precio de marca del perpetuo

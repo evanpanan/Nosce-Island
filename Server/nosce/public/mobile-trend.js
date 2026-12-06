@@ -13,11 +13,8 @@
     ).textContent;
   };
   const drawButton = action("draw");
-  const bars = Array.from({ length: 43 }, (_, i) => {
-    const v =
-      0.35 + i * 0.006 + Math.sin(i * 0.32) * 0.095 + (i > 31 ? 0.075 : 0);
-    return [v + Math.sin(i * 1.6) * 0.04, v];
-  });
+  const deleteButton = action("delete");
+  let bars = [], domain = null, autoEnabled = false;
   let shift = 0,
     line = null,
     mode = false,
@@ -27,14 +24,35 @@
     playing = 0,
     cursor = null,
     selectedLine = false;
-  const deleteButton = action("delete");
   let nextCycle;
+
+  function position([time, price]) {
+    return [
+      8 + (canvas.clientWidth - 16) * ((time - domain.start) / domain.span - shift),
+      canvas.clientHeight * ((domain.high - price) / domain.range),
+    ];
+  }
+
+  function dataPoint(x, y) {
+    return [
+      domain.start + domain.span * ((x - 8) / (canvas.clientWidth - 16) + shift),
+      domain.high - domain.range * y / canvas.clientHeight,
+    ];
+  }
+
+  function pixelDistance(first, second) {
+    const [a, b] = position(first);
+    const [x, y] = position(second);
+    return Math.hypot(a - x, b - y);
+  }
+
   function project() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight,
       r = Math.min(devicePixelRatio || 1, 2);
-    canvas.width = w * r;
-    canvas.height = h * r;
+    const width = Math.round(w * r), height = Math.round(h * r);
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     ctx.setTransform(r, 0, 0, r, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.strokeStyle = "#dce7e0";
@@ -45,30 +63,25 @@
       ctx.lineTo(w, (h * i) / 5);
       ctx.stroke();
     }
-    const x = (i) => 8 + (w - 16) * (i / (bars.length - 1) - shift),
-      y = (p) => h * (1 - p);
-    bars.forEach(([o, c], i) => {
-      const x1 = x(i),
-        up = c >= o;
+    if (!domain) return;
+    for (const { time, open, close, high, low } of bars) {
+      const [x, openY] = position([time, open]);
+      const [, closeY] = position([time, close]);
+      const up = close >= open;
       ctx.strokeStyle = ctx.fillStyle = up ? "#267a5d" : "#b65e66";
       ctx.beginPath();
-      ctx.moveTo(x1, y(Math.max(o, c) + 0.032));
-      ctx.lineTo(x1, y(Math.min(o, c) - 0.032));
+      ctx.moveTo(...position([time, high]));
+      ctx.lineTo(...position([time, low]));
       ctx.stroke();
-      ctx.fillRect(
-        x1 - 2,
-        Math.min(y(o), y(c)),
-        4,
-        Math.max(2, Math.abs(y(o) - y(c))),
-      );
-    });
+      ctx.fillRect(x - 2, Math.min(openY, closeY), 4, Math.max(2, Math.abs(openY - closeY)));
+    }
     const shown = draft || line;
     if (shown) {
       ctx.strokeStyle = "#203d36";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(w * (shown[0][0] - shift), h * shown[0][1]);
-      ctx.lineTo(w * (shown[1][0] - shift), h * shown[1][1]);
+      ctx.moveTo(...position(shown[0]));
+      ctx.lineTo(...position(shown[1]));
       ctx.stroke();
     }
     if (shown && selectedLine) {
@@ -76,7 +89,7 @@
       ctx.fillStyle = "#fff";
       for (const point of shown) {
         ctx.beginPath();
-        ctx.arc(w * (point[0] - shift), h * point[1], 4, 0, Math.PI * 2);
+        ctx.arc(...position(point), 4, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
@@ -86,14 +99,14 @@
       ctx.strokeStyle = "#267a5d";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(w * (cursor.point[0] - shift), h * cursor.point[1], cursor.press ? 8 : 6, 0, Math.PI * 2);
+      ctx.arc(...position(cursor.point), cursor.press ? 8 : 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
     if (anchor) {
       ctx.fillStyle = "#203d36";
       ctx.beginPath();
-      ctx.arc(w * (anchor[0] - shift), h * anchor[1], 3, 0, 7);
+      ctx.arc(...position(anchor), 3, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -119,22 +132,22 @@
     deleteButton.disabled = true;
     drawing(false);
   }
-  function toPoint(e) {
+  function toPoint(e, clamp = false) {
     const box = canvas.getBoundingClientRect();
-    return [
-      (e.clientX - box.left) / box.width + shift,
-      (e.clientY - box.top) / box.height,
-    ];
+    const x = (e.clientX - box.left) * canvas.clientWidth / box.width;
+    const y = (e.clientY - box.top) * canvas.clientHeight / box.height;
+    return clamp ? dataPoint(
+      Math.max(0, Math.min(canvas.clientWidth, x)), Math.max(0, Math.min(canvas.clientHeight, y)),
+    ) : dataPoint(x, y);
   }
   canvas.addEventListener("pointerdown", (e) => {
+    if (!domain || !e.isPrimary || e.button !== 0) return;
     stop();
     canvas.setPointerCapture(e.pointerId);
-    drag = { start: toPoint(e), x: e.clientX, initial: shift };
+    drag = { id: e.pointerId, start: toPoint(e), x: e.clientX, initial: shift };
     if (!mode && line) {
       const at = drag.start;
-      drag.endpoint = line.findIndex(point =>
-        Math.hypot((point[0] - at[0]) * canvas.clientWidth,
-                   (point[1] - at[1]) * canvas.clientHeight) <= 13);
+      drag.endpoint = line.findIndex(point => pixelDistance(point, at) <= 13);
       selectedLine = drag.endpoint >= 0;
       project();
     }
@@ -144,13 +157,9 @@
     }
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (!drag) return;
+    if (drag?.id !== e.pointerId) return;
     if (drag.endpoint >= 0) {
-      const point = toPoint(e);
-      line[drag.endpoint] = [
-        Math.max(shift, Math.min(1 + shift, point[0])),
-        Math.max(0, Math.min(1, point[1])),
-      ];
+      line[drag.endpoint] = toPoint(e, true);
     } else if (mode) {
       draft = [anchor, toPoint(e)];
     } else {
@@ -162,15 +171,8 @@
     project();
   });
   canvas.addEventListener("pointerup", (e) => {
-    if (!drag) return;
-    if (
-      mode &&
-      (drag.had ||
-        Math.hypot(
-          toPoint(e)[0] - drag.start[0],
-          toPoint(e)[1] - drag.start[1],
-        ) > 0.025)
-    ) {
+    if (drag?.id !== e.pointerId) return;
+    if (mode && (drag.had || pixelDistance(toPoint(e), drag.start) > 8)) {
       line = [anchor, toPoint(e)];
       drawing(false);
       selectedLine = true;
@@ -181,7 +183,8 @@
     drag = null;
     project();
   });
-  canvas.addEventListener("pointercancel", () => {
+  canvas.addEventListener("pointercancel", (event) => {
+    if (drag?.id !== event.pointerId) return;
     drag = null;
     draft = null;
     project();
@@ -206,13 +209,6 @@
     project();
   }
 
-  function lowAt(index) {
-    const width = canvas.clientWidth;
-    const [open, close] = bars[index];
-    return [(8 + (width - 16) * index / (bars.length - 1)) / width,
-      1 - (Math.min(open, close) - 0.032)];
-  }
-
   function mix(from, to, fraction) {
     const clamped = Math.min(1, Math.max(0, fraction));
     const eased = clamped * clamped * (3 - 2 * clamped);
@@ -220,15 +216,25 @@
   }
 
   function play() {
+    if (bars.length < 8) return;
     reset();
+    // Pick two real lows and a neighboring endpoint from completed candles.
+    const completed = bars.slice(0, -1);
+    const middle = Math.floor(completed.length / 2);
+    const lowest = (group) => group.reduce((a, b) => a.low <= b.low ? a : b);
+    const firstBar = lowest(completed.slice(1, middle));
+    const secondBar = lowest(completed.slice(middle + 1));
+    const secondIndex = completed.indexOf(secondBar);
+    const adjustedBar = lowest(completed.slice(Math.max(middle, secondIndex - 2), secondIndex + 3)
+      .filter(bar => bar !== secondBar));
+    const first = [firstBar.time, firstBar.low], second = [secondBar.time, secondBar.low];
+    const adjusted = [adjustedBar.time, adjustedBar.low];
+    const origin = dataPoint(canvas.clientWidth * 0.59, canvas.clientHeight * 0.35);
     const start = performance.now();
     function tick(now) {
       const seconds = (now - start) / 1000;
-      const first = lowAt(15);
-      const second = lowAt(34);
-      const adjusted = lowAt(31);
       if (seconds < 0.65) {
-        cursor = { point: mix([0.59, 0.35], first, seconds / 0.65), press: false };
+        cursor = { point: mix(origin, first, seconds / 0.65), press: false };
       } else if (seconds < 1.85) {
         const point = mix(first, second, (seconds - 0.82) / 1.03);
         cursor = { point, press: true };
@@ -257,10 +263,32 @@
     playing = requestAnimationFrame(tick);
   }
   deleteButton.onclick = () => removeLine();
+  root.addEventListener("trend-candles", event => {
+    const wasReady = bars.length >= 8;
+    bars = event.detail;
+    const low = Math.min(...bars.map(bar => bar.low));
+    const high = Math.max(...bars.map(bar => bar.high));
+    const inset = Math.max((high - low) * 0.10, high * 0.0001);
+    const span = Math.max(15 * 60 * 1000, bars.at(-1).time - bars[0].time);
+    const start = bars[0].time;
+    if (domain && (shift > 0 || drag)) {
+      // Keep a panned viewport still while a new interval rolls onto the right.
+      const left = domain.start + shift * domain.span;
+      shift = Math.max(0, Math.min(0.65, (left - start) / span));
+    }
+    domain = { start, span, high: high + inset, range: high - low + 2 * inset };
+    for (const key of ["left", "draw", "reset"]) action(key).disabled = bars.length < 2;
+    if (autoEnabled && !wasReady && bars.length >= 8) play();
+    else project();
+  });
   const device = root.querySelector(".mobile-trend-device");
   observeDemo(device, {
-    start: play,
+    start() {
+      autoEnabled = true;
+      play();
+    },
     pause() {
+      autoEnabled = false;
       stop();
       project();
     },
