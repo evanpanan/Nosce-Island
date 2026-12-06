@@ -90,7 +90,10 @@ def test_mac_download_manifest_fails_closed_and_preserves_intel(tmp_path):
     valid_ventura = dict(valid, minimum_macos='13.0')
     target.write_text(json.dumps(valid_ventura))
     assert mac_release(target) == valid_ventura
-    for bad in [dict(valid, minimum_macos='12.0'), dict(valid, architectures=['arm64']), dict(valid, url='https://example.com/app.dmg'),
+    with_update = dict(valid_ventura, zip_sha256='b' * 64)
+    target.write_text(json.dumps(with_update))
+    assert mac_release(target) == with_update
+    for bad in [dict(valid, zip_sha256='invalid'), dict(valid, minimum_macos='12.0'), dict(valid, architectures=['arm64']), dict(valid, url='https://example.com/app.dmg'),
                 dict(valid, notarized=True), dict(valid, sha256='not-a-checksum'), dict(valid, url=valid['url']+'?token=private')]:
         target.write_text(json.dumps(bad))
         assert mac_release(target) is None
@@ -109,5 +112,8 @@ def test_cdn_website_build_never_opens_database(tmp_path):
     assert (root / 'public/index.html').is_file()
     data = json.loads((root / 'public/site-assets/mac-release.json').read_text())
     assert data is None or data['architectures'] == ['arm64','x86_64']
+    published = json.loads((root / 'Server/nosce/public/mac-release.json').read_text())
+    if published and 'zip_sha256' in published:
+        assert data['zip_sha256'] == published['zip_sha256']
     assert not (root / 'public/site-assets/admin.html').exists()
     assert not (root / 'public/site-assets/config.py').exists()

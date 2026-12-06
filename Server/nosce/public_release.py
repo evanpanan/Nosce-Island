@@ -25,7 +25,12 @@ def mac_release(path=None):
             return None
         if not re.fullmatch(r'[a-f0-9]{64}', value.get('sha256', '')):
             return None
-        return {key: value[key] for key in ('version', 'minimum_macos', 'architectures', 'channel', 'notarized', 'url', 'zip_url', 'checksums_url', 'sha256')}
+        release = {key: value[key] for key in ('version', 'minimum_macos', 'architectures', 'channel', 'notarized', 'url', 'zip_url', 'checksums_url', 'sha256')}
+        if 'zip_sha256' in value:
+            if not re.fullmatch(r'[a-f0-9]{64}', value['zip_sha256']):
+                return None
+            release['zip_sha256'] = value['zip_sha256']
+        return release
     except (OSError, ValueError, TypeError, KeyError):
         return None
 
