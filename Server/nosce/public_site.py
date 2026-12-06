@@ -15,7 +15,7 @@ ASSETS.update({'upgrade.css': 'text/css', 'upgrade.js': 'text/javascript',
                'mobile-trend.css': 'text/css', 'mobile-trend.js': 'text/javascript'})
 ASSETS['asset-xmax.png'] = 'image/png'
 ASSETS['mac-release.json'] = 'application/json'
-for published in ('0.1.0-beta.1', '0.1.0-beta.4', '0.1.0-beta.14', '0.1.0-beta.15', '0.1.0-beta.16', '0.1.0-beta.18', '0.1.0-beta.20'):
+for published in ('0.1.0-beta.1', '0.1.0-beta.4', '0.1.0-beta.14', '0.1.0-beta.15', '0.1.0-beta.16', '0.1.0-beta.18', '0.1.0-beta.20', '0.1.0-beta.21'):
     ASSETS[f'Nosce-Island-Android-{published}.apk'] = 'application/vnd.android.package-archive'
 ANDROID_RELEASE = android_release()
 if ANDROID_RELEASE:

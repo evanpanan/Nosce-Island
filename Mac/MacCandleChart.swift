@@ -197,6 +197,7 @@ struct MacCandleChart: View {
     let range: MarketTrendRange
     let currencySuffix: String
     let redUp: Bool
+    let markQuote: IslandQuote?
     @Environment(\.locale) private var locale
     let indicators: Set<CandleIndicator>
     @Binding var drawing: Bool
@@ -239,11 +240,13 @@ struct MacCandleChart: View {
     private var timeline: CandleTimeline { CandleTimeline(points: points, interval: range.candleDuration) }
 
     init(points: [MarketTrendPoint], range: MarketTrendRange, currencySuffix: String, redUp: Bool,
-         indicators: Set<CandleIndicator>, drawing: Binding<Bool>, trendLines: Binding<[CandleTrendLine]>) {
+         indicators: Set<CandleIndicator>, drawing: Binding<Bool>, trendLines: Binding<[CandleTrendLine]>,
+         markQuote: IslandQuote? = nil) {
         self.points = points
         self.range = range
         self.currencySuffix = currencySuffix
         self.redUp = redUp
+        self.markQuote = markQuote
         self.indicators = indicators
         let closes = points.map(\.close)
         studies = Dictionary(uniqueKeysWithValues: indicators.map { indicator in
@@ -256,17 +259,7 @@ struct MacCandleChart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 8) {
-                readout
-                #if os(iOS)
-                Button { viewport = CandleViewport(count: points.count); cursorFraction = nil } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                }
-                .help(tr("重置 K 线视图", "Reset chart view"))
-                .accessibilityLabel(tr("重置 K 线视图", "Reset chart view"))
-                .disabled(viewport == CandleViewport(count: points.count))
-                #endif
-            }
+            readout
             GeometryReader { geometry in
                 let height = min(geometry.size.height, max(220, geometry.size.width * 0.73))
                 panels(height: max(150, height)).frame(height: max(150, height))
@@ -293,12 +286,20 @@ struct MacCandleChart: View {
     private var readout: some View {
         let point = points[displayedIndex]
         return VStack(alignment: .leading, spacing: 4) {
+            if let markQuote, cursor == nil, displayedIndex == points.count - 1 {
+                HStack(spacing: 8) {
+                    Text(markQuote.formattedPrice).font(.headline.monospacedDigit())
+                    Text(tr("合约标记价", "Perp mark price")).font(.caption2).foregroundStyle(.secondary)
+                }
+            }
             if let candle = point.candle {
                 HStack(spacing: 12) {
                     priceCell(tr("开盘", "Open"), candle.open)
                     priceCell(tr("最高", "High"), candle.high)
                     priceCell(tr("最低", "Low"), candle.low)
-                    priceCell(point.isOpen() ? tr("最新", "Latest") : tr("收盘", "Close"), point.close)
+                    priceCell(point.isOpen()
+                              ? (markQuote == nil ? tr("最新", "Latest") : tr("最新成交价", "Last trade price"))
+                              : tr("收盘", "Close"), point.close)
                 }
             }
             Text((point.isOpen() ? tr("当前 K 线", "Current candle")
@@ -379,9 +380,31 @@ struct MacCandleChart: View {
                               })
                 #if os(macOS)
                 .editing(pane == .price && !drawing ? handleLineEdit : nil)
+                #elseif os(iOS)
+                .tapping { point, size in handleTap(point, size: size, pane: pane) }
                 #endif
             }
     }
+
+    #if os(iOS)
+    private func handleTap(_ point: CGPoint, size: CGSize, pane: Pane) {
+        if pane == .price, let scale = scale(in: size, pane: pane), scale.area.contains(point) {
+            let fraction = Double(point.x / scale.area.width)
+            if let i = viewport.index(at: fraction), let candle = points[i].candle {
+                let center = viewport.position(Double(i)) * scale.area.width
+                let width = scale.area.width / max(viewport.span, 1)
+                if abs(point.x - center) <= min(width * 0.50, max(8, width * 0.33)),
+                   point.y >= scale.y(candle.high) - 9, point.y <= scale.y(candle.low) + 9 {
+                    cursorFraction = i == points.count - 1 ? nil : fraction
+                    return
+                }
+            }
+        }
+        if drawing { return }
+        viewport = CandleViewport(count: points.count)
+        cursorFraction = nil
+    }
+    #endif
 
     private func drawTimeAxis(_ context: GraphicsContext, size: CGSize) {
         let width = max(1, size.width - gutter)
@@ -405,6 +428,7 @@ struct MacCandleChart: View {
             ? visible.flatMap { [points[$0].candle?.low ?? points[$0].close,
                                  points[$0].candle?.high ?? points[$0].close] }
             : [0]
+        if pane == .price, visible.contains(points.count - 1), let markQuote { extrema.append(markQuote.price) }
         for indicator in indicators {
             for line in studies[indicator] ?? [] { extrema.append(contentsOf: visible.compactMap { line[$0] }) }
         }
@@ -474,7 +498,14 @@ struct MacCandleChart: View {
                 plot.stroke(path, with: .color(indicator.colors[slot]), lineWidth: 1.5)
             }
         }
-        if pane == .price { drawTrendLines(plot, scale: scale) }
+        if pane == .price {
+            if visible.contains(points.count - 1), let markQuote {
+                let level = y(markQuote.price)
+                stroke(plot, from: CGPoint(x: 0, y: level), to: CGPoint(x: width, y: level),
+                       color: MarketPalette.accent.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            }
+            drawTrendLines(plot, scale: scale)
+        }
         if let cursor, visible.contains(cursor) {
             let style = StrokeStyle(lineWidth: 1, dash: [4, 3])
             stroke(plot, from: CGPoint(x: x(cursor), y: 0), to: CGPoint(x: x(cursor), y: size.height),
@@ -824,6 +855,14 @@ private struct CandlePointer: UIViewRepresentable {
     let zoom: (Double, Double) -> Void
     let pan: (Double, Double) -> Void
 
+    var tap: ((CGPoint, CGSize) -> Void)?
+
+    func tapping(_ action: @escaping (CGPoint, CGSize) -> Void) -> Self {
+        var pointer = self
+        pointer.tap = action
+        return pointer
+    }
+
     func makeCoordinator() -> Gestures { Gestures(events: self) }
     func updateUIView(_ view: UIView, context: Context) { context.coordinator.events = self }
 
@@ -860,7 +899,7 @@ private struct CandlePointer: UIViewRepresentable {
                 drawing(.down, point, view.bounds.size)
                 drawing(.up, point, view.bounds.size)
             } else {
-                events.hover(fraction(point, in: view))
+                events.tap?(point, view.bounds.size)
             }
         }
 

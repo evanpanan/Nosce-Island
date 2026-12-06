@@ -375,7 +375,11 @@ struct ContentView: View {
     }
     private func instrumentDetails(_ item: Instrument) -> some View {
         Form {
-            Section { MarketTrendView(item: item, range: $trendRange).id(item.id).padding(.vertical, 8) }
+            Section {
+                MarketTrendView(item: item, range: $trendRange, redUp: store.redUp,
+                                markQuote: store.activeSelected.contains(item.id) ? store.quotes[item.id] : nil)
+                    .id(item.id).padding(.vertical, 8)
+            }
             Section {
                 LabeledContent(tr("名称", "Name"), value: item.name)
                 LabeledContent(tr("类型", "Type"), value: item.typeLabel)

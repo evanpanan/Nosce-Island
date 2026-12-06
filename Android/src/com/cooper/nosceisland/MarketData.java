@@ -349,19 +349,21 @@ final class MarketData {
     }
 
     enum TrendRange {
-        QUARTER_HOUR("15分钟", "15m", 1),
-        HOUR("1小时", "1h", 4),
-        FOUR_HOURS("4小时", "4h", 14),
-        DAY("日", "1d", 90),
-        WEEK("周", "1w", 546);
+        QUARTER_HOUR("15分钟", "15m", 15, 1),
+        HOUR("1小时", "1h", 60, 4),
+        FOUR_HOURS("4小时", "4h", 240, 14),
+        DAY("日", "1d", 1_440, 90),
+        WEEK("周", "1w", 10_080, 546);
 
         final String title;
         final String interval;
         final long window;
+        final long duration;
 
-        TrendRange(String title, String interval, int days) {
+        TrendRange(String title, String interval, int minutes, int days) {
             this.title = title;
             this.interval = interval;
+            this.duration = minutes * 60_000L;
             this.window = days * 86_400_000L;
         }
     }
@@ -386,8 +388,13 @@ final class MarketData {
     }
 
     static List<TrendPoint> trend(String id, TrendRange range) throws IOException, JSONException {
+        return trend(id, range, 0);
+    }
+
+    static List<TrendPoint> trend(String id, TrendRange range, long latestClose) throws IOException, JSONException {
         long end = System.currentTimeMillis();
-        long begin = end - range.window;
+        long begin = Math.max(end - range.window, latestClose - 2 * range.duration);
+        long latestPossibleClose = end + range.duration;
         Map<Long, TrendPoint> points = new TreeMap<>();
         if (isBinance(id)) {
             JSONArray candles = new JSONArray(binance("/fapi/v1/klines?symbol=" + Uri.encode(id.substring(3))
@@ -395,7 +402,7 @@ final class MarketData {
             for (int row = 0; row < candles.length(); row++) {
                 JSONArray candle = candles.optJSONArray(row);
                 if (candle == null) continue;
-                addPoint(points, begin, end, candle.optLong(6),
+                addPoint(points, begin, latestPossibleClose, candle.optLong(6),
                         candle.optDouble(1, Double.NaN), candle.optDouble(2, Double.NaN),
                         candle.optDouble(3, Double.NaN), candle.optDouble(4, Double.NaN), candle.optDouble(5, Double.NaN));
             }
@@ -406,7 +413,7 @@ final class MarketData {
             for (int row = 0; row < candles.length(); row++) {
                 JSONObject candle = candles.optJSONObject(row);
                 if (candle == null || !id.equals(candle.optString("s"))) continue;
-                addPoint(points, begin, end, candle.optLong("T"),
+                addPoint(points, begin, latestPossibleClose, candle.optLong("T"),
                         candle.optDouble("o", Double.NaN), candle.optDouble("h", Double.NaN),
                         candle.optDouble("l", Double.NaN), candle.optDouble("c", Double.NaN), candle.optDouble("v", Double.NaN));
             }

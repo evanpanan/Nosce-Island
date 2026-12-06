@@ -6,6 +6,7 @@ struct MarketTrendView: View {
     @Binding var range: MarketTrendRange
     var plotHeight: CGFloat? = 230
     var redUp = false
+    var markQuote: IslandQuote?
     #if os(macOS) || os(iOS)
     @AppStorage("mac.trendCandlesticks") private var candlesticks = false
     @AppStorage("mac.candleIndicator") private var legacyIndicator = ""
@@ -18,9 +19,7 @@ struct MarketTrendView: View {
     #endif
     @State private var retry = 0
     @State private var phase = Phase.loading
-    #if os(macOS)
     @State private var receivesLiveCandles = false
-    #endif
 
     private enum Phase {
         case loading, complete([MarketTrendPoint]), failed
@@ -33,6 +32,12 @@ struct MarketTrendView: View {
     private var currencySuffix: String {
         let currency = MarketTrendHistory.currency(for: item)
         return currency.isEmpty ? "" : " " + currency
+    }
+
+    private var currentMark: IslandQuote? {
+        guard let markQuote, markQuote.id == item.id, markQuote.basis == "mark",
+              !markQuote.isStale(at: Date()) else { return nil }
+        return markQuote
     }
 
     var body: some View {
@@ -82,7 +87,7 @@ struct MarketTrendView: View {
                         #if os(macOS) || os(iOS)
                         if candlesticks {
                             MacCandleChart(points: points, range: range, currencySuffix: currencySuffix, redUp: redUp,
-                                           indicators: indicators, drawing: $drawing, trendLines: trendLines)
+                                           indicators: indicators, drawing: $drawing, trendLines: trendLines, markQuote: currentMark)
                                 .id(range)
                                 #if os(iOS)
                                 .frame(height: max(340, (plotHeight ?? 230) + 115))
@@ -115,7 +120,7 @@ struct MarketTrendView: View {
             guard MarketTrendHistory.source(for: item.id) != nil else { return }
             let requestedRange = range
             phase = .loading
-            #if os(macOS)
+            #if os(macOS) || os(iOS)
             await updateLiveHistory(item.id, range: requestedRange)
             #else
             do {
@@ -130,7 +135,7 @@ struct MarketTrendView: View {
         }
     }
 
-    #if os(macOS)
+    #if os(macOS) || os(iOS)
     private func updateLiveHistory(_ id: String, range: MarketTrendRange) async {
         var history: [MarketTrendPoint] = []
         var retryDelay = 1
@@ -170,11 +175,8 @@ struct MarketTrendView: View {
     #endif
 
     private func historyCaption(source: String) -> String {
-        #if os(macOS)
+        #if os(macOS) || os(iOS)
         return candlesticks ? tr("成交 K 线", "Trade candles") : tr("成交价格走势", "Traded prices")
-        #elseif os(iOS)
-        return candlesticks ? tr("已收盘成交 K 线", "Completed trade candles")
-            : tr("成交 K 线收盘价", "Historical traded closes")
         #else
         return source + " · " + tr("成交 K 线收盘价", "Historical traded closes")
         #endif
@@ -259,14 +261,10 @@ struct MarketTrendView: View {
     #endif
 
     private func linePlot(points: [MarketTrendPoint], first: MarketTrendPoint, last: MarketTrendPoint) -> some View {
-        #if os(macOS)
         MarketTrendPlot(points: points, first: first, last: last, range: range,
                         marketName: marketName, currencySuffix: currencySuffix, plotHeight: plotHeight,
-                        receivesLiveCandles: receivesLiveCandles)
-        #else
-        MarketTrendPlot(points: points, first: first, last: last, range: range,
-                        marketName: marketName, currencySuffix: currencySuffix, plotHeight: plotHeight)
-        #endif
+                        receivesLiveCandles: receivesLiveCandles, markQuote: currentMark)
+            .id(range)
     }
 
     private func message(_ text: String) -> some View {
@@ -286,21 +284,33 @@ private struct MarketTrendPlot: View {
     let marketName: String
     let currencySuffix: String
     let plotHeight: CGFloat?
-    #if os(macOS)
     let receivesLiveCandles: Bool
-    #endif
+    let markQuote: IslandQuote?
     @State private var hoverTime: Date?
     private var hovered: MarketTrendPoint? {
         hoverTime.flatMap { MarketTrendPoint.nearest(to: $0, in: points) }
     }
 
     private var xDomain: ClosedRange<Date> {
-        first.time...last.time
+        first.time...tipTime
     }
 
+    private func plottedClose(_ point: MarketTrendPoint) -> Double {
+        if point.time == last.time, last.isOpen(), let markQuote { return markQuote.price }
+        return point.close
+    }
+
+    private var tipTime: Date {
+        if let markQuote, !last.isOpen() { return max(last.time, markQuote.updatedAt) }
+        return last.time
+    }
+
+    private var tipPrice: Double { markQuote?.price ?? last.close }
+
     private var yDomain: ClosedRange<Double> {
-        let low = points.map(\.close).min() ?? last.close
-        let high = points.map(\.close).max() ?? last.close
+        let closes = points.map(plottedClose) + [tipPrice]
+        let low = closes.min() ?? last.close
+        let high = closes.max() ?? last.close
         let inset = high == low ? high * 0.005 : (high - low) * 0.08
         return max(0, low - inset)...(high + inset)
     }
@@ -308,18 +318,19 @@ private struct MarketTrendPlot: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             readout(hovered ?? last)
-            #if os(macOS)
+            #if os(macOS) || os(iOS)
             chart.chartOverlay { proxy in
                 GeometryReader { geometry in
                     let frame = geometry[proxy.plotAreaFrame]
-                    if receivesLiveCandles, last.isOpen(),
-                       let x = proxy.position(forX: last.time), let y = proxy.position(forY: last.close) {
+                    if markQuote != nil || (receivesLiveCandles && last.isOpen()),
+                       let x = proxy.position(forX: tipTime), let y = proxy.position(forY: tipPrice) {
                         LiveTrendPoint()
                             .position(x: frame.minX + x, y: frame.minY + y)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
                     Rectangle().fill(.clear).contentShape(Rectangle())
+                        #if os(macOS)
                         .onContinuousHover { phase in
                             switch phase {
                             case .active(let location):
@@ -331,6 +342,20 @@ private struct MarketTrendPlot: View {
                                 hoverTime = nil
                             }
                         }
+                        #else
+                        .gesture(SpatialTapGesture().onEnded { tap in
+                            let x = tap.location.x - frame.minX
+                            let y = tap.location.y - frame.minY
+                            let nearest = proxy.value(atX: x, as: Date.self)
+                                .flatMap { MarketTrendPoint.nearest(to: $0, in: points) }
+                            if let nearest, let px = proxy.position(forX: nearest.time),
+                               let py = proxy.position(forY: plottedClose(nearest)), hypot(x - px, y - py) <= 18 {
+                                hoverTime = nearest.time == tipTime ? nil : nearest.time
+                            } else {
+                                hoverTime = nil
+                            }
+                        })
+                        #endif
                 }
             }
             #else
@@ -343,21 +368,27 @@ private struct MarketTrendPlot: View {
         Chart {
             ForEach(points) { point in
                 LineMark(x: .value(tr("时间", "Time"), point.time),
-                         y: .value(tr("收盘价", "Close"), point.close))
+                         y: .value(tr("收盘价", "Close"), plottedClose(point)))
+                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    .foregroundStyle(MarketPalette.accent)
+            }
+            if tipTime > last.time {
+                LineMark(x: .value(tr("时间", "Time"), tipTime),
+                         y: .value(tr("合约标记价", "Perp mark price"), tipPrice))
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                     .foregroundStyle(MarketPalette.accent)
             }
             if let hovered {
                 RuleMark(x: .value(tr("时间", "Time"), hovered.time))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3])).foregroundStyle(.secondary)
-                RuleMark(y: .value(tr("收盘价", "Close"), hovered.close))
+                RuleMark(y: .value(tr("收盘价", "Close"), plottedClose(hovered)))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3])).foregroundStyle(.secondary)
                 PointMark(x: .value(tr("时间", "Time"), hovered.time),
-                          y: .value(tr("收盘价", "Close"), hovered.close))
+                          y: .value(tr("收盘价", "Close"), plottedClose(hovered)))
                     .symbolSize(42).foregroundStyle(MarketPalette.accent)
             }
         }
-        #if os(macOS)
+        #if os(macOS) || os(iOS)
         .chartXScale(domain: xDomain, range: .plotDimension(endPadding: 14))
         #else
         .chartXScale(domain: xDomain)
@@ -370,9 +401,12 @@ private struct MarketTrendPlot: View {
     }
 
     private func readout(_ point: MarketTrendPoint) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(price(point.close) + currencySuffix).font(.title2.monospacedDigit().weight(.semibold))
-            Text(point.isOpen() ? tr("当前 K 线 · 最新成交价", "Current candle · latest trade")
+        let mark = hovered == nil ? markQuote : nil
+        return VStack(alignment: .leading, spacing: 9) {
+            Text(mark?.formattedPrice ?? (price(point.close) + currencySuffix))
+                .font(.title2.monospacedDigit().weight(.semibold))
+            Text(mark != nil ? tr("合约标记价", "Perp mark price")
+                 : point.isOpen() ? tr("当前 K 线 · 最新成交价", "Current candle · latest trade")
                  : (hovered != nil ? tr("收盘时间", "Close time") : tr("最近收盘", "Latest close"))
                      + " · " + point.time.formatted(date: .abbreviated, time: .shortened))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -385,7 +419,7 @@ private struct MarketTrendPlot: View {
 
 }
 
-#if os(macOS)
+#if os(macOS) || os(iOS)
 private struct LiveTrendPoint: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

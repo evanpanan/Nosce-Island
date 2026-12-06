@@ -115,7 +115,7 @@ struct MarketTrendPoint: Identifiable, Equatable {
         }
     }
 
-    #if os(macOS)
+    #if os(macOS) || os(iOS)
     private struct HyperliquidMessage: Decodable {
         let channel: String
         let candles: [HyperliquidCandle]
@@ -209,7 +209,7 @@ struct MarketTrendPoint: Identifiable, Equatable {
         return points.values.sorted { $0.time < $1.time }
     }
 
-    #if os(macOS)
+    #if os(macOS) || os(iOS)
     static func streamPoints(_ data: Data, id: String, range: MarketTrendRange, now: Date = Date()) throws -> [MarketTrendPoint] {
         let instrument = String(id.dropFirst(3))
         let candles: [HyperliquidCandle]
