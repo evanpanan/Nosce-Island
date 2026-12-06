@@ -362,9 +362,15 @@ struct MacMenuView: View {
 struct MacFloatingView: View {
     static let width: CGFloat = 252
     static let minimumWidth: CGFloat = 230
-    static let rowHeight: CGFloat = 33
-    static func height(for rows: Int) -> CGFloat {
-        61 + CGFloat(max(1, rows)) * rowHeight
+    private static let rowHeight: CGFloat = 33
+    private static let headerHeight: CGFloat = 20
+    private static let dividerHeight: CGFloat = 1
+    private static let spacing: CGFloat = 3
+    private static let topPadding: CGFloat = 3
+    private static let bottomPadding: CGFloat = 6
+
+    static func contentHeight(for rows: Int) -> CGFloat {
+        headerHeight + dividerHeight + 2 * spacing + topPadding + bottomPadding + CGFloat(max(1, rows)) * rowHeight
     }
 
     @AppStorage(IslandLanguage.preference) private var language = "system"
@@ -372,7 +378,7 @@ struct MacFloatingView: View {
 
     var body: some View {
         let _ = language
-        VStack(spacing: 4) {
+        VStack(spacing: Self.spacing) {
             HStack(spacing: 8) {
                 Button { store.openWatchlist?() } label: {
                     Label("Nosce Island", systemImage: "waveform.path")
@@ -386,8 +392,8 @@ struct MacFloatingView: View {
                 Button { store.floatingLocked.toggle() } label: {
                     Image(systemName: store.floatingLocked ? "lock.fill" : "lock.open")
                 }.help(tr("固定／移动位置", "Lock or move position"))
-            }.buttonStyle(.borderless).frame(height: 20)
-            Divider()
+            }.buttonStyle(.borderless).frame(height: Self.headerHeight)
+            Divider().frame(height: Self.dividerHeight)
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(store.displayItems) { item in
@@ -400,7 +406,7 @@ struct MacFloatingView: View {
                     }
                 }
             }.scrollIndicators(.hidden)
-        }.padding(.horizontal, 10).padding(.top, 27).padding(.bottom, 7)
+        }.padding(.horizontal, 10).padding(.top, Self.topPadding).padding(.bottom, Self.bottomPadding)
             .background(.ultraThinMaterial).preferredColorScheme(store.colorScheme).tint(MarketPalette.accent)
     }
 

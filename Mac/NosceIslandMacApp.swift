@@ -138,35 +138,28 @@ import AppKit
         guard let store else { return }
         if !store.floatingVisible { panel?.orderOut(nil); return }
         let count = store.displayItems.count
-        let height = MacFloatingView.height(for: count)
         if panel == nil {
-            let window = NSPanel(contentRect: NSRect(x: 160, y: 220, width: MacFloatingView.width, height: height),
-                styleMask: [.titled, .closable, .resizable, .nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: false)
+            let window = NSPanel(contentRect: NSRect(x: 160, y: 220, width: MacFloatingView.width,
+                                                     height: MacFloatingView.contentHeight(for: count)),
+                styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
             window.title = "Nosce Island"
             window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true
             window.hidesOnDeactivate = false; window.isReleasedWhenClosed = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            window.minSize = NSSize(width: MacFloatingView.minimumWidth, height: MacFloatingView.height(for: 1))
+            window.contentMinSize = NSSize(width: MacFloatingView.minimumWidth, height: MacFloatingView.contentHeight(for: 1))
             window.maxSize = NSSize(width: 520, height: 680)
             window.delegate = self
             let content = NSHostingView(rootView: MacFloatingView(store: store))
             content.sizingOptions = []
             window.contentView = content
-            if !window.setFrameUsingName(frameName), window.setFrameUsingName("NosceIslandFloatingCard") {
-                var frame = window.frame
-                frame.origin.y = frame.maxY - height
-                frame.size = NSSize(width: MacFloatingView.width, height: height)
-                window.setFrame(window.constrainFrameRect(frame, to: window.screen), display: false)
-            }
+            let restoredLegacyFrame = !window.setFrameUsingName(frameName) && window.setFrameUsingName("NosceIslandFloatingCard")
+            fitContents(of: window, rows: count, resetWidth: restoredLegacyFrame, display: false)
             window.setFrameAutosaveName(frameName)
             displayedRows = count
             panel = window
         } else if let window = panel, count != displayedRows {
-            var frame = window.frame
-            frame.origin.y = frame.maxY - height
-            frame.size.height = height
+            fitContents(of: window, rows: count, display: true)
             displayedRows = count
-            window.setFrame(window.constrainFrameRect(frame, to: window.screen), display: true)
         }
         panel?.level = store.floatingPinned ? .floating : .normal
         panel?.isMovable = !store.floatingLocked
@@ -175,6 +168,18 @@ import AppKit
         // Do not activate the app or take keyboard focus from the user's current task.
         panel?.orderFrontRegardless()
     }
+
+    private func fitContents(of window: NSPanel, rows: Int, resetWidth: Bool = false, display: Bool) {
+        var frame = window.frame
+        var content = window.contentRect(forFrameRect: frame)
+        if resetWidth { content.size.width = MacFloatingView.width }
+        content.size.height = MacFloatingView.contentHeight(for: rows)
+        let size = window.frameRect(forContentRect: content).size
+        frame.origin.y = frame.maxY - size.height
+        frame.size = size
+        window.setFrame(window.constrainFrameRect(frame, to: window.screen), display: display)
+    }
+
     func windowWillClose(_ notification: Notification) { store?.floatingVisible = false }
 }
 

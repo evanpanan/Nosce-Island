@@ -56,6 +56,8 @@ jobs:
 
           Watchlist cards show the quote provider alongside the price and 24-hour change. The price color follows the latest movement. Watchlist, Markets, and Settings share a consistent tab bar. Open Settings from its tab, the menu bar, or Command-comma. Market catalog loading appears in the market pane.
 
+          The floating card reserves enough space for its quote rows, including when restoring an existing window or changing the number of displayed assets.
+
           Remove an asset and use Undo to restore its original position. A drop target opens a small gap as you reorder the watchlist. Versions before Beta 14 need a one-time DMG upgrade.
 
           **Apple silicon and Intel — one Universal package. macOS 13 or later.**
