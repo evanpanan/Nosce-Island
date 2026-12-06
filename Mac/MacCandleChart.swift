@@ -90,7 +90,7 @@ enum CandleIndicator: String, CaseIterable, Identifiable {
 }
 
 struct CandleViewport: Equatable {
-    let count: Int
+    private(set) var count: Int
     private(set) var first: Double
     private(set) var span: Double
 
@@ -123,6 +123,16 @@ struct CandleViewport: Equatable {
 
     mutating func pan(by visibleFraction: Double) {
         first -= visibleFraction * span
+        clamp()
+    }
+
+    mutating func updateCount(_ newCount: Int) {
+        let followingLatest = first + span >= Double(count) - 0.000001
+        let trailingSpace = first + span - Double(count)
+        let wasShowingAll = span == Double(count) && count < 64
+        count = newCount
+        span = wasShowingAll ? Double(min(64, count)) : min(span, Double(count))
+        if followingLatest { first = Double(count) - span + trailingSpace }
         clamp()
     }
 
@@ -196,8 +206,8 @@ struct MacCandleChart: View {
     @State private var pressedAt: CGPoint?
     @State private var beganLine = false
     @State private var viewport: CandleViewport
-    @State private var cursor: Int?
-    @State private var studies: [CandleIndicator: [[Double?]]] = [:]
+    @State private var cursorFraction: Double?
+    private let studies: [CandleIndicator: [[Double?]]]
     #if os(macOS)
     @State private var selectedLine: Int?
     @State private var lineEdit: LineEdit?
@@ -224,6 +234,7 @@ struct MacCandleChart: View {
     }
 
     private let gutter: CGFloat = 68
+    private var cursor: Int? { cursorFraction.flatMap { viewport.index(at: $0) } }
     private var displayedIndex: Int { cursor ?? viewport.visible.last ?? points.count - 1 }
     private var timeline: CandleTimeline { CandleTimeline(points: points, interval: range.candleDuration) }
 
@@ -234,6 +245,10 @@ struct MacCandleChart: View {
         self.currencySuffix = currencySuffix
         self.redUp = redUp
         self.indicators = indicators
+        let closes = points.map(\.close)
+        studies = Dictionary(uniqueKeysWithValues: indicators.map { indicator in
+            (indicator, indicator == .volume ? [points.map(\.volume)] : indicator.series(closes))
+        })
         _drawing = drawing
         _trendLines = trendLines
         _viewport = State(initialValue: CandleViewport(count: points.count))
@@ -244,7 +259,7 @@ struct MacCandleChart: View {
             HStack(alignment: .top, spacing: 8) {
                 readout
                 #if os(iOS)
-                Button { viewport = CandleViewport(count: points.count); cursor = nil } label: {
+                Button { viewport = CandleViewport(count: points.count); cursorFraction = nil } label: {
                     Image(systemName: "arrow.counterclockwise")
                 }
                 .help(tr("重置 K 线视图", "Reset chart view"))
@@ -257,13 +272,12 @@ struct MacCandleChart: View {
                 panels(height: max(150, height)).frame(height: max(150, height))
             }
         }
-        .onAppear(perform: computeStudies)
-        .onChange(of: indicators) { _ in computeStudies() }
+        .onChange(of: points.count) { viewport.updateCount($0) }
         .onChange(of: drawing) { enabled in
             draftStart = nil
             draftEnd = nil
             pressedAt = nil
-            cursor = nil
+            cursorFraction = nil
             #if os(macOS)
             if enabled { clearLineSelection() }
             #endif
@@ -284,10 +298,11 @@ struct MacCandleChart: View {
                     priceCell(tr("开盘", "Open"), candle.open)
                     priceCell(tr("最高", "High"), candle.high)
                     priceCell(tr("最低", "Low"), candle.low)
-                    priceCell(tr("收盘", "Close"), point.close)
+                    priceCell(point.isOpen() ? tr("最新", "Latest") : tr("收盘", "Close"), point.close)
                 }
             }
-            Text(point.time.formatted(.dateTime.year().month().day().hour().minute().locale(locale)) + " ·" + currencySuffix)
+            Text((point.isOpen() ? tr("当前 K 线", "Current candle")
+                  : point.time.formatted(.dateTime.year().month().day().hour().minute().locale(locale))) + " ·" + currencySuffix)
                 .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
     }
@@ -333,7 +348,7 @@ struct MacCandleChart: View {
             case .decrement: viewport.zoom(by: 1.25, around: 0.5)
             @unknown default: break
             }
-            cursor = nil
+            cursorFraction = nil
         }
     }
 
@@ -354,13 +369,13 @@ struct MacCandleChart: View {
             .overlay {
                 CandlePointer(gutter: gutter,
                               drawing: drawing && pane == .price ? handleDrawing : nil,
-                              hover: { cursor = $0.flatMap { viewport.index(at: $0) } },
+                              hover: { cursorFraction = $0 },
                               zoom: { factor, at in
                                   viewport.zoom(by: factor, around: at)
-                                  cursor = viewport.index(at: at)
+                                  cursorFraction = at
                               }, pan: { fraction, at in
                                   viewport.pan(by: fraction)
-                                  cursor = viewport.index(at: at)
+                                  cursorFraction = at
                               })
                 #if os(macOS)
                 .editing(pane == .price && !drawing ? handleLineEdit : nil)
@@ -656,13 +671,6 @@ struct MacCandleChart: View {
         path.move(to: from)
         path.addLine(to: to)
         context.stroke(path, with: .color(color), style: style)
-    }
-
-    private func computeStudies() {
-        let closes = points.map(\.close)
-        studies = Dictionary(uniqueKeysWithValues: indicators.map { indicator in
-            (indicator, indicator == .volume ? [points.map(\.volume)] : indicator.series(closes))
-        })
     }
 
     private func price(_ value: Double) -> String {

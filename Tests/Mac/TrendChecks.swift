@@ -42,6 +42,29 @@ struct Instrument {
         precondition(points.map(\.close) == [20, 24, 21])
         precondition(points[0].candle?.open == 20 && points[0].candle?.high == 22 && points[0].candle?.low == 18)
         precondition(points[1].candle?.open == 20 && points[2].candle == nil)
+        let withOpen = try await MarketTrendHistory.load("hl:xyz:CRCL", range: .quarterHour, includeOpen: true)
+        let open = withOpen.last!
+        precondition(withOpen.count == 4 && open.isOpen() && open.close == 19)
+        let tick = "{\"s\":\"xyz:CRCL\",\"i\":\"15m\",\"T\":\(now + 60_000),\"o\":\"20\",\"h\":\"26\",\"l\":\"15\",\"c\":\"25\",\"v\":\"7\"}"
+        let single = Data("{\"channel\":\"candle\",\"data\":\(tick)}".utf8)
+        let batch = Data("{\"channel\":\"candle\",\"data\":[\(tick)]}".utf8)
+        let updates = try MarketTrendHistory.streamPoints(single, id: "hl:xyz:CRCL", range: .quarterHour)
+        let batchUpdates = try MarketTrendHistory.streamPoints(batch, id: "hl:xyz:CRCL", range: .quarterHour)
+        let wrongRange = try MarketTrendHistory.streamPoints(batch, id: "hl:xyz:CRCL", range: .day)
+        precondition(updates == batchUpdates && wrongRange.isEmpty)
+        let liveTick = updates.first!
+        let revised = MarketTrendPoint.merging(liveTick, into: withOpen)
+        precondition(revised.count == 4 && revised.last?.close == 25 && revised.last?.volume == 7
+                     && revised.last?.candle?.high == 26 && revised.last?.id == open.id)
+        let next = MarketTrendPoint(time: open.time.addingTimeInterval(900), close: "26",
+                                    open: "26", high: "26", low: "26", volume: "1")!
+        precondition(MarketTrendPoint.merging(next, into: revised).map(\.close) == [20, 24, 21, 25, 26])
+        let binanceTick = Data("""
+        {"stream":"ethusdt@kline_15m","data":{"e":"kline","k":{"s":"ETHUSDT","i":"15m","T":\(now+60_000),
+          "o":"11","h":"12","l":"10","c":"11.5","v":"3","x":false}}}
+        """.utf8)
+        let binanceUpdates = try MarketTrendHistory.streamPoints(binanceTick, id: "bn:ETHUSDT", range: .quarterHour)
+        precondition(binanceUpdates.first?.close == 11.5 && binanceUpdates.first?.volume == 3)
         precondition(MarketTrendPoint.nearest(to: points[1].time, in: points)?.close == 24)
         precondition(MarketTrendPoint.nearest(to: points[1].time.addingTimeInterval(-201), in: points)?.close == 20)
         precondition(MarketTrendPoint.nearest(to: points[1].time.addingTimeInterval(201), in: points)?.close == 21)
@@ -82,6 +105,9 @@ struct Instrument {
         precondition(viewport.position(99) > 0 && viewport.position(99) <= 0.26)
         precondition(abs(viewport.slot(at: viewport.position(99)) - 99) < 0.000001)
         precondition(viewport.slot(at: 0.75) > 99)
+        let latestPosition = viewport.position(99)
+        viewport.updateCount(101)
+        precondition(abs(viewport.position(100) - latestPosition) < 0.000001)
         let timeline = CandleTimeline(points: points, interval: .init(15 * 60))
         for slot in [-2.75, 0, 0.5, 2, 3.25] {
             precondition(abs(timeline.slot(for: timeline.time(at: slot)) - slot) < 0.000001)
@@ -97,10 +123,12 @@ struct Instrument {
         precondition(viewport.span == 32 && viewport.index(at: 0.25) == anchor)
         viewport.pan(by: 100)
         precondition(viewport.visible == 0..<32)
+        viewport.updateCount(101)
+        precondition(viewport.visible == 0..<32)
         viewport.zoom(by: 0.001, around: 0.5)
         precondition(viewport.span == 8)
         viewport.zoom(by: 100, around: 0.5)
-        precondition(viewport.visible == 0..<100)
+        precondition(viewport.visible == 0..<101)
         let short = CandleViewport(count: 1)
         precondition(short.visible == 0..<1 && short.index(at: 1) == 0)
         print("Completed OHLCV, multiple indicators, hover, moving averages, Bollinger Bands, MACD, anchored zoom, future space and trend-line coordinates passed")

@@ -48,6 +48,8 @@ jobs:
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
           <!-- nosce-macos-minimum: 13.0 -->
 
+          Line and candlestick charts update as trades arrive from Hyperliquid and Binance Futures. The open candle updates its price and volume, and the line has a softly glowing point at the latest trade.
+
           Nosce Island checks for updates automatically. The main window shows Update next to View Pro when a compatible release is available. Progress and retry stay in that position. After the download is verified, choose Install and Restart to apply it in place. Betas 14–19 still use their original installer dialog for the transition to this release. The app checks on launch, periodically while open, and shortly after returning to the foreground.
 
           When the update is ready, the main window shows an Install and Restart button with a tooltip and a reminder after 15 seconds.

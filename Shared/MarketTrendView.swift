@@ -18,6 +18,9 @@ struct MarketTrendView: View {
     #endif
     @State private var retry = 0
     @State private var phase = Phase.loading
+    #if os(macOS)
+    @State private var receivesLiveCandles = false
+    #endif
 
     private enum Phase {
         case loading, complete([MarketTrendPoint]), failed
@@ -112,6 +115,9 @@ struct MarketTrendView: View {
             guard MarketTrendHistory.source(for: item.id) != nil else { return }
             let requestedRange = range
             phase = .loading
+            #if os(macOS)
+            await updateLiveHistory(item.id, range: requestedRange)
+            #else
             do {
                 let points = try await MarketTrendHistory.load(item.id, range: requestedRange)
                 guard !Task.isCancelled else { return }
@@ -120,11 +126,53 @@ struct MarketTrendView: View {
                 guard !Task.isCancelled else { return }
                 phase = .failed
             }
+            #endif
         }
     }
 
+    #if os(macOS)
+    private func updateLiveHistory(_ id: String, range: MarketTrendRange) async {
+        var history: [MarketTrendPoint] = []
+        var retryDelay = 1
+        receivesLiveCandles = false
+        while !Task.isCancelled {
+            do {
+                let snapshot = try await MarketTrendHistory.load(id, range: range, includeOpen: true)
+                try Task.checkCancellation()
+                if !snapshot.isEmpty || history.isEmpty {
+                    for point in snapshot { history = MarketTrendPoint.merging(point, into: history) }
+                    history = Array(history.suffix(512))
+                    phase = .complete(history)
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                if history.isEmpty { phase = .failed }
+            }
+            do {
+                try await MarketTrendHistory.stream(id, range: range) { point in
+                    retryDelay = 1
+                    receivesLiveCandles = true
+                    let merged = MarketTrendPoint.merging(point, into: history)
+                    if merged != history {
+                        history = Array(merged.suffix(512))
+                        phase = .complete(history)
+                    }
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+            }
+            guard !Task.isCancelled else { return }
+            receivesLiveCandles = false
+            do { try await Task.sleep(for: .seconds(retryDelay)) } catch { return }
+            retryDelay = min(retryDelay * 2, 30)
+        }
+    }
+    #endif
+
     private func historyCaption(source: String) -> String {
-        #if os(macOS) || os(iOS)
+        #if os(macOS)
+        return candlesticks ? tr("成交 K 线", "Trade candles") : tr("成交价格走势", "Traded prices")
+        #elseif os(iOS)
         return candlesticks ? tr("已收盘成交 K 线", "Completed trade candles")
             : tr("成交 K 线收盘价", "Historical traded closes")
         #else
@@ -211,8 +259,14 @@ struct MarketTrendView: View {
     #endif
 
     private func linePlot(points: [MarketTrendPoint], first: MarketTrendPoint, last: MarketTrendPoint) -> some View {
+        #if os(macOS)
+        MarketTrendPlot(points: points, first: first, last: last, range: range,
+                        marketName: marketName, currencySuffix: currencySuffix, plotHeight: plotHeight,
+                        receivesLiveCandles: receivesLiveCandles)
+        #else
         MarketTrendPlot(points: points, first: first, last: last, range: range,
                         marketName: marketName, currencySuffix: currencySuffix, plotHeight: plotHeight)
+        #endif
     }
 
     private func message(_ text: String) -> some View {
@@ -232,7 +286,13 @@ private struct MarketTrendPlot: View {
     let marketName: String
     let currencySuffix: String
     let plotHeight: CGFloat?
-    @State private var hovered: MarketTrendPoint?
+    #if os(macOS)
+    let receivesLiveCandles: Bool
+    #endif
+    @State private var hoverTime: Date?
+    private var hovered: MarketTrendPoint? {
+        hoverTime.flatMap { MarketTrendPoint.nearest(to: $0, in: points) }
+    }
 
     private var xDomain: ClosedRange<Date> {
         first.time...last.time
@@ -251,18 +311,24 @@ private struct MarketTrendPlot: View {
             #if os(macOS)
             chart.chartOverlay { proxy in
                 GeometryReader { geometry in
+                    let frame = geometry[proxy.plotAreaFrame]
+                    if receivesLiveCandles, last.isOpen(),
+                       let x = proxy.position(forX: last.time), let y = proxy.position(forY: last.close) {
+                        LiveTrendPoint()
+                            .position(x: frame.minX + x, y: frame.minY + y)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
                     Rectangle().fill(.clear).contentShape(Rectangle())
                         .onContinuousHover { phase in
                             switch phase {
                             case .active(let location):
-                                let frame = geometry[proxy.plotAreaFrame]
                                 guard frame.contains(location),
                                       let date = proxy.value(atX: location.x - frame.minX, as: Date.self)
-                                else { hovered = nil; return }
-                                let point = MarketTrendPoint.nearest(to: date, in: points)
-                                if point?.id != hovered?.id { hovered = point }
+                                else { hoverTime = nil; return }
+                                hoverTime = MarketTrendPoint.nearest(to: date, in: points)?.time
                             case .ended:
-                                hovered = nil
+                                hoverTime = nil
                             }
                         }
                 }
@@ -291,19 +357,24 @@ private struct MarketTrendPlot: View {
                     .symbolSize(42).foregroundStyle(MarketPalette.accent)
             }
         }
+        #if os(macOS)
+        .chartXScale(domain: xDomain, range: .plotDimension(endPadding: 14))
+        #else
         .chartXScale(domain: xDomain)
+        #endif
         .chartYScale(domain: yDomain)
         .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) }
         .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
         .frame(height: plotHeight)
-        .accessibilityLabel(tr("\(marketName) \(range.label) 历史收盘价", "\(marketName) historical closes for \(range.label)"))
+        .accessibilityLabel(tr("\(marketName) \(range.label) 成交价格", "\(marketName) traded prices for \(range.label)"))
     }
 
     private func readout(_ point: MarketTrendPoint) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             Text(price(point.close) + currencySuffix).font(.title2.monospacedDigit().weight(.semibold))
-            Text((hovered != nil ? tr("收盘时间", "Close time") : tr("最近收盘", "Latest close"))
-                 + " · " + point.time.formatted(date: .abbreviated, time: .shortened))
+            Text(point.isOpen() ? tr("当前 K 线 · 最新成交价", "Current candle · latest trade")
+                 : (hovered != nil ? tr("收盘时间", "Close time") : tr("最近收盘", "Latest close"))
+                     + " · " + point.time.formatted(date: .abbreviated, time: .shortened))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
     }
@@ -313,3 +384,32 @@ private struct MarketTrendPlot: View {
     }
 
 }
+
+#if os(macOS)
+private struct LiveTrendPoint: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if reduceMotion {
+            point(size: 17, opacity: 0.32)
+        } else {
+            TimelineView(.animation(minimumInterval: 1.0 / 24)) { context in
+                let cycle = context.date.timeIntervalSinceReferenceDate / 2.2
+                let breath = (1 - cos(cycle * 2 * .pi)) / 2
+                point(size: 13 + breath * 13, opacity: 0.20 + breath * 0.36)
+            }
+        }
+    }
+
+    private func point(size: Double, opacity: Double) -> some View {
+        ZStack {
+            Circle()
+                .fill(RadialGradient(colors: [MarketPalette.accent.opacity(opacity), MarketPalette.accent.opacity(0)],
+                                     center: .center, startRadius: 1, endRadius: size / 2))
+                .frame(width: size, height: size)
+            Circle().fill(MarketPalette.accent).frame(width: 7, height: 7)
+        }
+        .frame(width: 26, height: 26)
+    }
+}
+#endif

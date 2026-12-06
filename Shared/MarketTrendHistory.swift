@@ -36,8 +36,8 @@ enum MarketTrendRange: String, CaseIterable, Identifiable {
     }
 }
 
-struct MarketTrendPoint: Identifiable {
-    struct Candle {
+struct MarketTrendPoint: Identifiable, Equatable {
+    struct Candle: Equatable {
         let open: Double
         let high: Double
         let low: Double
@@ -48,6 +48,9 @@ struct MarketTrendPoint: Identifiable {
     let close: Double
     let candle: Candle?
     let volume: Double?
+
+    /// Exchanges use the scheduled close time as the stable ID of the current candle.
+    func isOpen(at date: Date = Date()) -> Bool { time > date }
 
     init?(time: Date, close: String, open: String?, high: String?, low: String?, volume: String? = nil) {
         guard let close = Self.price(close) else { return nil }
@@ -81,18 +84,61 @@ struct MarketTrendPoint: Identifiable {
         let before = points[lower - 1], after = points[lower]
         return time.timeIntervalSince(before.time) <= after.time.timeIntervalSince(time) ? before : after
     }
+
+    static func merging(_ point: Self, into history: [Self]) -> [Self] {
+        if let last = history.last, point.time > last.time { return history + [point] }
+        var updated = history
+        let index = updated.firstIndex { $0.time >= point.time } ?? updated.endIndex
+        if index < updated.count, updated[index].time == point.time {
+            updated[index] = point
+        } else {
+            updated.insert(point, at: index)
+        }
+        return updated
+    }
 }
 
 @MainActor enum MarketTrendHistory {
     private struct HyperliquidCandle: Decodable {
         let s: String
+        let i: String?
         let T: Int64
         let c: String
         let o: String?
         let h: String?
         let l: String?
         let v: String?
+
+        var point: MarketTrendPoint? {
+            MarketTrendPoint(time: Date(timeIntervalSince1970: Double(T) / 1_000),
+                             close: c, open: o, high: h, low: l, volume: v)
+        }
     }
+
+    #if os(macOS)
+    private struct HyperliquidMessage: Decodable {
+        let channel: String
+        let candles: [HyperliquidCandle]
+
+        init(from decoder: Decoder) throws {
+            enum Keys: String, CodingKey { case channel, data }
+            let fields = try decoder.container(keyedBy: Keys.self)
+            channel = try fields.decode(String.self, forKey: .channel)
+            if channel != "candle" { candles = [] }
+            else if let batch = try? fields.decode([HyperliquidCandle].self, forKey: .data) { candles = batch }
+            else { candles = [try fields.decode(HyperliquidCandle.self, forKey: .data)] }
+        }
+    }
+
+    private struct BinanceMessage: Decodable {
+        let data: Event
+
+        struct Event: Decodable {
+            let e: String
+            let k: HyperliquidCandle
+        }
+    }
+    #endif
 
     static func source(for id: String) -> String? {
         if id.hasPrefix("hl:") { return "Hyperliquid" }
@@ -109,17 +155,18 @@ struct MarketTrendPoint: Identifiable {
         return isHongKong ? "HKD" : "USDT"
     }
 
-    static func load(_ id: String, range: MarketTrendRange) async throws -> [MarketTrendPoint] {
+    static func load(_ id: String, range: MarketTrendRange, includeOpen: Bool = false) async throws -> [MarketTrendPoint] {
         guard source(for: id) != nil else { return [] }
         let instrument = String(id.dropFirst(3))
         let end = Date()
         let start = end.addingTimeInterval(-range.duration)
         let from = Int64(start.timeIntervalSince1970 * 1_000)
         let to = Int64(end.timeIntervalSince1970 * 1_000)
+        let lastClose = includeOpen ? to + Int64(range.candleDuration * 1_000) : to
         var points: [Int64: MarketTrendPoint] = [:]
 
         func append(_ time: Int64, close: String, open: String?, high: String?, low: String?, volume: String? = nil) {
-            guard (from...to).contains(time),
+            guard (from...lastClose).contains(time),
                   let point = MarketTrendPoint(time: Date(timeIntervalSince1970: Double(time) / 1_000),
                                                close: close, open: open, high: high, low: low, volume: volume)
             else { return }
@@ -161,4 +208,85 @@ struct MarketTrendPoint: Identifiable {
 
         return points.values.sorted { $0.time < $1.time }
     }
+
+    #if os(macOS)
+    static func streamPoints(_ data: Data, id: String, range: MarketTrendRange, now: Date = Date()) throws -> [MarketTrendPoint] {
+        let instrument = String(id.dropFirst(3))
+        let candles: [HyperliquidCandle]
+        if id.hasPrefix("hl:") {
+            candles = try JSONDecoder().decode(HyperliquidMessage.self, from: data).candles
+        } else if id.hasPrefix("bn:") {
+            let message = try JSONDecoder().decode(BinanceMessage.self, from: data)
+            candles = message.data.e == "kline" ? [message.data.k] : []
+        } else {
+            return []
+        }
+        return candles.compactMap { candle in
+            guard candle.s == instrument, candle.i == range.interval,
+                  let point = candle.point, point.candle != nil,
+                  point.time >= now.addingTimeInterval(-range.duration),
+                  point.time <= now.addingTimeInterval(range.candleDuration)
+            else { return nil }
+            return point
+        }
+    }
+
+    static func stream(_ id: String, range: MarketTrendRange, accept: (MarketTrendPoint) -> Void) async throws {
+        let instrument = String(id.dropFirst(3))
+        let hyperliquid = id.hasPrefix("hl:")
+        var endpoint = URLComponents()
+        endpoint.scheme = "wss"
+        if hyperliquid {
+            endpoint.host = "api.hyperliquid.xyz"
+            endpoint.path = "/ws"
+        } else if id.hasPrefix("bn:") {
+            endpoint.host = "fstream.binance.com"
+            endpoint.path = "/market/stream"
+            endpoint.queryItems = [URLQueryItem(name: "streams", value: instrument.lowercased() + "@kline_" + range.interval)]
+        } else {
+            return
+        }
+        guard let url = endpoint.url else { throw URLError(.badURL) }
+        let socket = URLSession.shared.webSocketTask(with: url)
+        socket.resume()
+        try await withTaskCancellationHandler(operation: {
+            defer { socket.cancel(with: .goingAway, reason: nil) }
+            if hyperliquid {
+                let subscription = ["type": "candle", "coin": instrument, "interval": range.interval]
+                let body = try JSONSerialization.data(withJSONObject: ["method": "subscribe", "subscription": subscription])
+                try await socket.send(.string(String(decoding: body, as: UTF8.self)))
+            }
+            var lastFrame = Date()
+            let heartbeat = Task { @MainActor in
+                do {
+                    while !Task.isCancelled {
+                        try await Task.sleep(for: .seconds(20))
+                        if Date().timeIntervalSince(lastFrame) > 60 {
+                            socket.cancel(with: .goingAway, reason: nil)
+                            return
+                        }
+                        if hyperliquid { try await socket.send(.string("{\"method\":\"ping\"}")) }
+                    }
+                } catch {
+                    if !Task.isCancelled { socket.cancel(with: .goingAway, reason: nil) }
+                }
+            }
+            defer { heartbeat.cancel() }
+            while !Task.isCancelled {
+                let frame = try await socket.receive()
+                try Task.checkCancellation()
+                lastFrame = Date()
+                let data: Data
+                switch frame {
+                case .data(let bytes): data = bytes
+                case .string(let string): data = Data(string.utf8)
+                @unknown default: continue
+                }
+                if let updates = try? streamPoints(data, id: id, range: range) {
+                    for point in updates { accept(point) }
+                }
+            }
+        }, onCancel: { socket.cancel(with: .goingAway, reason: nil) })
+    }
+    #endif
 }
