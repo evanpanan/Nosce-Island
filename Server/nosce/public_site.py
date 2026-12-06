@@ -3,6 +3,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from fastapi import HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
+from .market_rankings import mount_market_rankings
 from .plans import plan_catalog
 from .public_release import android_release, mac_release
 from .website_languages import LANGUAGES, SOURCE_LANGUAGE, render_home
@@ -40,6 +41,7 @@ def public_url(value):
 
 
 def mount_public_site(app, settings):
+    mount_market_rankings(app)
     def website(locale):
         async def show():
             return HTMLResponse(render_home(locale), headers={
