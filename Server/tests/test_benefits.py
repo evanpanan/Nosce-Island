@@ -30,6 +30,9 @@ def test_verified_membership_purchase_and_shared_device_limit(tmp_path, use_post
     assert client.get("/api/public/benefits").json() == {
         "nosceAvailable": True, "redeemAvailable": True, "deviceLimit": 4
     }
+    assert client.get("/api/public/plans").json()["nosceMembership"] == {
+        "includesIslandPro": True, "status": "available", "claimEnabled": True
+    }
     subject = "known-nosce-user-" + uuid4().hex
     expired = {"subject": subject, "tier": None, "revision": 2}
     valid = {"subject": subject, "tier": "plus", "valid_until": int(now()) + 3600, "revision": 1}

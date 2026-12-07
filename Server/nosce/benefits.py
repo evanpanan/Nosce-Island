@@ -110,7 +110,7 @@ def mount_benefits(app, settings, store, authenticate):
 
     def options():
         return {
-            "nosceAvailable": bool(settings.nosce_link_url and settings.nosce_bridge_key),
+            "nosceAvailable": settings.nosce_login_available,
             "redeemAvailable": bool(settings.island_payment_key),
             "deviceLimit": DEVICE_LIMIT,
         }

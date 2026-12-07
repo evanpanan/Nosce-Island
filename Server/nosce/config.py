@@ -146,6 +146,10 @@ class Settings:
         return bool(self.apns_team_id and self.apns_key_id and (self.apns_key_pem or (self.apns_key_file and Path(self.apns_key_file).is_file())))
 
     @property
+    def nosce_login_available(self):
+        return bool(self.nosce_link_url and self.nosce_bridge_key)
+
+    @property
     def alpaca_enabled(self):
         return bool(self.alpaca_key and self.alpaca_secret and self.alpaca_personal_user)
 

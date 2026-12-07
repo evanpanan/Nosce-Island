@@ -1,13 +1,21 @@
 # Island 高级权益与 Nosce 对接
 
-基础行情和自选无需 Island 登录。Nosce Pro 和 Plus 用户在 Island 设置中用已有 Nosce 账号绑定设备。独立买断用户从网站获得随机兑换码，可在 Mac 或 Android 激活。iOS 保留已验证的 StoreKit 购买和恢复入口。每个 Nosce 账号或独立买断订单最多激活四个安装，同一安装重试不占额外名额。用户可以从已激活的设备移除旧安装。Apple 历史购买独立计算，会员到期或买断退款不会撤销仍有效的 Apple 权益。
+基础行情和自选无需 Island 登录。Nosce Pro 用户在 Island 设置中用已有 Nosce 账号绑定设备。Island 支持解析 `plus`，Nosce 会员记录接入 Plus 后才能核验该档位。独立买断用户从网站获得随机兑换码，可在 Mac 或 Android 激活。iOS 保留已验证的 StoreKit 购买和恢复入口。每个 Nosce 账号或独立买断订单最多激活四个安装，同一安装重试不占额外名额。用户可以从已激活的设备移除旧安装。Apple 历史购买独立计算，会员到期或买断退款不会撤销仍有效的 Apple 权益。
 
-## Nosce 主站需要提供
+## 生产连接
+
+- Island 的 Vercel 生产环境将 `NOSCE_ISLAND_LINK_URL` 设为 `https://www.nosce.xyz/api/island/link`。
+- Nosce 的 Railway 生产服务将 `NOSCE_ISLAND_API_ORIGIN` 设为 `https://island.nosce.xyz`，并把回调发到 `/internal/benefits/nosce`。
+- 在两边各自的环境变量管理中设置同一个至少 32 字符的 `NOSCE_ISLAND_BRIDGE_KEY`。独立买断使用不同的密钥。
+
+[Nosce 会员 API](https://github.com/evanpanan/nosce-engine/blob/main/docs/island-membership-api.md)
+
+## 登录与会员同步
 
 1. 一个 HTTPS 登录入口，填入 Island 服务端环境变量 `NOSCE_ISLAND_LINK_URL`。Island 会传入十分钟有效的随机 `state` 和设备名称。Nosce 使用现有 Telegram 登录，向用户显示设备名称并确认绑定，然后从可信的服务器调用 Island。登录页不要把 `state` 写入分析事件或传给第三方。
 2. 一个稳定、不随 Telegram 用户名变化的 Nosce 账号标识，以及有效的 `pro` 或 `plus` 档位和到期时间。验证后由 Nosce 服务端发送下方请求。Island 不需要 Telegram Bot Token、邮箱或用户填入的 Telegram ID。
 3. 会员续费、换档、取消或退款时向同一接口发送更新。`revision` 必须按账号递增。取消自动续费但会员仍有效时，继续发当前档位和有效截止时间；权益终止时发 `tier: null`。定期续期同步可以避免临时传输失败造成错误到期。
-4. 提供两个授权测试账号（一个有效会员、一个无会员）和一个可撤销的会员状态，完成真实联调后再设置正式登录入口。
+4. 端到端验收使用已授权的有效 Pro 账号与普通账号，并验证到期后权益撤销。Plus 验收需要 Nosce 提供可核验的 Plus 记录。
 
 `POST /internal/benefits/nosce` 要求 `Authorization: Bearer <NOSCE_ISLAND_BRIDGE_KEY>`。首次配对传 `state`。后续会员状态更新省略 `state`。
 

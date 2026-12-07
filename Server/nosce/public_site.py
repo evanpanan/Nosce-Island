@@ -67,7 +67,7 @@ def mount_public_site(app, settings):
 
     @app.get('/api/public/plans', include_in_schema=False)
     async def plans():
-        return plan_catalog()
+        return plan_catalog(nosce_available=settings.nosce_login_available)
 
     @app.get('/api/public/downloads', include_in_schema=False)
     async def downloads():
