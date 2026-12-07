@@ -48,6 +48,8 @@ jobs:
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
           <!-- nosce-macos-minimum: 13.0 -->
 
+          Fixed a window sizing issue that could cause the floating card to briefly fill the screen. The card remains manually resizable.
+
           Sort Markets by market capitalization or 24-hour turnover. Rows show the selected amount and keep markets with unavailable values below ranked results.
 
           Line and candlestick charts update as trades arrive from Hyperliquid and Binance Futures. The open candle updates its price and volume, and the line has a softly glowing point at the latest trade.

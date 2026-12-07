@@ -159,15 +159,16 @@ private struct MainWindowFrame: NSViewRepresentable {
         if !store.floatingVisible { panel?.orderOut(nil); return }
         let count = store.activeItems.count
         if panel == nil {
-            let window = NSPanel(contentRect: NSRect(x: 160, y: 220, width: MacFloatingView.width,
-                                                     height: MacFloatingView.contentHeight(for: count)),
+            let window = MacFloatingPanel(contentRect: NSRect(x: 160, y: 220, width: MacFloatingView.width,
+                                                              height: MacFloatingView.contentHeight(for: count)),
                 styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
             window.title = "Nosce Island"
             window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true
             window.hidesOnDeactivate = false; window.isReleasedWhenClosed = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             window.contentMinSize = NSSize(width: MacFloatingView.minimumWidth, height: MacFloatingView.contentHeight(for: 1))
-            window.maxSize = NSSize(width: 520, height: 680)
+            window.maxSize = MacFloatingPanel.maximumSize
+            window.standardWindowButton(.zoomButton)?.isEnabled = false
             window.delegate = self
             let content = NSHostingView(rootView: MacFloatingView(store: store))
             content.sizingOptions = []
