@@ -263,7 +263,11 @@ import ServiceManagement
             })
         }
     }
-    func livePriceColor(for id: String) -> Color { color(livePriceChanges[id]) }
+    func livePriceColor(for id: String) -> Color {
+        let tone = IslandQuote.priceTone(change: livePriceChanges[id], redUp: redUp)
+        if tone == .neutral && health(for: id) == .current { return .primary }
+        return MarketPalette.price(tone)
+    }
 
     func color(_ change: Double?) -> Color {
         MarketPalette.price(IslandQuote.priceTone(change: change, redUp: redUp))

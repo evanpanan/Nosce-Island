@@ -42,6 +42,10 @@ struct MacQuoteRow: View {
                     if let source = quote?.source ?? MarketTrendHistory.source(for: item.id) {
                         Text(source).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
+                    if store.activeIDs.contains(item.id), health != .current {
+                        Text(health.label).font(.caption2).foregroundStyle(.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                    }
                 } else if store.activeIDs.contains(item.id) {
                     Label(health.label, systemImage: health == .outdated ? "clock" : "circle.fill")
                         .font(.caption2).foregroundStyle(health == .current ? MarketPalette.accent : Color.secondary)
