@@ -51,7 +51,12 @@ class PostgresDB:
         self.timing=ContextVar("nosce_db_timing_"+str(id(self)),default=None)
         self.current=ContextVar("nosce_postgres_"+str(id(self)),default=None)
         endpoint = urlsplit(url)
-        self.pool_fallback = (endpoint.hostname or "").endswith(".pooler.supabase.com") and endpoint.port == 6543
+        self.host = endpoint.hostname or "unknown"
+        self.port = endpoint.port or 5432
+        shared_pooler = self.host.endswith(".pooler.supabase.com")
+        self.pool_fallback = shared_pooler and self.port == 6543
+        project = re.fullmatch(r"postgres\.([a-z0-9]{20})", endpoint.username or "") if shared_pooler else None
+        self.supabase_project = project.group(1) if project else "-"
         self.preferred_port = None
         self.schema = None
         self.schema_lock = threading.Lock()
@@ -78,7 +83,10 @@ class PostgresDB:
                 connection = psycopg.connect(self.url, **options)
             except psycopg.OperationalError as error:
                 if attempt or (self.pool_fallback and not isinstance(error, psycopg.errors.ConnectionTimeout)):
-                    log.warning("PostgreSQL connection unavailable (%s)", type(error).__name__)
+                    log.warning(
+                        "PostgreSQL connection unavailable (%s), host=%s, port=%s, supabase_project=%s",
+                        type(error).__name__, self.host, port or self.port, self.supabase_project,
+                    )
                     raise DatabaseUnavailable("Database temporarily unavailable") from None
                 time.sleep(0.05)
             else:
