@@ -146,6 +146,22 @@ struct IslandBenefitStatus: Decodable {
     let accounts: [Account]
 }
 
+enum IslandBenefitCopy {
+    static var eligibility: String {
+        tr("Nosce Pro 会员可免费激活高级权益，最多用于 4 台设备。Nosce Plus 的验证尚未开放。",
+           "Nosce Pro members can activate premium access at no extra cost on up to 4 devices. Nosce Plus verification is not available yet.")
+    }
+
+    static var settingsGuide: String {
+        tr("在「设置」的「高级权益」中，用你在 Nosce 使用的 Telegram 账号登录。",
+           "Open Premium access in Settings and sign in with the Telegram account you use for Nosce.")
+    }
+
+    static var serviceUnavailable: String {
+        tr("权益服务暂不可用，请稍后重试。", "Access is temporarily unavailable. Try again later.")
+    }
+}
+
 struct IslandBenefitSection: View {
     @ObservedObject var commerce: CommerceStore
     @Environment(\.openURL) private var openURL
@@ -165,6 +181,7 @@ struct IslandBenefitSection: View {
 
     var body: some View {
         Section(tr("高级权益", "Premium access")) {
+            Text(IslandBenefitCopy.eligibility).font(.caption).foregroundStyle(.secondary)
             if status?.nosceAvailable == true {
                 Button(tr("用 Telegram 登录 Nosce", "Sign in to Nosce with Telegram")) {
                     Task { await start() }
@@ -173,9 +190,13 @@ struct IslandBenefitSection: View {
                     Text(tr("请在浏览器完成登录，权益会自动更新。", "Finish signing in in your browser. Access will update automatically."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
-            } else {
+            } else if status != nil {
                 Text(tr("Nosce 会员登录尚未开放。", "Nosce member sign-in is not available yet."))
                     .font(.caption).foregroundStyle(.secondary)
+            } else if notice == nil {
+                ProgressView(tr("正在检查高级权益…", "Checking premium access…")).controlSize(.small)
+            } else {
+                Button(tr("重试", "Retry")) { Task { await load() } }.disabled(busy)
             }
             #if os(macOS)
             if status?.redeemAvailable == true {
@@ -213,8 +234,17 @@ struct IslandBenefitSection: View {
                 }
             }
         }
-        .task { status = try? await commerce.api.benefits() }
+        .task { await load() }
         .task(id: expires) { await checkLogin() }
+    }
+
+    private func load() async {
+        guard !busy else { return }
+        busy = true
+        notice = nil
+        defer { busy = false }
+        do { status = try await commerce.api.benefits() }
+        catch { if !Task.isCancelled { notice = IslandBenefitCopy.serviceUnavailable } }
     }
 
     private func start() async {
@@ -223,9 +253,15 @@ struct IslandBenefitSection: View {
         notice = nil
         do {
             let login = try await commerce.api.startNosceLink(label: label)
+            guard login.url.scheme == "https" else { throw ServiceError.configuration }
             expires = Date(timeIntervalSince1970: login.expiresAt)
-            openURL(login.url)
-        } catch { notice = error.localizedDescription }
+            openURL(login.url) { accepted in
+                if !accepted {
+                    expires = nil
+                    notice = tr("无法打开浏览器，请重试。", "Could not open the browser. Try again.")
+                }
+            }
+        } catch { notice = IslandBenefitCopy.serviceUnavailable }
     }
 
     private func checkLogin() async {
@@ -233,19 +269,30 @@ struct IslandBenefitSection: View {
         while !Task.isCancelled && Date() < deadline {
             do {
                 status = try await commerce.api.finishNosceLink()
+                notice = nil
                 await commerce.refresh()
                 expires = nil
                 return
             } catch ServiceError.unavailable(404) {
-                do { try await Task.sleep(for: .seconds(5)) } catch { return }
-            } catch {
-                guard !Task.isCancelled else { return }
-                show(error)
+                notice = nil
+            } catch ServiceError.unavailable(403) {
+                notice = tr("尚未检测到有效的 Nosce Pro 会员。", "No active Nosce Pro membership was found.")
                 expires = nil
                 return
+            } catch ServiceError.unavailable(409) {
+                show(ServiceError.unavailable(409))
+                expires = nil
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                notice = IslandBenefitCopy.serviceUnavailable
             }
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
         }
-        if !Task.isCancelled { expires = nil }
+        if !Task.isCancelled {
+            expires = nil
+            notice = tr("登录已过期，请重新登录。", "Sign-in expired. Please sign in again.")
+        }
     }
 
     private func update(_ action: () async throws -> IslandBenefitStatus) async {
@@ -262,12 +309,10 @@ struct IslandBenefitSection: View {
         switch error {
         case ServiceError.unavailable(409):
             notice = tr("已达设备上限，请先在已激活的设备上移除一台。", "Device limit reached. Remove a device from an activated installation first.")
-        case ServiceError.unavailable(403):
-            notice = tr("尚未检测到有效的 Nosce Pro 或 Plus 会员。", "No active Nosce Pro or Plus membership was found.")
         case ServiceError.unavailable(404):
             notice = tr("兑换码无效或权益已失效。", "The code is invalid or access has expired.")
         default:
-            notice = error.localizedDescription
+            notice = IslandBenefitCopy.serviceUnavailable
         }
     }
 }

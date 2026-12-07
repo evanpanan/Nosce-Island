@@ -212,7 +212,7 @@
 				"TARGETED_DEVICE_FAMILY" = "1";
 				"CODE_SIGN_ENTITLEMENTS" = "App/NosceIsland.entitlements";
 				"CODE_SIGN_STYLE" = "Automatic";
-				"CURRENT_PROJECT_VERSION" = "28";
+				"CURRENT_PROJECT_VERSION" = "29";
 				"MARKETING_VERSION" = "0.8.7";
 				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
 				"SUPPORTS_MACCATALYST" = "NO";
@@ -238,7 +238,7 @@
 				"TARGETED_DEVICE_FAMILY" = "1";
 				"CODE_SIGN_ENTITLEMENTS" = "App/NosceIsland.entitlements";
 				"CODE_SIGN_STYLE" = "Automatic";
-				"CURRENT_PROJECT_VERSION" = "28";
+				"CURRENT_PROJECT_VERSION" = "29";
 				"MARKETING_VERSION" = "0.8.7";
 				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
 				"SUPPORTS_MACCATALYST" = "NO";
@@ -268,7 +268,7 @@
 				"TARGETED_DEVICE_FAMILY" = "1";
 				"CODE_SIGN_STYLE" = "Automatic";
 				"CODE_SIGN_ENTITLEMENTS" = "LiveActivity/NosceWidgets.entitlements";
-				"CURRENT_PROJECT_VERSION" = "28";
+				"CURRENT_PROJECT_VERSION" = "29";
 				"MARKETING_VERSION" = "0.8.7";
 				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
 				"SUPPORTS_MACCATALYST" = "NO";
@@ -295,7 +295,7 @@
 				"TARGETED_DEVICE_FAMILY" = "1";
 				"CODE_SIGN_STYLE" = "Automatic";
 				"CODE_SIGN_ENTITLEMENTS" = "LiveActivity/NosceWidgets.entitlements";
-				"CURRENT_PROJECT_VERSION" = "28";
+				"CURRENT_PROJECT_VERSION" = "29";
 				"MARKETING_VERSION" = "0.8.7";
 				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
 				"SUPPORTS_MACCATALYST" = "NO";

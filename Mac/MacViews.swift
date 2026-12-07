@@ -520,8 +520,9 @@ struct MacMembershipView: View {
             Text(tr("最多 8 个自选，悬浮卡片同步显示，支持菜单栏轮播。",
                     "Up to 8 watchlist assets on the floating card, with rotation in the menu bar.")).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 6) {
-                Text(tr("NOSCE 会员包含 Island Pro", "Island Pro is included with NOSCE membership")).font(.headline)
-                Text(tr("会员互通准备中，尚未开放绑定与领取。上线后，NOSCE 付费会员无需另购 Island Pro。", "Membership linking is coming. Once available, paid NOSCE members can use Island Pro without a separate subscription.")).font(.callout).foregroundStyle(.secondary)
+                Text(tr("Nosce 会员", "Nosce membership")).font(.headline)
+                Text(IslandBenefitCopy.eligibility).font(.callout).foregroundStyle(.secondary)
+                Text(IslandBenefitCopy.settingsGuide).font(.callout).foregroundStyle(.secondary)
             }
             if commerce.profile?.pro == true { Label(tr("Pro 已启用", "Pro is active"), systemImage: "checkmark.seal") }
             Button(tr("恢复购买", "Restore purchases")) { Task { await commerce.restore() } }.disabled(commerce.busy)

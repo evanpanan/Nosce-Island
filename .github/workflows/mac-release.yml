@@ -64,7 +64,7 @@ jobs:
 
           Remove an asset and use Undo to restore its original position. A drop target opens a small gap as you reorder the watchlist. Versions before Beta 14 need a one-time DMG upgrade.
 
-          Settings includes a Premium Access section for Nosce member sign-in, code redemption, and device management. Market data and watchlists remain available without an account. Sign-in and redemption depend on the connected services.
+          Premium access in Settings shows the eligibility and availability of Nosce Pro and Plus verification. Retry from Settings when the access service is temporarily unavailable. Market data and watchlists remain available without an account.
 
           **Apple silicon and Intel — one Universal package. macOS 13 or later.**
 

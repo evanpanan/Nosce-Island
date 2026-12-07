@@ -564,9 +564,9 @@ struct ProMembershipView: View {
     }
     private var nosceMembership: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(tr("NOSCE 会员包含 Island Pro", "Island Pro is included with NOSCE membership")).font(.headline)
-            Text(tr("会员互通准备中，尚未开放绑定与领取。上线后，NOSCE 付费会员无需另购 Island Pro。", "Membership linking is coming. Once available, paid NOSCE members can use Island Pro without a separate subscription."))
-                .font(.subheadline).foregroundStyle(.secondary)
+            Text(tr("Nosce 会员", "Nosce membership")).font(.headline)
+            Text(IslandBenefitCopy.eligibility).font(.subheadline).foregroundStyle(.secondary)
+            Text(IslandBenefitCopy.settingsGuide).font(.subheadline).foregroundStyle(.secondary)
         }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
             .background(surface, in: RoundedRectangle(cornerRadius: 20))
     }
