@@ -131,6 +131,20 @@ struct Instrument {
         precondition(viewport.visible == 0..<101)
         let short = CandleViewport(count: 1)
         precondition(short.visible == 0..<1 && short.index(at: 1) == 0)
+
+        let plotSize = CGSize(width: 640, height: 360)
+        let upper = CandleMousePosition(point: CGPoint(x: 101, y: 60), plotSize: plotSize)!
+        let lower = CandleMousePosition(point: CGPoint(x: 108, y: 225), plotSize: plotSize)!
+        let recent = CandleViewport(count: 100)
+        precondition(recent.index(at: upper.x) == recent.index(at: lower.x))
+        precondition(upper.x * plotSize.width == 101 && lower.x * plotSize.width == 108)
+        precondition(upper.y * plotSize.height == 60 && lower.y * plotSize.height == 225)
+        let future = CandleMousePosition(point: CGPoint(x: 600, y: 180), plotSize: plotSize)!
+        var panned = recent
+        panned.pan(by: -1)
+        precondition(panned.index(at: future.x) == nil && future.x == 0.9375)
+        precondition(CandleMousePosition(point: CGPoint(x: 655, y: 180), plotSize: plotSize) == nil)
+        precondition(CandleMousePosition(point: CGPoint(x: 100, y: 361), plotSize: plotSize) == nil)
         print("Completed OHLCV, multiple indicators, hover, moving averages, Bollinger Bands, MACD, anchored zoom, future space and trend-line coordinates passed")
     }
 }

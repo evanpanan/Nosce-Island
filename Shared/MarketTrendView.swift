@@ -287,6 +287,9 @@ private struct MarketTrendPlot: View {
     let receivesLiveCandles: Bool
     let markQuote: IslandQuote?
     @State private var hoverTime: Date?
+    #if os(macOS)
+    @State private var hoverLocation: CGPoint?
+    #endif
     private var hovered: MarketTrendPoint? {
         hoverTime.flatMap { MarketTrendPoint.nearest(to: $0, in: points) }
     }
@@ -322,6 +325,19 @@ private struct MarketTrendPlot: View {
             chart.chartOverlay { proxy in
                 GeometryReader { geometry in
                     let frame = geometry[proxy.plotAreaFrame]
+                    #if os(macOS)
+                    if let location = hoverLocation, frame.contains(location) {
+                        Path { crosshair in
+                            crosshair.move(to: CGPoint(x: location.x, y: frame.minY))
+                            crosshair.addLine(to: CGPoint(x: location.x, y: frame.maxY))
+                            crosshair.move(to: CGPoint(x: frame.minX, y: location.y))
+                            crosshair.addLine(to: CGPoint(x: frame.maxX, y: location.y))
+                        }
+                        .stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                    #endif
                     if markQuote != nil || (receivesLiveCandles && last.isOpen()),
                        let x = proxy.position(forX: tipTime), let y = proxy.position(forY: tipPrice) {
                         LiveTrendPoint()
@@ -334,11 +350,15 @@ private struct MarketTrendPlot: View {
                         .onContinuousHover { phase in
                             switch phase {
                             case .active(let location):
-                                guard frame.contains(location),
-                                      let date = proxy.value(atX: location.x - frame.minX, as: Date.self)
-                                else { hoverTime = nil; return }
-                                hoverTime = MarketTrendPoint.nearest(to: date, in: points)?.time
+                                guard frame.contains(location) else {
+                                    hoverLocation = nil
+                                    hoverTime = nil
+                                    return
+                                }
+                                hoverLocation = location
+                                hoverTime = proxy.value(atX: location.x - frame.minX, as: Date.self)
                             case .ended:
+                                hoverLocation = nil
                                 hoverTime = nil
                             }
                         }
@@ -378,6 +398,7 @@ private struct MarketTrendPlot: View {
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                     .foregroundStyle(MarketPalette.accent)
             }
+            #if !os(macOS)
             if let hovered {
                 RuleMark(x: .value(tr("时间", "Time"), hovered.time))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3])).foregroundStyle(.secondary)
@@ -387,6 +408,7 @@ private struct MarketTrendPlot: View {
                           y: .value(tr("收盘价", "Close"), plottedClose(hovered)))
                     .symbolSize(42).foregroundStyle(MarketPalette.accent)
             }
+            #endif
         }
         #if os(macOS) || os(iOS)
         .chartXScale(domain: xDomain, range: .plotDimension(endPadding: 14))

@@ -192,6 +192,22 @@ private struct CandlePriceScale {
     }
 }
 
+#if os(macOS)
+struct CandleMousePosition {
+    let x: Double
+    let y: Double
+
+    init?(point: CGPoint, plotSize: CGSize) {
+        guard plotSize.width > 0, plotSize.height > 0 else { return nil }
+        let x = point.x / plotSize.width
+        let y = point.y / plotSize.height
+        guard (0...1).contains(x), (0...1).contains(y) else { return nil }
+        self.x = x
+        self.y = y
+    }
+}
+#endif
+
 struct MacCandleChart: View {
     let points: [MarketTrendPoint]
     let range: MarketTrendRange
@@ -207,8 +223,10 @@ struct MacCandleChart: View {
     @State private var pressedAt: CGPoint?
     @State private var beganLine = false
     @State private var viewport: CandleViewport
+    #if os(macOS)
+    @State private var mousePosition: (pane: Pane, location: CandleMousePosition)?
+    #elseif os(iOS)
     @State private var cursorFraction: Double?
-    #if os(iOS)
     @State private var cursorPriceFraction: Double?
     #endif
     private let studies: [CandleIndicator: [[Double?]]]
@@ -238,7 +256,13 @@ struct MacCandleChart: View {
     }
 
     private let gutter: CGFloat = 68
-    private var cursor: Int? { cursorFraction.flatMap { viewport.index(at: $0) } }
+    private var cursor: Int? {
+        #if os(macOS)
+        mousePosition.flatMap { viewport.index(at: $0.location.x) }
+        #else
+        cursorFraction.flatMap { viewport.index(at: $0) }
+        #endif
+    }
     private var displayedIndex: Int { cursor ?? viewport.visible.last ?? points.count - 1 }
     private var timeline: CandleTimeline { CandleTimeline(points: points, interval: range.candleDuration) }
 
@@ -358,8 +382,10 @@ struct MacCandleChart: View {
     }
 
     private func clearCursor() {
+        #if os(macOS)
+        mousePosition = nil
+        #elseif os(iOS)
         cursorFraction = nil
-        #if os(iOS)
         cursorPriceFraction = nil
         #endif
     }
@@ -381,24 +407,25 @@ struct MacCandleChart: View {
             .overlay {
                 CandlePointer(gutter: gutter,
                               drawing: drawing && pane == .price ? handleDrawing : nil,
-                              hover: { cursorFraction = $0 },
                               zoom: { factor, at in
                                   viewport.zoom(by: factor, around: at)
-                                  #if os(macOS)
-                                  cursorFraction = at
-                                  #else
+                                  #if os(iOS)
                                   clearCursor()
                                   #endif
-                              }, pan: { fraction, at in
+                              }, pan: { fraction in
                                   viewport.pan(by: fraction)
-                                  #if os(macOS)
-                                  cursorFraction = at
-                                  #else
+                                  #if os(iOS)
                                   clearCursor()
                                   #endif
                               })
                 #if os(macOS)
-                .editing(pane == .price && !drawing ? handleLineEdit : nil)
+                .tracking(hover: { location in
+                    if let location {
+                        mousePosition = (pane, location)
+                    } else if mousePosition?.pane == pane {
+                        clearCursor()
+                    }
+                }, editing: pane == .price && !drawing ? handleLineEdit : nil)
                 #elseif os(iOS)
                 .interacting(tap: { point, size in handleTap(point, size: size, pane: pane) },
                              inspect: drawing ? nil : { point, size in inspect(point, size: size, pane: pane) })
@@ -537,20 +564,28 @@ struct MacCandleChart: View {
             }
             drawTrendLines(plot, scale: scale)
         }
+        let crosshair: (x: CGFloat, level: CGFloat?)?
+        #if os(macOS)
+        crosshair = mousePosition.map { position in
+            (position.location.x * width, position.pane == pane ? position.location.y * size.height : nil)
+        }
+        #elseif os(iOS)
         if let cursor, visible.contains(cursor) {
+            let level = cursorPriceFraction.map { scale.area.minY + $0 * scale.area.height } ?? y(points[cursor].close)
+            crosshair = (x(cursor), pane == .price ? level : nil)
+        } else {
+            crosshair = nil
+        }
+        #endif
+        if let crosshair {
             let style = StrokeStyle(lineWidth: 1, dash: [4, 3])
-            stroke(plot, from: CGPoint(x: x(cursor), y: 0), to: CGPoint(x: x(cursor), y: size.height),
+            stroke(plot, from: CGPoint(x: crosshair.x, y: 0), to: CGPoint(x: crosshair.x, y: size.height),
                    color: .secondary, style: style)
-            if pane == .price {
-                let close = points[cursor].close
-                #if os(iOS)
-                let level = cursorPriceFraction.map { scale.area.minY + $0 * scale.area.height } ?? y(close)
-                #else
-                let level = y(close)
-                #endif
+            if let level = crosshair.level {
                 stroke(plot, from: CGPoint(x: 0, y: level), to: CGPoint(x: width, y: level),
                        color: .secondary, style: style)
-                let point = CGPoint(x: width + 7, y: level)
+                let labelY = min(max(level, 8), max(8, size.height - 8))
+                let point = CGPoint(x: width + 7, y: labelY)
                 let text = context.resolve(Text(price(scale.price(at: level))).font(.caption2.monospacedDigit()).foregroundColor(.primary))
                 let length = text.measure(in: size)
                 let box = CGRect(x: point.x - 3, y: point.y - 8, width: length.width + 6, height: 16)
@@ -753,14 +788,16 @@ private enum CandleLineAction { case down, drag, up, cancel, contextMenu, delete
 private struct CandlePointer: NSViewRepresentable {
     let gutter: CGFloat
     let drawing: ((CandlePointerAction, CGPoint, CGSize) -> Void)?
-    let hover: (Double?) -> Void
     let zoom: (Double, Double) -> Void
-    let pan: (Double, Double) -> Void
-    var editLine: ((CandleLineAction, CGPoint, CGSize) -> Bool)? = nil
+    let pan: (Double) -> Void
+    var hover: ((CandleMousePosition?) -> Void)?
+    var editLine: ((CandleLineAction, CGPoint, CGSize) -> Bool)?
 
-    func editing(_ action: ((CandleLineAction, CGPoint, CGSize) -> Bool)?) -> Self {
+    func tracking(hover: @escaping (CandleMousePosition?) -> Void,
+                  editing: ((CandleLineAction, CGPoint, CGSize) -> Bool)?) -> Self {
         var pointer = self
-        pointer.editLine = action
+        pointer.hover = hover
+        pointer.editLine = editing
         return pointer
     }
 
@@ -785,23 +822,25 @@ private struct CandlePointer: NSViewRepresentable {
             tracking = area
         }
 
-        private func x(_ event: NSEvent) -> CGFloat { convert(event.locationInWindow, from: nil).x }
-        private func fraction(_ event: NSEvent) -> Double? {
-            let value = x(event) / plotWidth
-            return (0...1).contains(value) ? value : nil
+        private func location(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
+        @discardableResult
+        private func updateHover(_ event: NSEvent) -> CandleMousePosition? {
+            let position = CandleMousePosition(point: location(event),
+                                               plotSize: CGSize(width: plotWidth, height: bounds.height))
+            events?.hover?(position)
+            return position
         }
 
         override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
         override func cursorUpdate(with event: NSEvent) { mouseMoved(with: event) }
         override func mouseMoved(with event: NSEvent) {
-            let position = fraction(event)
+            let position = updateHover(event)
             if position == nil { NSCursor.arrow.set() } else { NSCursor.crosshair.set() }
-            events?.hover(position)
             routeDrawing(.move, event: event)
         }
         override func mouseExited(with event: NSEvent) {
             NSCursor.arrow.set()
-            events?.hover(nil)
+            events?.hover?(nil)
             routeDrawing(.exit, event: event)
         }
         override func mouseDown(with event: NSEvent) {
@@ -813,16 +852,17 @@ private struct CandlePointer: NSViewRepresentable {
                 window?.makeFirstResponder(self)
                 editingLine = true
             } else {
-                previousX = fraction(event) == nil ? nil : x(event)
+                previousX = updateHover(event) == nil ? nil : location(event).x
             }
         }
         override func mouseDragged(with event: NSEvent) {
+            updateHover(event)
             if events?.drawing != nil { routeDrawing(.drag, event: event); return }
             if editingLine { routeEdit(.drag, event: event); return }
             guard let previousX else { return }
-            let current = x(event)
+            let current = location(event).x
             self.previousX = current
-            events?.pan((current - previousX) / plotWidth, min(max(current / plotWidth, 0), 1))
+            events?.pan((current - previousX) / plotWidth)
         }
         override func mouseUp(with event: NSEvent) {
             previousX = nil
@@ -868,16 +908,16 @@ private struct CandlePointer: NSViewRepresentable {
             events?.drawing?(action, convert(event.locationInWindow, from: nil), bounds.size)
         }
         override func scrollWheel(with event: NSEvent) {
-            guard !editingLine, let position = fraction(event) else { return }
+            guard !editingLine, let position = updateHover(event) else { return }
             if abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
-                events?.pan(event.scrollingDeltaX / plotWidth, position)
+                events?.pan(event.scrollingDeltaX / plotWidth)
             } else if event.momentumPhase.isEmpty, event.scrollingDeltaY != 0 {
                 let factor = event.hasPreciseScrollingDeltas ? 0.011 : 0.065
-                events?.zoom(exp(-min(max(event.scrollingDeltaY * factor, -0.7), 0.7)), position)
+                events?.zoom(exp(-min(max(event.scrollingDeltaY * factor, -0.7), 0.7)), position.x)
             }
         }
         override func magnify(with event: NSEvent) {
-            if !editingLine, let position = fraction(event) { events?.zoom(exp(-event.magnification), position) }
+            if !editingLine, let position = updateHover(event) { events?.zoom(exp(-event.magnification), position.x) }
         }
     }
 }
@@ -887,9 +927,8 @@ private struct CandlePointer: NSViewRepresentable {
 private struct CandlePointer: UIViewRepresentable {
     let gutter: CGFloat
     let drawing: ((CandlePointerAction, CGPoint, CGSize) -> Void)?
-    let hover: (Double?) -> Void
     let zoom: (Double, Double) -> Void
-    let pan: (Double, Double) -> Void
+    let pan: (Double) -> Void
 
     var tap: ((CGPoint, CGSize) -> Void)?
     var inspect: ((CGPoint, CGSize) -> Void)?
@@ -976,7 +1015,7 @@ private struct CandlePointer: UIViewRepresentable {
                 }
             } else if gesture.state == .began || gesture.state == .changed {
                 let width = max(1, view.bounds.width - events.gutter)
-                events.pan(gesture.translation(in: view).x / width, fraction(point, in: view))
+                events.pan(gesture.translation(in: view).x / width)
                 gesture.setTranslation(.zero, in: view)
             }
         }
