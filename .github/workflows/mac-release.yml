@@ -50,6 +50,8 @@ jobs:
 
           The crosshair follows the pointer on candlestick and line charts, including in the space beyond the latest candle.
 
+          Binance Futures quotes use the official mark-price endpoint when an individual stream falls behind. A quiet symbol no longer forces other Binance quotes to reconnect.
+
           Fixed a window sizing issue that could cause the floating card to briefly fill the screen. The card remains manually resizable.
 
           Sort Markets by market capitalization or 24-hour turnover. Rows show the selected amount and keep markets with unavailable values below ranked results.

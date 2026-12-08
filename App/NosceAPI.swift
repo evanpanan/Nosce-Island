@@ -424,6 +424,12 @@ struct MarketRankings: Codable {
         return IslandQuote(id:item.id,symbol:item.symbol,price:price,change:nil,currency:item.currency,
             updatedAt:timestamp,receivedAt:received,source:"Binance Futures",basis:"mark",delaySeconds:0,marketState:"open")
     }
+
+    static func needsBinanceMarkSnapshot(_ quote: IslandQuote?, at now: Date) -> Bool {
+        guard let quote else { return true }
+        return now.timeIntervalSince(quote.updatedAt) >= 10
+    }
+
     static func hlQuote(_ coin: String, context: HLContext) -> IslandQuote? {
         guard let price = context.price else { return nil }
         let received = Date()
@@ -488,9 +494,14 @@ struct MarketRankings: Codable {
         },onCancel:{ ws.cancel(with:.goingAway,reason:nil) })
     }
     private static func binance(_ items: [Instrument], accept: @escaping @MainActor (IslandQuote) -> Void) async throws {
+        @MainActor final class StreamActivity {
+            var lastMark = ContinuousClock.now
+        }
+
         var references: [String: BinanceMarkReference] = [:]
         var latestQuotes: [String: IslandQuote] = [:]
         func publish(_ mark: IslandQuote) {
+            guard latestQuotes[mark.id].map({ $0.updatedAt <= mark.updatedAt }) ?? true else { return }
             var quote = mark
             quote.change = references[quote.id]?.change(for: quote)
             latestQuotes[quote.id] = quote
@@ -523,23 +534,41 @@ struct MarketRankings: Codable {
             }
         }
         defer { refreshReferences.cancel() }
-        for item in items {
-            let symbol = String(item.id.dropFirst(3))
-            if let data = try? await get("/fapi/v1/premiumIndex?symbol=" + symbol),
-               let mark = try? JSONDecoder().decode(BinanceMark.self,from:data),
-               let quote = binanceQuote(item,symbol:mark.symbol,price:mark.markPrice,milliseconds:mark.time) { publish(quote) }
-            try Task.checkCancellation()
+        // Seed missing quotes and cover individual streams that temporarily stop sending marks.
+        // A slow REST response must not delay opening the WebSocket.
+        let refreshSnapshots = Task { @MainActor in
+            while !Task.isCancelled {
+                let now = Date()
+                let missing = items.filter { needsBinanceMarkSnapshot(latestQuotes[$0.id], at: now) }
+                await withTaskGroup(of: IslandQuote?.self) { group in
+                    for item in missing {
+                        group.addTask {
+                            let symbol = String(item.id.dropFirst(3))
+                            guard let data = try? await get("/fapi/v1/premiumIndex?symbol=" + symbol),
+                                  let mark = try? JSONDecoder().decode(BinanceMark.self, from: data) else { return nil }
+                            return await binanceQuote(item, symbol: mark.symbol, price: mark.markPrice, milliseconds: mark.time)
+                        }
+                    }
+                    for await quote in group {
+                        guard !Task.isCancelled else { return }
+                        if let quote { publish(quote) }
+                    }
+                }
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            }
         }
+        defer { refreshSnapshots.cancel() }
+        try Task.checkCancellation()
         let streams = items.map { String($0.id.dropFirst(3)).lowercased() + "@markPrice@1s" }.joined(separator:"/")
         let ws = URLSession.shared.webSocketTask(with:URL(string:"wss://fstream.binance.com/market/stream?streams=" + streams)!)
         ws.resume()
         try await withTaskCancellationHandler(operation: {
             defer { ws.cancel(with:.goingAway,reason:nil) }
-            var lastQuote = Dictionary(uniqueKeysWithValues:items.map { ($0.id,Date()) })
+            let activity = StreamActivity()
             let watchdog = Task { @MainActor in
                 while !Task.isCancelled {
-                    do { try await Task.sleep(for:.seconds(10)) } catch { return }
-                    if lastQuote.values.contains(where:{ Date().timeIntervalSince($0) > 35 }) {
+                    do { try await Task.sleep(for:.seconds(5)) } catch { return }
+                    if activity.lastMark.duration(to: .now) >= .seconds(20) {
                         ws.cancel(with:.goingAway,reason:nil); return
                     }
                 }
@@ -553,7 +582,8 @@ struct MarketRankings: Codable {
                 guard let symbol = value["s"] as? String,let price = value["p"] as? String,
                       let stamp = value["E"] as? Double,let item = items.first(where:{ $0.id == "bn:" + symbol }),
                       let quote = binanceQuote(item,symbol:symbol,price:price,milliseconds:stamp) else { continue }
-                lastQuote[item.id] = Date(); publish(quote)
+                activity.lastMark = .now
+                publish(quote)
             }
         },onCancel:{ ws.cancel(with:.goingAway,reason:nil) })
     }

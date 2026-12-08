@@ -34,6 +34,10 @@ import Foundation
         precondition(reference.change(for: quote("110", at: now.addingTimeInterval(-60))) == nil)
         precondition(reference.change(for: quote("110", at: now.addingTimeInterval(180))) == nil)
         precondition(IslandQuote.priceTone(change: nil, redUp: false) == .neutral)
+        precondition(PublicMarketFeed.needsBinanceMarkSnapshot(nil, at: now))
+        precondition(!PublicMarketFeed.needsBinanceMarkSnapshot(quote("100"), at: now))
+        precondition(!PublicMarketFeed.needsBinanceMarkSnapshot(quote("100"), at: now.addingTimeInterval(9)))
+        precondition(PublicMarketFeed.needsBinanceMarkSnapshot(quote("100"), at: now.addingTimeInterval(10)))
         let bitcoin = Instrument(id: "hl:BTC")
         let stock = Instrument(publicID: "stock:NYSE:TEST", symbol: "TEST", market: "US",
                                currency: "USD", provider: "alpaca")
