@@ -86,7 +86,15 @@ struct MarketTrendPoint: Identifiable, Equatable {
     }
 
     static func merging(_ point: Self, into history: [Self]) -> [Self] {
-        if let last = history.last, point.time > last.time { return history + [point] }
+        if let last = history.last {
+            if point == last { return history }
+            if point.time > last.time { return history + [point] }
+            if point.time == last.time {
+                var updated = history
+                updated[updated.count - 1] = point
+                return updated
+            }
+        }
         var updated = history
         let index = updated.firstIndex { $0.time >= point.time } ?? updated.endIndex
         if index < updated.count, updated[index].time == point.time {

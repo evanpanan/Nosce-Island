@@ -6,13 +6,14 @@ import UIKit
 #endif
 
 enum CandleIndicator: String, CaseIterable, Identifiable {
-    case ma, bollinger, volume, macd
+    case ma, bollinger, td, volume, macd
     var id: Self { self }
     var label: String {
         switch self {
         case .volume: return tr("量能", "Volume")
         case .ma: return "MA"
         case .bollinger: return tr("布林带", "Bollinger Bands")
+        case .td: return "TD"
         case .macd: return "MACD"
         }
     }
@@ -22,6 +23,7 @@ enum CandleIndicator: String, CaseIterable, Identifiable {
         case .ma: return ["MA 5", "MA 10", "MA 20"]
         case .bollinger: return [tr("上轨", "Upper"), "SMA 20", tr("下轨", "Lower")]
         case .macd: return ["MACD", tr("信号线", "Signal"), tr("柱状图", "Histogram")]
+        case .td: return []
         }
     }
 
@@ -36,6 +38,7 @@ enum CandleIndicator: String, CaseIterable, Identifiable {
                                  Color(red: 0.28, green: 0.41, blue: 0.76), .purple]
         case .macd: return [.blue, .orange, .secondary]
         case .volume: return [.secondary]
+        case .td: return []
         }
     }
 
@@ -47,7 +50,7 @@ enum CandleIndicator: String, CaseIterable, Identifiable {
             }
         }
         switch self {
-        case .volume:
+        case .volume, .td:
             return []
         case .ma:
             return [sma(5), sma(10), sma(20)]
@@ -87,6 +90,25 @@ enum CandleIndicator: String, CaseIterable, Identifiable {
             return current
         }
     }
+}
+
+enum CandleTD {
+    static func counts(_ closes: [Double]) -> [Int] {
+        var run = 0
+        return closes.indices.map { index in
+            guard index >= 4 else { return 0 }
+            let close = closes[index], previous = closes[index - 4]
+            let direction = close == previous ? 0 : close > previous ? 1 : -1
+            if direction == 0 || run.signum() != direction {
+                run = direction
+            } else if abs(run) <= 13 {
+                run += direction
+            }
+            return abs(run) <= 13 ? run : 0
+        }
+    }
+
+    static func isMilestone(_ count: Int) -> Bool { abs(count) == 9 || abs(count) == 13 }
 }
 
 struct CandleViewport: Equatable {
@@ -215,7 +237,9 @@ struct MacCandleChart: View {
     let redUp: Bool
     let markQuote: IslandQuote?
     @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var colorScheme
     let indicators: Set<CandleIndicator>
+    let tdMilestonesOnly: Bool
     @Binding var drawing: Bool
     @Binding var trendLines: [CandleTrendLine]
     @State private var draftStart: CandleTrendAnchor?
@@ -230,6 +254,7 @@ struct MacCandleChart: View {
     @State private var cursorPriceFraction: Double?
     #endif
     private let studies: [CandleIndicator: [[Double?]]]
+    private let tdCounts: [Int]
     #if os(macOS)
     @State private var selectedLine: Int?
     @State private var lineEdit: LineEdit?
@@ -243,7 +268,35 @@ struct MacCandleChart: View {
     }
     #endif
 
-    private enum Pane { case price, volume, macd }
+    private enum Pane: Equatable { case price, volume, macd }
+
+    private struct PlotState: Equatable {
+        let pane: Pane
+        let points: [MarketTrendPoint]
+        let viewport: CandleViewport
+        let indicators: Set<CandleIndicator>
+        let tdMilestonesOnly: Bool
+        let markPrice: Double?
+        let redUp: Bool
+        let locale: Locale
+        let colorScheme: ColorScheme
+        let lines: [CandleTrendLine]
+        let draftStart: CandleTrendAnchor?
+        let draftEnd: CandleTrendAnchor?
+        var selectedLine: Int? = nil
+        var linePreview: CandleTrendLine? = nil
+    }
+
+    private struct PlotLayer: View, Equatable {
+        let state: PlotState
+        let render: (GraphicsContext, CGSize) -> Void
+
+        static func == (lhs: Self, rhs: Self) -> Bool { lhs.state == rhs.state }
+
+        var body: some View {
+            Canvas { context, size in render(context, size) }
+        }
+    }
 
     private var overlays: [CandleIndicator] { [.ma, .bollinger].filter { indicators.contains($0) } }
 
@@ -268,17 +321,19 @@ struct MacCandleChart: View {
 
     init(points: [MarketTrendPoint], range: MarketTrendRange, currencySuffix: String, redUp: Bool,
          indicators: Set<CandleIndicator>, drawing: Binding<Bool>, trendLines: Binding<[CandleTrendLine]>,
-         markQuote: IslandQuote? = nil) {
+         markQuote: IslandQuote? = nil, tdMilestonesOnly: Bool = true) {
         self.points = points
         self.range = range
         self.currencySuffix = currencySuffix
         self.redUp = redUp
         self.markQuote = markQuote
         self.indicators = indicators
+        self.tdMilestonesOnly = tdMilestonesOnly
         let closes = points.map(\.close)
-        studies = Dictionary(uniqueKeysWithValues: indicators.map { indicator in
+        studies = Dictionary(uniqueKeysWithValues: indicators.subtracting([.td]).map { indicator in
             (indicator, indicator == .volume ? [points.map(\.volume)] : indicator.series(closes))
         })
+        tdCounts = indicators.contains(.td) ? CandleTD.counts(closes) : []
         _drawing = drawing
         _trendLines = trendLines
         _viewport = State(initialValue: CandleViewport(count: points.count))
@@ -403,7 +458,21 @@ struct MacCandleChart: View {
     }
 
     private func surface(_ pane: Pane) -> some View {
-        Canvas { context, size in drawPlot(context, size: size, pane: pane) }
+        var state = PlotState(pane: pane, points: points, viewport: viewport, indicators: indicators,
+                              tdMilestonesOnly: tdMilestonesOnly, markPrice: markQuote?.price,
+                              redUp: redUp, locale: locale, colorScheme: colorScheme,
+                              lines: trendLines, draftStart: draftStart, draftEnd: draftEnd)
+        #if os(macOS)
+        state.selectedLine = selectedLine
+        state.linePreview = lineEdit?.preview
+        #endif
+        // Keep candles and indicators independent of the pointer's redraws.
+        return PlotLayer(state: state) { context, size in drawPlot(context, size: size, pane: pane) }
+            .equatable()
+            .overlay {
+                Canvas { context, size in drawCrosshair(context, size: size, pane: pane) }
+                    .allowsHitTesting(false)
+            }
             .overlay {
                 CandlePointer(gutter: gutter,
                               drawing: drawing && pane == .price ? handleDrawing : nil,
@@ -478,8 +547,9 @@ struct MacCandleChart: View {
 
     private func scale(in size: CGSize, pane: Pane) -> CandlePriceScale? {
         let width = max(1, size.width - gutter)
-        let paddingTop: CGFloat = pane == .price ? CGFloat(16 + overlays.count * 12) : 21
-        let area = CGRect(x: 0, y: paddingTop, width: width, height: max(1, size.height - paddingTop - 10))
+        let markerInset: CGFloat = pane == .price && indicators.contains(.td) ? 16 : 0
+        let paddingTop = (pane == .price ? CGFloat(16 + overlays.count * 12) : 21) + markerInset
+        let area = CGRect(x: 0, y: paddingTop, width: width, height: max(1, size.height - paddingTop - 10 - markerInset))
         let visible = viewport.visible
         let indicators = pane == .price ? overlays : pane == .macd ? [.macd] : [.volume]
         var extrema: [Double] = pane == .price
@@ -563,35 +633,62 @@ struct MacCandleChart: View {
                        color: MarketPalette.accent.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
             }
             drawTrendLines(plot, scale: scale)
+            if !tdCounts.isEmpty { drawTD(plot, scale: scale, visible: visible, x: x) }
         }
-        let crosshair: (x: CGFloat, level: CGFloat?)?
+    }
+
+    private func drawCrosshair(_ context: GraphicsContext, size: CGSize, pane: Pane) {
+        // Only the crosshair layer changes when the cursor moves across the same candle.
         #if os(macOS)
-        crosshair = mousePosition.map { position in
-            (position.location.x * width, position.pane == pane ? position.location.y * size.height : nil)
-        }
+        guard let position = mousePosition else { return }
         #elseif os(iOS)
-        if let cursor, visible.contains(cursor) {
-            let level = cursorPriceFraction.map { scale.area.minY + $0 * scale.area.height } ?? y(points[cursor].close)
-            crosshair = (x(cursor), pane == .price ? level : nil)
-        } else {
-            crosshair = nil
-        }
+        guard let cursor, viewport.visible.contains(cursor) else { return }
         #endif
-        if let crosshair {
-            let style = StrokeStyle(lineWidth: 1, dash: [4, 3])
-            stroke(plot, from: CGPoint(x: crosshair.x, y: 0), to: CGPoint(x: crosshair.x, y: size.height),
+        guard let scale = scale(in: size, pane: pane) else { return }
+        let width = scale.area.width
+        let crosshair: (x: CGFloat, level: CGFloat?)
+        #if os(macOS)
+        crosshair = (position.location.x * width, position.pane == pane ? position.location.y * size.height : nil)
+        #elseif os(iOS)
+        let level = cursorPriceFraction.map { scale.area.minY + $0 * scale.area.height }
+            ?? scale.y(points[cursor].close)
+        crosshair = (viewport.position(Double(cursor)) * width, pane == .price ? level : nil)
+        #endif
+        let style = StrokeStyle(lineWidth: 1, dash: [4, 3])
+        var plot = context
+        plot.clip(to: Path(CGRect(x: 0, y: 0, width: width, height: size.height)))
+        stroke(plot, from: CGPoint(x: crosshair.x, y: 0), to: CGPoint(x: crosshair.x, y: size.height),
+               color: .secondary, style: style)
+        if let level = crosshair.level {
+            stroke(plot, from: CGPoint(x: 0, y: level), to: CGPoint(x: width, y: level),
                    color: .secondary, style: style)
-            if let level = crosshair.level {
-                stroke(plot, from: CGPoint(x: 0, y: level), to: CGPoint(x: width, y: level),
-                       color: .secondary, style: style)
-                let labelY = min(max(level, 8), max(8, size.height - 8))
-                let point = CGPoint(x: width + 7, y: labelY)
-                let text = context.resolve(Text(price(scale.price(at: level))).font(.caption2.monospacedDigit()).foregroundColor(.primary))
-                let length = text.measure(in: size)
-                let box = CGRect(x: point.x - 3, y: point.y - 8, width: length.width + 6, height: 16)
-                context.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(chartBackground))
-                context.draw(text, at: point, anchor: .leading)
-            }
+            let labelY = min(max(level, 8), max(8, size.height - 8))
+            let point = CGPoint(x: width + 7, y: labelY)
+            let text = context.resolve(Text(price(scale.price(at: level))).font(.caption2.monospacedDigit()).foregroundColor(.primary))
+            let length = text.measure(in: size)
+            let box = CGRect(x: point.x - 3, y: point.y - 8, width: length.width + 6, height: 16)
+            context.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(chartBackground))
+            context.draw(text, at: point, anchor: .leading)
+        }
+    }
+
+    private func drawTD(_ context: GraphicsContext, scale: CandlePriceScale,
+                        visible: Range<Int>, x: (Int) -> CGFloat) {
+        let slotWidth = scale.area.width / max(1, viewport.span)
+        for i in visible {
+            let count = tdCounts[i]
+            guard count != 0, let candle = points[i].candle else { continue }
+            let milestone = CandleTD.isMilestone(count)
+            guard milestone || !tdMilestonesOnly else { continue }
+            let above = count > 0
+            let spacing: CGFloat = milestone ? 5 : 2
+            let y = above ? scale.y(candle.high) - spacing : scale.y(candle.low) + spacing
+            let fontSize = milestone ? 11 : min(10, max(7, slotWidth * 0.86))
+            let color = above ? MarketPalette.accent : MarketPalette.loss
+            let label = Text(String(abs(count)))
+                .font(.system(size: fontSize, weight: milestone ? .bold : .medium).monospacedDigit())
+                .foregroundColor(color)
+            context.draw(label, at: CGPoint(x: x(i), y: y), anchor: above ? .bottom : .top)
         }
     }
 

@@ -29,9 +29,8 @@ struct MacQuoteRow: View {
     @ObservedObject var store: MacMarketStore
     let item: Instrument
     var compact = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        let quote = store.quotes[item.id]
+        let quote = store.displayedQuote(for: item.id)
         let health = store.health(for: item.id)
         HStack(alignment: .center, spacing: 12) {
             MacAssetLogo(item: item, size: compact ? 26 : 34)
@@ -60,8 +59,7 @@ struct MacQuoteRow: View {
             VStack(alignment: .trailing, spacing: 5) {
                 Text(quote?.formattedPrice ?? "—").font(compact ? .body.monospacedDigit().weight(.semibold) : .title3.monospacedDigit().weight(.semibold))
                     .foregroundStyle(store.livePriceColor(for: item.id)).lineLimit(1).minimumScaleFactor(0.65)
-                    .contentTransition(.numericText())
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: quote?.formattedPrice)
+                    .help(quote?.basisLabel ?? "")
                 if let quote, let _ = quote.change {
                     Text(quote.changeWithPeriod).font(.caption.monospacedDigit()).foregroundStyle(store.color(quote.change))
                 }
@@ -132,7 +130,11 @@ struct MacMainView: View {
 
     private var trendPane: some View {
         let item = displayedTrend
-        return MarketTrendView(item: item, range: $trendRange, plotHeight: nil, redUp: store.redUp)
+        return MarketTrendView(item: item, range: $trendRange, plotHeight: nil, redUp: store.redUp,
+                               onLatestTrade: { id, point in
+                                   guard displayedTrend.id == id else { return }
+                                   store.syncChartTrade(id: id, point: point)
+                               })
             .id(item.id)
             .padding(20)
             .frame(maxHeight: .infinity, alignment: .topLeading)
@@ -432,7 +434,7 @@ struct MacFloatingView: View {
     }
 
     private func quoteRow(_ item: Instrument) -> some View {
-        let quote = store.quotes[item.id]
+        let quote = store.displayedQuote(for: item.id)
         let health = store.health(for: item.id)
         let price = quote?.formattedPrice ?? "—"
         let change = quote?.change == nil ? nil : quote?.changeWithPeriod

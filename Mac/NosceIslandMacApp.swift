@@ -79,7 +79,7 @@ import AppKit
         case .outdated: marker = " ◷"
         }
         let item = store.primary
-        guard let quote = store.quotes[item.id] else { return item.symbol + " —" + marker }
+        guard let quote = store.displayedQuote(for: item.id) else { return item.symbol + " —" + marker }
         let price: String
         if quote.price < 0.0001 {
             price = quote.compactPrice + (quote.currency == "USDT" ? " USDT" : "")

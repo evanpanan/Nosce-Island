@@ -7,10 +7,12 @@ struct MarketTrendView: View {
     var plotHeight: CGFloat? = 230
     var redUp = false
     var markQuote: IslandQuote?
+    var onLatestTrade: ((String, MarketTrendPoint?) -> Void)?
     #if os(macOS) || os(iOS)
     @AppStorage("mac.trendCandlesticks") private var candlesticks = false
     @AppStorage("mac.candleIndicator") private var legacyIndicator = ""
     @AppStorage("mac.candleIndicators") private var indicatorSelection: String?
+    @AppStorage("candle.tdMilestonesOnly") private var tdMilestonesOnly = true
     @State private var indicatorMenuOpen = false
     @State private var drawing = false
     @AppStorage("mac.candleTrendLines") private var savedTrendLines = Data()
@@ -87,7 +89,8 @@ struct MarketTrendView: View {
                         #if os(macOS) || os(iOS)
                         if candlesticks {
                             MacCandleChart(points: points, range: range, currencySuffix: currencySuffix, redUp: redUp,
-                                           indicators: indicators, drawing: $drawing, trendLines: trendLines, markQuote: currentMark)
+                                           indicators: indicators, drawing: $drawing, trendLines: trendLines,
+                                           markQuote: currentMark, tdMilestonesOnly: tdMilestonesOnly)
                                 .id(range)
                                 #if os(iOS)
                                 .frame(height: max(340, (plotHeight ?? 230) + 115))
@@ -117,6 +120,7 @@ struct MarketTrendView: View {
         .onChange(of: candlesticks) { _ in drawing = false }
         #endif
         .task(id: "\(item.id)-\(range.rawValue)-\(retry)") {
+            onLatestTrade?(item.id, nil)
             guard MarketTrendHistory.source(for: item.id) != nil else { return }
             let requestedRange = range
             phase = .loading
@@ -139,15 +143,29 @@ struct MarketTrendView: View {
     private func updateLiveHistory(_ id: String, range: MarketTrendRange) async {
         var history: [MarketTrendPoint] = []
         var retryDelay = 1
+        var redraw: Task<Void, Never>?
+        defer { redraw?.cancel() }
         receivesLiveCandles = false
+
+        func publishHistory() {
+            phase = .complete(history)
+            if let latest = history.last(where: { $0.candle != nil }) {
+                onLatestTrade?(id, latest)
+            }
+        }
+
         while !Task.isCancelled {
             do {
                 let snapshot = try await MarketTrendHistory.load(id, range: range, includeOpen: true)
                 try Task.checkCancellation()
                 if !snapshot.isEmpty || history.isEmpty {
-                    for point in snapshot { history = MarketTrendPoint.merging(point, into: history) }
-                    history = Array(history.suffix(512))
-                    phase = .complete(history)
+                    if history.isEmpty {
+                        history = Array(snapshot.suffix(512))
+                    } else {
+                        for point in snapshot { history = MarketTrendPoint.merging(point, into: history) }
+                        if history.count > 512 { history = Array(history.suffix(512)) }
+                    }
+                    publishHistory()
                 }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -156,11 +174,19 @@ struct MarketTrendView: View {
             do {
                 try await MarketTrendHistory.stream(id, range: range) { point in
                     retryDelay = 1
-                    receivesLiveCandles = true
+                    if !receivesLiveCandles { receivesLiveCandles = true }
                     let merged = MarketTrendPoint.merging(point, into: history)
                     if merged != history {
-                        history = Array(merged.suffix(512))
-                        phase = .complete(history)
+                        history = merged.count > 512 ? Array(merged.suffix(512)) : merged
+                        if redraw == nil {
+                            redraw = Task { @MainActor in
+                                defer { redraw = nil }
+                                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                                publishHistory()
+                            }
+                        }
+                    } else if redraw == nil, let latest = history.last, latest.time == point.time, latest.isOpen() {
+                        onLatestTrade?(id, latest)
                     }
                 }
             } catch {
@@ -214,6 +240,13 @@ struct MarketTrendView: View {
                     #if os(macOS)
                     .toggleStyle(.checkbox)
                     #endif
+                }
+                if indicators.contains(.td) {
+                    Divider()
+                    Toggle(tr("TD 只显示 9 和 13", "Only show TD 9 and 13"), isOn: $tdMilestonesOnly)
+                        #if os(macOS)
+                        .toggleStyle(.checkbox)
+                        #endif
                 }
             }
             .padding(14)

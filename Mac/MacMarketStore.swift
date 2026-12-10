@@ -9,6 +9,15 @@ import ServiceManagement
     @Published private(set) var watchlist: MacWatchlist
     @Published private(set) var quotes: [String: IslandQuote] = [:]
     private var livePriceChanges: [String: Double] = [:]
+    private var pendingQuotes: [String: IslandQuote] = [:]
+    private var quoteUpdate: Task<Void, Never>?
+    private struct ChartTrade {
+        let id: String
+        let price: Double
+        let change: Double?
+    }
+    @Published private var chartTrade: ChartTrade?
+    private var chartTradeReceivedAt = Date.distantPast
     @Published private(set) var errors: [String: String] = [:]
     @Published private(set) var catalogRevision = 0
     @Published private(set) var loadingCatalog = false
@@ -65,7 +74,37 @@ import ServiceManagement
     }
     func health(for id: String) -> QuoteHealth {
         guard connected, !sleeping else { return .outdated }
-        return QuoteHealth(quote: quotes[id], at: now, reconnecting: errors[id] != nil)
+        return QuoteHealth(quote: displayedQuote(for: id), at: now,
+                           reconnecting: currentChartTrade(for: id) == nil && errors[id] != nil)
+    }
+
+    func syncChartTrade(id: String, point: MarketTrendPoint?) {
+        guard let point else {
+            if let chartTrade, chartTrade.id != id { self.chartTrade = nil }
+            return
+        }
+        let previous = currentChartTrade(for: id)
+        // Keep the receipt time current without notifying price observers on an unchanged tick.
+        chartTradeReceivedAt = min(Date(), point.time)
+        guard previous?.price != point.close else { return }
+        chartTrade = ChartTrade(id: id, price: point.close, change: previous.map { point.close - $0.price })
+    }
+
+    private func currentChartTrade(for id: String) -> ChartTrade? {
+        guard let trade = chartTrade, trade.id == id else { return nil }
+        return trade
+    }
+
+    func displayedQuote(for id: String) -> IslandQuote? {
+        guard let trade = currentChartTrade(for: id), let source = MarketTrendHistory.source(for: id) else {
+            return quotes[id]
+        }
+        let item = instrument(id)
+        let change = quotes[id].flatMap { $0.isStale(at: now) ? nil : $0.change }
+        return IslandQuote(id: id, symbol: item.symbol, price: trade.price, change: change,
+                           currency: MarketTrendHistory.currency(for: item),
+                           updatedAt: chartTradeReceivedAt, receivedAt: chartTradeReceivedAt,
+                           source: source, basis: "trade", delaySeconds: 0, marketState: "open")
     }
     func instrument(_ id: String) -> Instrument { catalog.first { $0.id == id } ?? Instrument(id: id) }
     func start() {
@@ -102,6 +141,9 @@ import ServiceManagement
     }
     func stop() {
         catalogTask?.cancel(); clockTask?.cancel(); accountTask?.cancel()
+        quoteUpdate?.cancel()
+        quoteUpdate = nil
+        pendingQuotes.removeAll()
         feedTasks.forEach { $0.cancel() }; feedTasks.removeAll()
         monitor.cancel()
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }; observers.removeAll()
@@ -209,11 +251,27 @@ import ServiceManagement
     }
     private func accept(_ quote: IslandQuote, allowed: Set<String>) {
         guard allowed.contains(quote.id), activeIDs.contains(quote.id) else { return }
-        if let old = quotes[quote.id], old.updatedAt > quote.updatedAt { return }
-        livePriceChanges[quote.id] = quote.livePriceChange(from: quotes[quote.id], lastMovement: livePriceChanges[quote.id])
-        quotes[quote.id] = quote; errors[quote.id] = nil
+        let old = pendingQuotes[quote.id] ?? quotes[quote.id]
+        if let old, old.updatedAt > quote.updatedAt { return }
+        livePriceChanges[quote.id] = quote.livePriceChange(from: old, lastMovement: livePriceChanges[quote.id])
+        pendingQuotes[quote.id] = quote
+        guard quoteUpdate == nil else { return }
+        quoteUpdate = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            guard let self else { return }
+            let pending = pendingQuotes
+            pendingQuotes.removeAll(keepingCapacity: true)
+            quoteUpdate = nil
+            quotes.merge(pending) { _, latest in latest }
+            if pending.keys.contains(where: { errors[$0] != nil }) {
+                errors = errors.filter { pending[$0.key] == nil }
+            }
+        }
     }
     func restartFeeds() {
+        quoteUpdate?.cancel()
+        quoteUpdate = nil
+        pendingQuotes.removeAll(keepingCapacity: true)
         feedTasks.forEach { $0.cancel() }; feedTasks.removeAll()
         guard started, !sleeping, connected else { return }
         let publicItems = activeItems.filter { !$0.id.hasPrefix("stock:") }
@@ -264,7 +322,8 @@ import ServiceManagement
         }
     }
     func livePriceColor(for id: String) -> Color {
-        let tone = IslandQuote.priceTone(change: livePriceChanges[id], redUp: redUp)
+        let movement = currentChartTrade(for: id).map(\.change) ?? livePriceChanges[id]
+        let tone = IslandQuote.priceTone(change: movement, redUp: redUp)
         if tone == .neutral && health(for: id) == .current { return .primary }
         return MarketPalette.price(tone)
     }
