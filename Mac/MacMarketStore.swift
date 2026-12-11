@@ -18,6 +18,7 @@ import ServiceManagement
     }
     @Published private var chartTrade: ChartTrade?
     private var chartTradeReceivedAt = Date.distantPast
+    weak var chartWindow: NSWindow?
     @Published private(set) var errors: [String: String] = [:]
     @Published private(set) var catalogRevision = 0
     @Published private(set) var loadingCatalog = false
@@ -79,6 +80,7 @@ import ServiceManagement
     }
 
     func syncChartTrade(id: String, point: MarketTrendPoint?) {
+        guard chartWindowIsVisible else { return }
         guard let point else {
             if let chartTrade, chartTrade.id != id { self.chartTrade = nil }
             return
@@ -90,8 +92,18 @@ import ServiceManagement
         chartTrade = ChartTrade(id: id, price: point.close, change: previous.map { point.close - $0.price })
     }
 
+    func clearChartTrade(for window: NSWindow) {
+        guard chartWindow === window, chartTrade != nil else { return }
+        chartTrade = nil
+    }
+
+    private var chartWindowIsVisible: Bool {
+        guard let chartWindow else { return false }
+        return chartWindow.isVisible && !chartWindow.isMiniaturized
+    }
+
     private func currentChartTrade(for id: String) -> ChartTrade? {
-        guard let trade = chartTrade, trade.id == id else { return nil }
+        guard chartWindowIsVisible, let trade = chartTrade, trade.id == id else { return nil }
         return trade
     }
 

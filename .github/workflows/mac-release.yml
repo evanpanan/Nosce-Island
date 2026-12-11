@@ -48,6 +48,8 @@ jobs:
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
           <!-- nosce-macos-minimum: 13.0 -->
 
+          Menu bar and floating-card quotes keep updating after the main window closes.
+
           Enable TD from the Indicators menu on the candlestick chart. Show just 9 and 13 or display all counts.
 
           The selected watchlist asset uses the same latest trade as its chart. Quote and chart updates are coalesced to keep the window responsive.

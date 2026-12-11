@@ -14,7 +14,7 @@ import AppKit
             MacMainView(store: store, rightTab: $rightTab).environmentObject(updates)
                 .environment(\.locale, locale).preferredColorScheme(store.colorScheme)
                 .frame(minWidth: 850, minHeight: 525)
-                .background(MainWindowFrame())
+                .background(MainWindowFrame(store: store))
                 .task { startWatching() }
         }.defaultSize(width: 1180, height: 700)
             .commands { CommandGroup(replacing: .appSettings) {
@@ -92,19 +92,41 @@ import AppKit
 }
 
 private struct MainWindowFrame: NSViewRepresentable {
-    func makeNSView(context: Context) -> FrameView { FrameView() }
+    let store: MacMarketStore
+
+    func makeNSView(context: Context) -> FrameView {
+        let view = FrameView()
+        view.store = store
+        return view
+    }
+
     func updateNSView(_ view: FrameView, context: Context) {}
 
     final class FrameView: NSView {
+        weak var store: MacMarketStore?
         private weak var configuredWindow: NSWindow?
 
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             super.viewWillMove(toWindow: newWindow)
-            guard let newWindow, configuredWindow !== newWindow else { return }
+            guard configuredWindow !== newWindow else { return }
+            if let configuredWindow {
+                NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification,
+                                                          object: configuredWindow)
+            }
             configuredWindow = newWindow
+            guard let newWindow else { return }
+            store?.chartWindow = newWindow
+            NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose(_:)),
+                                                   name: NSWindow.willCloseNotification, object: newWindow)
             let name = "NosceIslandMainWindow"
             if !newWindow.isVisible { newWindow.setFrameUsingName(name) }
             newWindow.setFrameAutosaveName(name)
+        }
+
+        @objc private func windowWillClose(_ notification: Notification) {
+            if let window = notification.object as? NSWindow {
+                store?.clearChartTrade(for: window)
+            }
         }
     }
 }
