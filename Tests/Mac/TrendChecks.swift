@@ -118,6 +118,13 @@ struct Instrument {
         precondition(points[1].volume == 4.25 && points[2].volume == nil)
         precondition(binance[0].volume == 18.5 && binance[1].volume == nil)
 
+        var phoneViewport = CandleViewport(count: 100, trailingFraction: 0.17)
+        precondition(phoneViewport.visible.contains(99))
+        precondition((0.80...0.86).contains(phoneViewport.position(99)))
+        phoneViewport.updateCount(101)
+        precondition(phoneViewport.visible.contains(100) && (0.80...0.86).contains(phoneViewport.position(100)))
+        phoneViewport.pan(by: 0.5)
+        precondition(!phoneViewport.visible.contains(100))
         var viewport = CandleViewport(count: 100)
         precondition(viewport.visible == 36..<100 && viewport.index(at: 1) == 99)
         viewport.pan(by: -1)

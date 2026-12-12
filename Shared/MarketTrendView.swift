@@ -208,7 +208,8 @@ struct MarketTrendView: View {
                 }
             }
             .buttonStyle(.plain)
-            mobileQuote.padding(.top, 4).padding(.bottom, 9)
+            .padding(.horizontal, 12)
+            mobileQuote.padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 9)
             Divider()
             if MarketTrendHistory.source(for: item.id) != nil {
                 HStack(spacing: 18) {
@@ -217,14 +218,14 @@ struct MarketTrendView: View {
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: 44)
-                intervalPicker.padding(.bottom, 9)
+                .padding(.horizontal, 12)
+                intervalPicker.padding(.horizontal, 12).padding(.bottom, 9)
                 chart(expanded: true).frame(maxHeight: .infinity, alignment: .top)
             } else {
-                unavailableChart
+                unavailableChart.padding(.horizontal, 12)
                 Spacer()
             }
         }
-        .padding(.horizontal, 12)
         .padding(.top, 4)
         .padding(.bottom, 6)
         .background((chartScheme == .dark ? Color(white: 0.07) : .white).ignoresSafeArea())

@@ -120,10 +120,10 @@ struct CandleViewport: Equatable {
     private(set) var first: Double
     private(set) var span: Double
 
-    init(count: Int) {
+    init(count: Int, trailingFraction: Double = 0) {
         self.count = count
         span = Double(min(count, 64))
-        first = Double(count) - span
+        first = Double(count) - span + min(span * trailingFraction, max(0, span - 1))
     }
 
     var visible: Range<Int> {
@@ -304,12 +304,25 @@ struct MacCandleChart: View {
         #if os(macOS)
         Color(nsColor: .controlBackgroundColor)
         #else
-        fillHeight ? (colorScheme == .dark ? Color(white: 0.09) : .white)
+        fillHeight ? (colorScheme == .dark ? Color(white: 0.07) : .white)
             : Color(uiColor: .secondarySystemGroupedBackground)
         #endif
     }
 
-    private let gutter: CGFloat = 76
+    private var edgeToEdge: Bool {
+        #if os(iOS)
+        fillHeight
+        #else
+        false
+        #endif
+    }
+
+    private var gutter: CGFloat { edgeToEdge ? 0 : 76 }
+
+    private var mobileMarkerBackground: Color {
+        colorScheme == .dark ? Color(red: 0.14, green: 0.18, blue: 0.17).opacity(0.95)
+            : Color(red: 0.93, green: 0.97, blue: 0.95).opacity(0.95)
+    }
     private var cursor: Int? {
         #if os(macOS)
         mousePosition.flatMap { viewport.index(at: $0.location.x) }
@@ -337,12 +350,17 @@ struct MacCandleChart: View {
         tdCounts = indicators.contains(.td) ? CandleTD.counts(closes) : []
         _drawing = drawing
         _trendLines = trendLines
-        _viewport = State(initialValue: CandleViewport(count: points.count))
+        #if os(iOS)
+        let trailingFraction = fillHeight ? 0.17 : 0.0
+        #else
+        let trailingFraction = 0.0
+        #endif
+        _viewport = State(initialValue: CandleViewport(count: points.count, trailingFraction: trailingFraction))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            readout
+            readout.padding(.horizontal, edgeToEdge ? 12 : 0)
             GeometryReader { geometry in
                 let height = fillHeight ? geometry.size.height
                     : min(geometry.size.height, max(220, geometry.size.width * 0.73))
@@ -422,8 +440,12 @@ struct MacCandleChart: View {
             Canvas { context, size in drawTimeAxis(context, size: size) }.frame(height: 21)
         }
         .background(chartBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 7))
-        .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Color.secondary.opacity(0.23)).allowsHitTesting(false) }
+        .clipShape(RoundedRectangle(cornerRadius: edgeToEdge ? 0 : 7))
+        .overlay {
+            if !edgeToEdge {
+                RoundedRectangle(cornerRadius: 7).strokeBorder(Color.secondary.opacity(0.23)).allowsHitTesting(false)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(tr("K 线图", "Candlestick chart"))
         .accessibilityAdjustableAction { direction in
@@ -566,7 +588,7 @@ struct MacCandleChart: View {
             }
         }
         if drawing { return }
-        viewport = CandleViewport(count: points.count)
+        viewport = CandleViewport(count: points.count, trailingFraction: edgeToEdge ? 0.17 : 0)
         clearCursor()
     }
     #endif
@@ -610,16 +632,26 @@ struct MacCandleChart: View {
         let indicators = pane == .price ? overlays : pane == .macd ? [.macd] : [.volume]
         let x: (Int) -> CGFloat = { viewport.position(Double($0)) * width }
         let y = scale.y
-        let ink = Color.secondary.opacity(0.23)
+        let ink = Color.secondary.opacity(edgeToEdge ? 0.16 : 0.23)
         let intervals = pane == .price ? 3 : 1
         for step in 0...intervals {
             let value = limits.lowerBound + (limits.upperBound - limits.lowerBound) * Double(step) / Double(intervals)
             let level = y(value)
             stroke(context, from: CGPoint(x: 0, y: level), to: CGPoint(x: width, y: level), color: ink)
-            context.draw(Text(price(value)).font(.caption2.monospacedDigit()).foregroundColor(.secondary),
-                         at: CGPoint(x: width + 7, y: level), anchor: .leading)
+            if !edgeToEdge {
+                context.draw(Text(price(value)).font(.caption2.monospacedDigit()).foregroundColor(.secondary),
+                             at: CGPoint(x: width + 7, y: level), anchor: .leading)
+            }
         }
-        stroke(context, from: CGPoint(x: width, y: 0), to: CGPoint(x: width, y: size.height), color: ink)
+        if edgeToEdge {
+            for step in 1...3 {
+                let x = width * Double(step) / 4
+                stroke(context, from: CGPoint(x: x, y: scale.area.minY),
+                       to: CGPoint(x: x, y: scale.area.maxY), color: ink)
+            }
+        } else {
+            stroke(context, from: CGPoint(x: width, y: 0), to: CGPoint(x: width, y: size.height), color: ink)
+        }
         var plot = context
         plot.clip(to: Path(CGRect(x: 0, y: 0, width: width, height: size.height)))
 
@@ -665,11 +697,21 @@ struct MacCandleChart: View {
         }
         if pane == .price {
             if let tip = latestTradeTip(in: scale) {
-                stroke(plot, from: tip, to: CGPoint(x: width, y: tip.y),
+                let end = edgeToEdge ? max(tip.x, width - 73) : width
+                stroke(plot, from: tip, to: CGPoint(x: end, y: tip.y),
                        color: MarketPalette.accent.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
             }
             drawTrendLines(plot, scale: scale)
             if !tdCounts.isEmpty { drawTD(plot, scale: scale, visible: visible, x: x) }
+        }
+        if edgeToEdge {
+            var labels = context
+            labels.addFilter(.shadow(color: chartBackground, radius: 1.5))
+            for step in 0...intervals {
+                let value = limits.lowerBound + (limits.upperBound - limits.lowerBound) * Double(step) / Double(intervals)
+                labels.draw(Text(price(value)).font(.caption2.monospacedDigit()).foregroundColor(.secondary),
+                            at: CGPoint(x: width - 7, y: y(value)), anchor: .trailing)
+            }
         }
     }
 
@@ -704,12 +746,12 @@ struct MacCandleChart: View {
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.66)
-                    .frame(width: gutter - 9, height: 30)
-                    .background(chartBackground, in: RoundedRectangle(cornerRadius: 5))
-                    .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(MarketPalette.accent.opacity(0.75)) }
-                    .frame(width: gutter, height: 34)
-                    .background(chartBackground)
-                    .position(x: scale.area.width + gutter / 2, y: y)
+                    .frame(width: 67, height: 30)
+                    .background(edgeToEdge ? mobileMarkerBackground : chartBackground, in: RoundedRectangle(cornerRadius: 5))
+                    .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(MarketPalette.accent.opacity(0.65)) }
+                    .frame(width: 76, height: 34)
+                    .background(edgeToEdge ? Color.clear : chartBackground)
+                    .position(x: edgeToEdge ? geometry.size.width - 38 : scale.area.width + gutter / 2, y: y)
                 }
             }
         }.allowsHitTesting(false)
@@ -753,9 +795,9 @@ struct MacCandleChart: View {
             stroke(plot, from: CGPoint(x: 0, y: level), to: CGPoint(x: width, y: level),
                    color: .secondary, style: style)
             let labelY = min(max(level, 8), max(8, size.height - 8))
-            let point = CGPoint(x: width + 7, y: labelY)
             let text = context.resolve(Text(price(scale.price(at: level))).font(.caption2.monospacedDigit()).foregroundColor(.primary))
             let length = text.measure(in: size)
+            let point = CGPoint(x: edgeToEdge ? width - length.width - 7 : width + 7, y: labelY)
             let box = CGRect(x: point.x - 3, y: point.y - 8, width: length.width + 6, height: 16)
             context.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(chartBackground))
             context.draw(text, at: point, anchor: .leading)
