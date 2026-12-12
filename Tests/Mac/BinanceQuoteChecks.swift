@@ -48,6 +48,19 @@ import Foundation
         precondition(rankings.ordered([stock, bitcoin, ether], by: .turnover) == [ether, bitcoin, stock])
         precondition(rankings.label(for: stock, by: .marketCap) == "—")
         precondition(rankings.label(for: ether, by: .turnover).hasSuffix(" USDT"))
+        let cacheKey = "market-rankings-v1"
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: cacheKey)
+        defer {
+            if let previous { defaults.set(previous, forKey: cacheKey) }
+            else { defaults.removeObject(forKey: cacheKey) }
+        }
+        // The fixture timestamp is expired for refresh but must still determine the first visible order.
+        defaults.set(try! JSONEncoder().encode(rankings), forKey: cacheKey)
+        let cached = MarketRankings.cached()
+        precondition(cached.hasValues(for: .marketCap) && cached.hasValues(for: .turnover))
+        precondition(cached.ordered([stock, ether, bitcoin], by: .marketCap) == [bitcoin, ether, stock])
+        precondition(cached.ordered([stock, bitcoin, ether], by: .turnover) == [ether, bitcoin, stock])
         precondition(ether.quoteSourceName == "Binance Futures" && stock.quoteSourceName == "Alpaca IEX")
         print("Binance 24h mark-price reference and up/down color checks passed")
     }

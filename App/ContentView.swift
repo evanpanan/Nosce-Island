@@ -14,6 +14,8 @@ struct ContentView: View {
     @State private var market = "All"
     @AppStorage("marketSort") private var marketSort = MarketSort.marketCap
     @State private var rankings = MarketRankings.cached()
+    @State private var checkingRankings = false
+    @State private var checkedRankings = false
     @State private var activityActionPending = false
     @State private var endingWatch = false
     @State private var activityError: String?
@@ -51,6 +53,7 @@ struct ContentView: View {
         .tint(MarketPalette.accent)
         .task { store.startRefreshing(); await commerce.start() }
         .task { await softwareUpdate.check() }
+        .task { await refreshRankings() }
         .alert(tr("提示", "Notice"), isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
             Button(tr("好", "OK")) { store.message = nil }
         } message: { Text(store.message ?? "") }
@@ -258,13 +261,21 @@ struct ContentView: View {
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: tr("搜索代码或名称", "Symbol or name"))
         .scrollDismissesKeyboard(.interactively)
         .task(id: tab) {
-            if tab == 1 { rankings = await MarketRankings.refresh() }
+            if tab == 1 { await refreshRankings() }
         }
         .refreshable {
-            async let refreshedRankings = MarketRankings.refresh()
+            async let refreshedRankings: Void = refreshRankings(force: true)
             await store.refreshCatalog()
-            rankings = await refreshedRankings
+            await refreshedRankings
         }
+    }
+
+    private func refreshRankings(force: Bool = false) async {
+        guard !checkingRankings else { return }
+        checkingRankings = true
+        defer { checkingRankings = false }
+        rankings = await MarketRankings.refresh(force: force)
+        if !Task.isCancelled { checkedRankings = true }
     }
     private var marketPickerSection: some View {
         Section {
@@ -276,7 +287,7 @@ struct ContentView: View {
             }.pickerStyle(.segmented)
             Picker(tr("排序", "Sort by"), selection: $marketSort) {
                 ForEach(MarketSort.allCases) { sort in Text(sort.label).tag(sort) }
-            }.pickerStyle(.menu)
+            }.pickerStyle(.segmented)
         } footer: {
             if marketSort == .marketCap { Text(tr("加密市值来源 · CoinLore", "Crypto market caps · CoinLore")) }
         }
@@ -318,6 +329,7 @@ struct ContentView: View {
           footer: { Text(store.isPro ? tr("灵动岛与小组件按此顺序显示。", "The Island and widgets follow this order.") : tr("第一位显示在灵动岛和小号小组件。", "The first asset appears in the Island and small widget.")) }
     }
     private var matchingAssets: [Instrument] {
+        guard rankings.hasValues(for: marketSort) else { return [] }
         let filtered = store.catalog.filter { item in
             guard market == "All" || item.market == market else { return false }
             return search.isEmpty || [item.id, item.symbol, item.name].joined(separator: " ").localizedCaseInsensitiveContains(search)
@@ -327,7 +339,14 @@ struct ContentView: View {
     private var availableAssetsSection: some View {
         let matches = matchingAssets
         return Section(tr("市场", "Markets")) {
-            if matches.isEmpty {
+            if !rankings.hasValues(for: marketSort) {
+                if checkingRankings || !checkedRankings {
+                    ProgressView(tr("正在加载排名…", "Loading rankings…"))
+                } else {
+                    Text(tr("排名暂不可用", "Rankings are temporarily unavailable")).foregroundStyle(.secondary)
+                    Button(tr("重试", "Retry")) { Task { await refreshRankings(force: true) } }
+                }
+            } else if matches.isEmpty {
                 if store.catalogLoading { ProgressView(tr("更新列表…", "Updating markets…")) }
                 else { emptySearchHint }
             } else { ForEach(matches) { item in assetSelectionButton(item) } }

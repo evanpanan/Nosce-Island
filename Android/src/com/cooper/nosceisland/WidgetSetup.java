@@ -11,7 +11,7 @@ import android.widget.Toast;
 
 final class WidgetSetup {
     private static final String MANUAL =
-            "长按桌面空白处，打开「小组件」或「桌面小部件」，找到 Nosce Island 并拖到桌面。";
+            "长按桌面空白处，打开「小组件」或「桌面小部件」。如果有「全部」或「安卓小部件」，请在里面查找 Nosce Island。";
 
     private WidgetSetup() { }
 

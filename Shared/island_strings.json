@@ -376,7 +376,7 @@
   "重新检查": {"en": "Check again", "fr": "Vérifier à nouveau", "ko": "다시 확인", "es": "Volver a comprobar"},
   "重试": {"en": "Retry", "fr": "Réessayer", "ko": "다시 시도", "es": "Reintentar"},
   "长按主屏幕，添加 Nosce Island 小组件，再选择尺寸。": {"en": "Touch and hold the Home Screen, add Nosce Island, then pick a size.", "fr": "Appuyez longuement sur l’accueil, ajoutez Nosce Island, puis choisissez une taille.", "ko": "홈 화면을 길게 누르고 Nosce Island 위젯을 추가한 다음 크기를 선택하세요.", "es": "Mantén pulsada la pantalla de inicio, añade Nosce Island y elige un tamaño."},
-  "长按桌面空白处，打开「小组件」或「桌面小部件」，找到 Nosce Island 并拖到桌面。": {"en": "Touch and hold an empty area on Home, open Widgets, then drag Nosce Island onto the home screen.", "fr": "Appuyez longuement sur un espace vide de l’accueil, ouvrez Widgets, puis faites glisser Nosce Island sur l’écran d’accueil.", "ko": "홈 화면의 빈 곳을 길게 누르고 위젯을 연 다음 Nosce Island를 홈 화면으로 끌어 놓으세요.", "es": "Mantén pulsado un espacio vacío de Inicio, abre Widgets y arrastra Nosce Island a la pantalla de inicio."},
+  "长按桌面空白处，打开「小组件」或「桌面小部件」。如果有「全部」或「安卓小部件」，请在里面查找 Nosce Island。": {"en": "Touch and hold an empty area on Home and open Widgets. If you see All or Android widgets, look for Nosce Island there.", "fr": "Appuyez longuement sur un espace vide de l’accueil et ouvrez Widgets. Si vous voyez Tous ou Widgets Android, cherchez-y Nosce Island.", "ko": "홈 화면의 빈 곳을 길게 눌러 위젯을 여세요. 전체 또는 Android 위젯 항목이 있으면 그곳에서 Nosce Island를 찾으세요.", "es": "Mantén pulsado un espacio vacío de Inicio y abre Widgets. Si aparece Todo o Widgets de Android, busca allí Nosce Island."},
   "隐私政策": {"en": "Privacy policy", "fr": "Politique de confidentialité", "ko": "개인정보 처리방침", "es": "Política de privacidad"},
   "隐藏悬浮卡片": {"en": "Hide floating card", "fr": "Masquer la carte flottante", "ko": "플로팅 카드 숨기기", "es": "Ocultar tarjeta flotante"},
   "首次应用内更新时，请在系统设置中允许来自 Nosce Island 的安装。": {"en": "For the first in-app update, allow installs from Nosce Island in System Settings.", "fr": "Pour la première mise à jour intégrée, autorisez les installations depuis Nosce Island dans les réglages système.", "ko": "첫 앱 내 업데이트를 하려면 시스템 설정에서 Nosce Island의 설치를 허용하세요.", "es": "Para la primera actualización, permite las instalaciones desde Nosce Island en los ajustes del sistema."},
@@ -460,6 +460,8 @@
   "K 线图": {"en": "Candlestick chart", "fr": "Graphique en chandeliers", "ko": "캔들 차트", "es": "Gráfico de velas"},
   "排序": {"en": "Sort by", "fr": "Trier par", "ko": "정렬", "es": "Ordenar por"},
   "市值": {"en": "Market cap", "fr": "Capitalisation", "ko": "시가총액", "es": "Capitalización"},
+  "正在加载排名…": {"en": "Loading rankings…", "fr": "Chargement du classement…", "ko": "순위 불러오는 중…", "es": "Cargando la clasificación…"},
+  "排名暂不可用": {"en": "Rankings are temporarily unavailable", "fr": "Classement momentanément indisponible", "ko": "현재 순위를 사용할 수 없습니다", "es": "Clasificación temporalmente no disponible"},
   "24h 成交额": {"en": "24h turnover", "fr": "Volume sur 24 h", "ko": "24시간 거래대금", "es": "Volumen en 24 h"},
   "加密市值来源 · CoinLore": {"en": "Crypto market caps · CoinLore", "fr": "Capitalisations crypto · CoinLore", "ko": "암호화폐 시가총액 · CoinLore", "es": "Capitalización cripto · CoinLore"}
 }

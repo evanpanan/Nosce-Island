@@ -137,6 +137,8 @@ struct MacMainView: View {
     @State private var market = "All"
     @AppStorage("marketSort") private var marketSort = MarketSort.marketCap
     @State private var rankings = MarketRankings.cached()
+    @State private var checkingRankings = false
+    @State private var checkedRankings = false
     @State private var dragging: String?
     @State private var dropTarget: String?
     @State private var showMembership = false
@@ -174,8 +176,8 @@ struct MacMainView: View {
             .onChange(of: search) { _ in filterMarkets() }
             .onChange(of: market) { _ in filterMarkets() }
             .onChange(of: marketSort) { _ in filterMarkets() }
-            .onChange(of: rankings.updatedAt) { _ in filterMarkets() }
             .onChange(of: store.catalogRevision) { _ in filterMarkets() }
+            .task { await refreshRankings() }
             .task(id: readyVersion) {
                 showUpdateReminder = false
                 guard readyVersion != nil else { return }
@@ -355,9 +357,8 @@ struct MacMainView: View {
                 ("US", tr("美股", "US"))
             ]).padding(.horizontal, 16).padding(.top, 12)
             HStack {
-                Picker(tr("排序", "Sort by"), selection: $marketSort) {
-                    ForEach(MarketSort.allCases) { sort in Text(sort.label).tag(sort) }
-                }.fixedSize()
+                MacSegmentedPicker(title: tr("排序", "Sort by"), selection: $marketSort,
+                                   options: MarketSort.allCases.map { ($0, $0.label) })
                 Spacer(minLength: 4)
                 if marketSort == .marketCap {
                     Text("CoinLore").font(.caption2).foregroundStyle(.secondary)
@@ -374,6 +375,26 @@ struct MacMainView: View {
             if let notice = store.catalogNotice {
                 Text(notice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16)
             }
+            if !rankings.hasValues(for: marketSort) {
+                VStack(spacing: 8) {
+                    if checkingRankings || !checkedRankings {
+                        ProgressView(tr("正在加载排名…", "Loading rankings…"))
+                    } else {
+                        Text(tr("排名暂不可用", "Rankings are temporarily unavailable"))
+                            .foregroundStyle(.secondary)
+                        Button(tr("重试", "Retry")) { Task { await refreshRankings(force: true) } }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding()
+            } else {
+                marketRows
+            }
+        }.task { await refreshRankings() }
+    }
+
+    private var marketRows: some View {
+        VStack(alignment: .leading, spacing: 0) {
             List(matches) { item in
                 HStack(spacing: 10) {
                     Button { store.requestTrend(item) } label: {
@@ -400,10 +421,20 @@ struct MacMainView: View {
                 Text(tr("没有匹配结果", "No matches")).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).padding()
             }
-        }.task { rankings = await MarketRankings.refresh() }
+        }
+    }
+
+    private func refreshRankings(force: Bool = false) async {
+        guard !checkingRankings else { return }
+        checkingRankings = true
+        defer { checkingRankings = false }
+        rankings = await MarketRankings.refresh(force: force)
+        filterMarkets()
+        if !Task.isCancelled { checkedRankings = true }
     }
 
     private func filterMarkets() {
+        guard rankings.hasValues(for: marketSort) else { matches = []; return }
         let filtered = store.catalog.filter { item in
             (market == "All" || item.market == market) && (search.isEmpty ||
                 [item.symbol, item.name, item.id].joined(separator: " ").localizedCaseInsensitiveContains(search))

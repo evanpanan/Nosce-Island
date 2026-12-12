@@ -1,5 +1,7 @@
 <resources>
     <string name="widget_description">显示首个自选资产的行情快照</string>
+    <string name="widget_label">Nosce Island 行情</string>
+    <string name="widget_waiting">等待行情</string>
     <string name="refresh_quotes">刷新行情</string>
     <string name="refreshing_quotes">正在刷新行情…</string>
     <string name="trend_line">折线</string>

@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">Nosce Island</string>
     <string name="widget_description">Watchlist price snapshot</string>
+    <string name="widget_label">Nosce Island</string>
+    <string name="widget_waiting">Waiting for quotes</string>
     <style name="IslandTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">true</item>

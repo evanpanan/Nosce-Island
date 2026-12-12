@@ -117,6 +117,11 @@ final class MarketData {
         final JSONObject snapshot;
         Rankings(JSONObject snapshot) { this.snapshot = snapshot; }
 
+        boolean hasValues(MarketSort sort) {
+            JSONObject values = snapshot.optJSONObject(sort.key);
+            return values != null && values.length() > 0;
+        }
+
         double value(Asset asset, MarketSort sort) {
             JSONObject values = snapshot.optJSONObject(sort.key);
             String key = isBinance(asset.id) ? asset.id : "hl:" + asset.id;
@@ -140,18 +145,24 @@ final class MarketData {
     }
 
     Rankings cachedRankings() {
-        Rankings cached = new Rankings(readObject(preferences.getString("rankings", "{}")));
-        return cached.recentFor(1800) ? cached : new Rankings(new JSONObject());
+        return new Rankings(readObject(preferences.getString("rankings", "{}")));
     }
 
-    Rankings refreshRankings() {
+    Rankings refreshRankings(boolean force) {
         Rankings cached = cachedRankings();
-        if (cached.recentFor(300)) return cached;
+        if (!force && cached.recentFor(300) && cached.hasValues(MarketSort.MARKET_CAP)
+                && cached.hasValues(MarketSort.TURNOVER)) return cached;
         try {
             String body = response("https://island.nosce.xyz/api/public/market-rankings", null, 22_000);
             Rankings latest = new Rankings(new JSONObject(body));
-            if (!latest.recentFor(1800)) return cached;
-            preferences.edit().putString("rankings", body).apply();
+            if (!latest.recentFor(1800) || latest.snapshot.optLong("updatedAt") < cached.snapshot.optLong("updatedAt")
+                    || (!latest.hasValues(MarketSort.MARKET_CAP) && !latest.hasValues(MarketSort.TURNOVER))) return cached;
+            for (MarketSort sort : MarketSort.values()) {
+                if (!latest.hasValues(sort) && cached.hasValues(sort)) {
+                    latest.snapshot.put(sort.key, cached.snapshot.getJSONObject(sort.key));
+                }
+            }
+            preferences.edit().putString("rankings", latest.snapshot.toString()).apply();
             return latest;
         } catch (IOException | JSONException ignored) { return cached; }
     }

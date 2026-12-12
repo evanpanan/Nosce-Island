@@ -62,6 +62,7 @@ public final class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService quoteWorker = Executors.newSingleThreadExecutor();
     private final ExecutorService directoryWorker = Executors.newSingleThreadExecutor();
+    private final ExecutorService rankingsWorker = Executors.newSingleThreadExecutor();
     private final Runnable tick = () -> refreshQuotes();
     private final Runnable benefitTick = new Runnable() {
         @Override public void run() {
@@ -78,11 +79,11 @@ public final class MainActivity extends Activity {
     private boolean busyQuotes;
     private boolean queuedRefresh;
     private boolean busyDirectory;
-    private boolean busyRankings;
+    private boolean busyRankings, checkedRankings;
     private boolean watchRefreshQueued, watchRefreshRunning, marketRefreshRequested;
     private boolean directoryFailed;
     private LinearLayout watchTab, marketTab, settingsTab, filters, searchBar, sorting;
-    private TextView title, count, refresh, clearSearch, overlayButton, sortButton, sortSource;
+    private TextView title, count, refresh, clearSearch, overlayButton, sortSource;
     private final Map<String, QuoteCard> quoteCards = new LinkedHashMap<>();
     private final Map<String, List<Double>> sessionPrices = new LinkedHashMap<>();
     private final Map<String, Long> sessionTimes = new LinkedHashMap<>();
@@ -132,7 +133,7 @@ public final class MainActivity extends Activity {
         if (state != null) search.setText(state.getString("query", ""));
         redraw();
         refreshDirectory();
-        if (screen == Screen.MARKET) refreshRankings();
+        refreshRankings(false);
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -194,6 +195,7 @@ public final class MainActivity extends Activity {
         AndroidUpdates.destroyed(this);
         quoteWorker.shutdownNow();
         directoryWorker.shutdownNow();
+        rankingsWorker.shutdownNow();
         super.onDestroy();
     }
 
@@ -287,13 +289,14 @@ public final class MainActivity extends Activity {
         }
         ui.add(root, filters, 7);
         sorting = ui.row();
-        sorting.setGravity(Gravity.CENTER_VERTICAL);
-        sortButton = ui.button("", 13, this::chooseMarketSort);
-        sorting.addView(sortButton);
-        sortSource = ui.text(IslandLanguage.text(this, "加密市值来源 · CoinLore"), 11, ui.secondary, false);
-        sortSource.setGravity(Gravity.END);
-        sorting.addView(sortSource, new LinearLayout.LayoutParams(0, -2, 1));
+        for (MarketData.MarketSort sort : MarketData.MarketSort.values()) {
+            TextView option = ui.button(IslandLanguage.text(this, sort.label), 13, () -> selectMarketSort(sort));
+            option.setTag(sort);
+            sorting.addView(option, new LinearLayout.LayoutParams(0, -2, 1));
+        }
         ui.add(root, sorting, 5);
+        sortSource = ui.text(IslandLanguage.text(this, "加密市值来源 · CoinLore"), 11, ui.secondary, false);
+        ui.add(root, sortSource, 4);
         count = ui.text("", 12, ui.secondary, true);
         ui.add(root, count, 12);
 
@@ -401,7 +404,7 @@ public final class MainActivity extends Activity {
         screen = next;
         updatePullPage();
         redraw();
-        if (next == Screen.MARKET) refreshRankings();
+        if (next == Screen.MARKET) refreshRankings(false);
         if (next == Screen.SETTINGS) settingsPanel.refreshBenefits();
         if (next != Screen.SETTINGS) scroll.scrollTo(0, 0);
     }
@@ -421,6 +424,7 @@ public final class MainActivity extends Activity {
         clearSearch.setVisibility(search.length() == 0 ? View.GONE : View.VISIBLE);
         filters.setVisibility(market ? View.VISIBLE : View.GONE);
         sorting.setVisibility(market ? View.VISIBLE : View.GONE);
+        sortSource.setVisibility(market && marketSort == MarketData.MarketSort.MARKET_CAP ? View.VISIBLE : View.GONE);
         count.setVisibility(settings ? View.GONE : View.VISIBLE);
         pull.setVisibility(settings ? View.GONE : View.VISIBLE);
         settingsPanel.setVisibility(settings ? View.VISIBLE : View.GONE);
@@ -453,8 +457,21 @@ public final class MainActivity extends Activity {
     }
 
     private void renderMarket() {
-        sortButton.setText(IslandLanguage.text(this, "排序") + " · " + IslandLanguage.text(this, marketSort.label));
+        for (int index = 0; index < sorting.getChildCount(); index++) {
+            TextView option = (TextView) sorting.getChildAt(index);
+            boolean selected = option.getTag() == marketSort;
+            option.setSelected(selected);
+            option.setTextColor(selected ? ui.accent : ui.secondary);
+            option.setBackground(ui.interactive(selected ? ui.tint : Color.TRANSPARENT, 14, Color.TRANSPARENT));
+        }
         sortSource.setVisibility(marketSort == MarketData.MarketSort.MARKET_CAP ? View.VISIBLE : View.GONE);
+        if (!rankings.hasValues(marketSort)) {
+            boolean loading = busyRankings || !checkedRankings;
+            count.setText(IslandLanguage.text(this, loading ? "正在加载排名…" : "排名暂不可用"));
+            if (!loading) ui.add(list, ui.button(IslandLanguage.text(this, "重试"), 14,
+                    () -> refreshRankings(true)), 8);
+            return;
+        }
         String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
         List<MarketData.Asset> results = new ArrayList<>();
         for (MarketData.Asset asset : catalog) {
@@ -482,18 +499,12 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void chooseMarketSort() {
-        MarketData.MarketSort[] choices = MarketData.MarketSort.values();
-        String[] labels = new String[choices.length];
-        for (int i = 0; i < choices.length; i++) labels[i] = IslandLanguage.text(this, choices[i].label);
-        new android.app.AlertDialog.Builder(this).setTitle(IslandLanguage.text(this, "排序"))
-                .setSingleChoiceItems(labels, marketSort.ordinal(), (dialog, index) -> {
-                    marketSort = choices[index];
-                    DisplayOptions.settings(this).edit().putString("market_sort", marketSort.key).apply();
-                    dialog.dismiss();
-                    renderList(true);
-                    refreshRankings();
-                }).setNegativeButton(android.R.string.cancel, null).show();
+    private void selectMarketSort(MarketData.MarketSort sort) {
+        if (marketSort == sort) return;
+        marketSort = sort;
+        DisplayOptions.settings(this).edit().putString("market_sort", marketSort.key).apply();
+        renderList(true);
+        if (!rankings.hasValues(sort)) refreshRankings(false);
     }
 
     private int matchRank(MarketData.Asset asset, String query) {
@@ -767,7 +778,7 @@ public final class MainActivity extends Activity {
             marketRefreshRequested = true;
             updateRefreshButton();
             refreshDirectory();
-            refreshRankings();
+            refreshRankings(true);
         } else if (screen == Screen.WATCHLIST) {
             watchRefreshQueued = true;
             refreshQuotes();
@@ -799,14 +810,18 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void refreshRankings() {
-        if (busyRankings || isDestroyed() || rankings.recentFor(300)) return;
+    private void refreshRankings(boolean force) {
+        if (busyRankings || isDestroyed()) return;
+        if (!force && rankings.recentFor(300) && rankings.hasValues(MarketData.MarketSort.MARKET_CAP)
+                && rankings.hasValues(MarketData.MarketSort.TURNOVER)) return;
         busyRankings = true;
-        directoryWorker.execute(() -> {
-            MarketData.Rankings snapshot = data.refreshRankings();
+        if (screen == Screen.MARKET && !rankings.hasValues(marketSort)) renderList(false);
+        rankingsWorker.execute(() -> {
+            MarketData.Rankings snapshot = data.refreshRankings(force);
             handler.post(() -> {
                 if (isDestroyed()) return;
                 busyRankings = false;
+                checkedRankings = true;
                 rankings = snapshot;
                 if (screen == Screen.MARKET) renderList(false);
             });

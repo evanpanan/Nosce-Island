@@ -298,24 +298,33 @@ struct MarketRankings: Codable {
 
     @MainActor static func cached() -> Self {
         guard let data = UserDefaults.standard.data(forKey: cacheKey),
-              let decoded = try? JSONDecoder().decode(Self.self, from: data),
-              Date().timeIntervalSince1970 - decoded.updatedAt < 1800 else { return .empty }
+              let decoded = try? JSONDecoder().decode(Self.self, from: data) else { return .empty }
         return decoded
     }
 
-    @MainActor static func refresh() async -> Self {
+    @MainActor static func refresh(force: Bool = false) async -> Self {
         let current = cached()
-        guard Date().timeIntervalSince1970 - current.updatedAt >= 300 else { return current }
+        if !force, !current.marketCap.isEmpty, !current.turnover.isEmpty,
+           Date().timeIntervalSince1970 - current.updatedAt < 300 { return current }
         do {
             let url = URL(string: "https://island.nosce.xyz/api/public/market-rankings")!
             let request = URLRequest(url: url, timeoutInterval: 22)
             let (data, response) = try await URLSession.shared.data(for: request)
             try Task.checkCancellation()
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { return current }
-            let next = try JSONDecoder().decode(Self.self, from: data)
-            UserDefaults.standard.set(data, forKey: cacheKey)
+            let fresh = try JSONDecoder().decode(Self.self, from: data)
+            let saved = cached()
+            guard fresh.updatedAt >= saved.updatedAt, !fresh.marketCap.isEmpty || !fresh.turnover.isEmpty else { return saved }
+            let next = Self(updatedAt: fresh.updatedAt,
+                            marketCap: fresh.marketCap.isEmpty ? saved.marketCap : fresh.marketCap,
+                            turnover: fresh.turnover.isEmpty ? saved.turnover : fresh.turnover)
+            UserDefaults.standard.set(try JSONEncoder().encode(next), forKey: cacheKey)
             return next
-        } catch { return current }
+        } catch { return cached() }
+    }
+
+    func hasValues(for sort: MarketSort) -> Bool {
+        !(sort == .marketCap ? marketCap : turnover).isEmpty
     }
 
     func value(for item: Instrument, by sort: MarketSort) -> Double? {
