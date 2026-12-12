@@ -478,6 +478,11 @@ struct MacCandleChart: View {
                         ForEach(overlays) { legend($0) }
                     }.padding(6).allowsHitTesting(false)
                 }
+            Canvas { context, size in drawTimeAxis(context, size: size) }
+                .frame(height: 21)
+                .overlay {
+                    if edgeToEdge, let cursor { cursorTimeLabel(at: cursor) }
+                }
             if indicators.contains(.volume) {
                 Divider()
                 surface(.volume).frame(height: subplotHeight)
@@ -488,11 +493,6 @@ struct MacCandleChart: View {
                 surface(.macd).frame(height: subplotHeight)
                     .overlay(alignment: .topLeading) { legend(.macd).padding(6).allowsHitTesting(false) }
             }
-            Canvas { context, size in drawTimeAxis(context, size: size) }
-                .frame(height: 21)
-                .overlay {
-                    if edgeToEdge, let cursor { cursorTimeLabel(at: cursor) }
-                }
         }
         .background(chartBackground)
         .clipShape(RoundedRectangle(cornerRadius: edgeToEdge ? 0 : 7))

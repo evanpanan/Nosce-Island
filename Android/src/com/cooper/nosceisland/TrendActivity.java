@@ -56,6 +56,8 @@ public final class TrendActivity extends Activity {
     private static final long REFRESH_MS = 3_000;
     private static final long CANDLE_REFRESH_MS = 2_000;
     private static final int PRICE_BADGE_WIDTH = 70;
+    private static final int TIME_AXIS_HEIGHT = 26;
+    private static final int STUDY_HEIGHT = 46;
     private static final int TD_STUDY = 1 << 4;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService quoteWorker = Executors.newSingleThreadExecutor();
@@ -82,7 +84,7 @@ public final class TrendActivity extends Activity {
     private IslandUi ui;
     private TextView title, source, summary, amount, dailyChange, startDate, endDate, retry;
     private ScrollView scroll;
-    private LinearLayout column, datesRow, assetHeading, candleReadout, periods;
+    private LinearLayout column, assetHeading, candleReadout, periods;
     private TextView backControl, themeControl, studyControl, drawControl, deleteLineControl;
     private boolean drawing;
     private final String[] studyNames = {"MA", "布林带", "量能", "MACD", "TD"};
@@ -95,7 +97,7 @@ public final class TrendActivity extends Activity {
     private List<MarketData.TrendPoint> history;
     private ProgressBar progress;
     private View badge;
-    private FrameLayout chartFrame;
+    private FrameLayout chartFrame, timeAxis;
     private LinearLayout latestBadge;
     private TextView latestPrice, candleCountdown, cursorTime;
     private Plot plot;
@@ -329,19 +331,26 @@ public final class TrendActivity extends Activity {
         // A GONE child made visible during Plot.onSizeChanged can have zero bounds.
         chartFrame.addView(latestBadge, priceBadge);
         latestBadge.setVisibility(View.INVISIBLE);
+        // The time scale belongs to the price pane. The cursor uses the same row.
+        timeAxis = new FrameLayout(this);
+        timeAxis.setPadding(0, ui.dp(4), 0, 0);
+        LinearLayout datesRow = ui.row();
+        datesRow.setPadding(ui.dp(14), 0, ui.dp(14), 0);
+        startDate = ui.numeric("", 11, ui.secondary, false);
+        endDate = ui.numeric("", 11, ui.secondary, false);
+        startDate.setSingleLine(true);
+        endDate.setSingleLine(true);
+        endDate.setGravity(Gravity.END);
+        datesRow.addView(startDate, new LinearLayout.LayoutParams(0, -2, 1));
+        datesRow.addView(endDate, new LinearLayout.LayoutParams(0, -2, 1));
+        timeAxis.addView(datesRow, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
         cursorTime = ui.numeric("", 10, ui.ink, true);
         cursorTime.setGravity(Gravity.CENTER);
         cursorTime.setSingleLine(true);
         cursorTime.setVisibility(View.GONE);
-        chartFrame.addView(cursorTime, new FrameLayout.LayoutParams(ui.dp(106), ui.dp(18), Gravity.BOTTOM | Gravity.LEFT));
+        timeAxis.addView(cursorTime, new FrameLayout.LayoutParams(ui.dp(106), ui.dp(18), Gravity.CENTER_VERTICAL | Gravity.LEFT));
+        chartFrame.addView(timeAxis, new FrameLayout.LayoutParams(-1, ui.dp(TIME_AXIS_HEIGHT), Gravity.BOTTOM));
         column.addView(chartFrame, new LinearLayout.LayoutParams(-1, 0, 1));
-        datesRow = ui.row();
-        startDate = ui.numeric("", 11, ui.secondary, false);
-        endDate = ui.numeric("", 11, ui.secondary, false);
-        endDate.setGravity(Gravity.END);
-        datesRow.addView(startDate, new LinearLayout.LayoutParams(0, -2, 1));
-        datesRow.addView(endDate, new LinearLayout.LayoutParams(0, -2, 1));
-        column.addView(datesRow);
         for (int index = 0; index < column.getChildCount(); index++) {
             View row = column.getChildAt(index);
             if (row == chartFrame || row == progress) continue;
@@ -810,7 +819,6 @@ public final class TrendActivity extends Activity {
         drawControl.setEnabled(visible);
         if (!visible) plot.clearLineSelection();
         candleReadout.setVisibility(state);
-        datesRow.setVisibility(state);
     }
 
     static String closeCountdown(long closeTime, long now) {
@@ -1128,7 +1136,7 @@ public final class TrendActivity extends Activity {
             if (index < 0) cursorLevel = Float.NaN;
             readPoint(points.get(index < 0 ? points.size() - 1 : index), index >= 0);
             positionLatestBadge();
-            positionCursorTime();
+            positionTimeAxis();
             invalidate();
         }
 
@@ -1162,9 +1170,12 @@ public final class TrendActivity extends Activity {
             return result;
         }
 
-        private float pricePaneBottom() {
-            int panels = Integer.bitCount(studiesMask & 12);
-            return getHeight() - ui.dp(18 + 46 * panels);
+        private int studiesHeight() {
+            return Integer.bitCount(studiesMask & 12) * ui.dp(STUDY_HEIGHT);
+        }
+
+        private int pricePaneBottom() {
+            return getHeight() - studiesHeight() - ui.dp(TIME_AXIS_HEIGHT);
         }
 
         private int tdInset() {
@@ -1193,20 +1204,24 @@ public final class TrendActivity extends Activity {
                 }
             }
             positionLatestBadge();
-            positionCursorTime();
+            positionTimeAxis();
         }
 
-        private void positionCursorTime() {
-            if (selected < 0 || selected >= points.size()) {
-                cursorTime.setVisibility(View.GONE);
-                return;
-            }
-            MarketData.TrendPoint point = points.get(selected);
-            float x = xAt(point, left(), right());
+        private void positionTimeAxis() {
+            timeAxis.setTranslationY(-studiesHeight());
+            MarketData.TrendPoint point = selected >= 0 && selected < points.size() ? points.get(selected) : null;
+            float x = point == null ? Float.NaN : xAt(point, left(), right());
             boolean visible = x >= left() && x <= right();
             cursorTime.setVisibility(visible ? View.VISIBLE : View.GONE);
+            int width = cursorTime.getLayoutParams().width;
+            float labelX = Math.max(0, Math.min(getWidth() - width, x - width / 2f));
+            // Leave the other timestamps visible unless the inspection label covers them.
+            startDate.setVisibility(visible && labelX < ui.dp(18) + startDate.getPaint().measureText(startDate.getText().toString())
+                    ? View.INVISIBLE : View.VISIBLE);
+            endDate.setVisibility(visible && labelX + width > getWidth() - ui.dp(18) - endDate.getPaint().measureText(endDate.getText().toString())
+                    ? View.INVISIBLE : View.VISIBLE);
             if (visible) {
-                cursorTime.setTranslationX(Math.max(0, Math.min(getWidth() - ui.dp(106), x - ui.dp(53))));
+                cursorTime.setTranslationX(labelX);
                 cursorTime.setText(dates.format(new Date(point.time + 1 - range.duration)));
             }
         }
@@ -1389,7 +1404,10 @@ public final class TrendActivity extends Activity {
             paint.setColor(ui.secondary);
             paint.setStrokeWidth(ui.dp(1));
             paint.setPathEffect(markDash);
-            canvas.drawLine(x, top, x, getHeight() - ui.dp(18), paint);
+            canvas.drawLine(x, top, x, pricePaneBottom(), paint);
+            if (studiesHeight() > 0) {
+                canvas.drawLine(x, getHeight() - studiesHeight(), x, getHeight(), paint);
+            }
             canvas.drawLine(left, y, right, y, paint);
             paint.setPathEffect(null);
 
@@ -1580,7 +1598,7 @@ public final class TrendActivity extends Activity {
             if ((studiesMask & 2) != 0) {
                 drawLegend(canvas, new String[]{"BOLL UP", "BOLL MB", "BOLL DN"}, bands, bandColors, index, legendY);
             }
-            float next = pricePaneBottom();
+            float next = getHeight() - studiesHeight();
             if ((studiesMask & 4) != 0) {
                 double maximum = 0;
                 for (MarketData.TrendPoint point : points) {
@@ -1603,7 +1621,7 @@ public final class TrendActivity extends Activity {
                     }
                 }
                 canvas.restore();
-                next += ui.dp(46);
+                next += ui.dp(STUDY_HEIGHT);
             }
             if ((studiesMask & 8) != 0) {
                 double limit = 0.00000001;
