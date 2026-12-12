@@ -22,14 +22,14 @@ func render(to url: URL, scale: Int) throws {
     NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
     defer { NSGraphicsContext.restoreGraphicsState() }
 
-    let light = NSColor(srgbRed: 0.95, green: 0.97, blue: 0.94, alpha: 1)
-    let green = NSColor(srgbRed: 0.86, green: 0.92, blue: 0.88, alpha: 1)
+    let light = NSColor(srgbRed: 0.96, green: 0.98, blue: 0.99, alpha: 1)
+    let green = NSColor(srgbRed: 0.80, green: 0.96, blue: 0.92, alpha: 1)
     NSGradient(starting: light, ending: green)?.draw(
         in: NSRect(x: 0, y: 0, width: width, height: height), angle: 260
     )
 
-    let ink = NSColor(srgbRed: 0.10, green: 0.23, blue: 0.18, alpha: 1)
-    let secondary = NSColor(srgbRed: 0.23, green: 0.38, blue: 0.31, alpha: 1)
+    let ink = NSColor(srgbRed: 0.05, green: 0.16, blue: 0.19, alpha: 1)
+    let secondary = NSColor(srgbRed: 0.15, green: 0.34, blue: 0.36, alpha: 1)
     drawCentered("将 Nosce Island 拖入「应用程序」", size: 23, weight: .semibold, color: ink, y: 278)
     drawCentered("复制完成后，从「应用程序」打开", size: 14, weight: .regular, color: secondary, y: 47)
 

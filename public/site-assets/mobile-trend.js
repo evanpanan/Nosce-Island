@@ -55,7 +55,7 @@
     if (canvas.height !== height) canvas.height = height;
     ctx.setTransform(r, 0, 0, r, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    ctx.strokeStyle = "#dce7e0";
+    ctx.strokeStyle = "#e0ebed";
     ctx.lineWidth = 1;
     for (let i = 1; i < 5; i++) {
       ctx.beginPath();
@@ -68,7 +68,7 @@
       const [x, openY] = position([time, open]);
       const [, closeY] = position([time, close]);
       const up = close >= open;
-      ctx.strokeStyle = ctx.fillStyle = up ? "#267a5d" : "#b65e66";
+      ctx.strokeStyle = ctx.fillStyle = up ? "#007960" : "#c63755";
       ctx.beginPath();
       ctx.moveTo(...position([time, high]));
       ctx.lineTo(...position([time, low]));
@@ -77,7 +77,7 @@
     }
     const shown = draft || line;
     if (shown) {
-      ctx.strokeStyle = "#203d36";
+      ctx.strokeStyle = "#0c242c";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(...position(shown[0]));
@@ -85,7 +85,7 @@
       ctx.stroke();
     }
     if (shown && selectedLine) {
-      ctx.strokeStyle = "#267a5d";
+      ctx.strokeStyle = "#007960";
       ctx.fillStyle = "#fff";
       for (const point of shown) {
         ctx.beginPath();
@@ -95,8 +95,8 @@
       }
     }
     if (cursor) {
-      ctx.fillStyle = cursor.press ? "#267a5d" : "#f5f9f6";
-      ctx.strokeStyle = "#267a5d";
+      ctx.fillStyle = cursor.press ? "#007960" : "#f5f9f6";
+      ctx.strokeStyle = "#007960";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(...position(cursor.point), cursor.press ? 8 : 6, 0, Math.PI * 2);
@@ -104,7 +104,7 @@
       ctx.stroke();
     }
     if (anchor) {
-      ctx.fillStyle = "#203d36";
+      ctx.fillStyle = "#0c242c";
       ctx.beginPath();
       ctx.arc(...position(anchor), 3, 0, Math.PI * 2);
       ctx.fill();

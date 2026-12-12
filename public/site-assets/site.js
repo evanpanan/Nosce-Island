@@ -408,6 +408,7 @@ function renderMacQuote(){
 
  function showMenu(open) {
   panel.hidden = !open;
+  if (!open) screen.classList.remove('compact-menu-demo');
   menu.setAttribute('aria-expanded', String(open));
  }
  function showCard(open) {
@@ -433,7 +434,14 @@ function renderMacQuote(){
 
  // Demonstrate the same controls that visitors can use inside the Mac.
  const actions = [
-  [1700, 'menu', () => showMenu(true)],
+  [1000, 'arrange', () => {
+   const panelWidth = parseFloat(getComputedStyle(panel).width);
+   const space = screen.clientWidth - card.offsetWidth - panelWidth;
+   // Leave the right side clear before revealing the live menu.
+   if (space >= 36) move(-panelWidth / 2, 0);
+   else screen.classList.add('compact-menu-demo');
+  }],
+  [700, 'menu', () => showMenu(true)],
   [2100, 'menu', () => showMenu(false)],
   [1100, 'drag', () => move(-Math.min(40, screen.clientWidth * .08), 12)],
   [1100, 'lock', () => setLocked(true)],

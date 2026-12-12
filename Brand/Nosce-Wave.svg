@@ -1,1 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#090F14"/><path d="M 220 530 L 328 530 L 396 338 L 488 696 L 572 414 L 636 530 L 804 530" fill="none" stroke="#87F5D0" stroke-width="52" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="ink" x2=".48" y2="1">
+      <stop stop-color="#144E50"/><stop offset=".46" stop-color="#0A252E"/><stop offset="1" stop-color="#08131C"/>
+    </linearGradient>
+    <radialGradient id="sea" cx="1" cy="1" r=".86">
+      <stop stop-color="#00D1AD" stop-opacity=".65"/><stop offset="1" stop-color="#009A8B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="swell" x1=".1" y1="1" x2=".95" y2=".2">
+      <stop stop-color="#0F454E"/><stop offset=".56" stop-color="#09555B"/><stop offset="1" stop-color="#17C29F"/>
+    </linearGradient>
+    <radialGradient id="shine" cx=".13" cy="0" r=".57">
+      <stop stop-color="#5FFBD4" stop-opacity=".37"/><stop offset="1" stop-color="#4CFFD0" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#ink)"/>
+  <rect width="1024" height="1024" fill="url(#shine)"/>
+  <path d="M0 790C296 665 590 1168 1024 590V1024H0Z" fill="url(#swell)" opacity=".35"/>
+  <path d="M0 767C419 759 511 1200 1024 689V1024H0Z" fill="url(#swell)" opacity=".6"/>
+  <path d="M0 898C297 736 612 1134 1024 776V1024H0Z" fill="url(#swell)"/>
+  <rect width="1024" height="1024" fill="url(#sea)"/>
+<svg id="pulse" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="signal" x1="0" y1="0" x2=".82" y2="1">
+      <stop stop-color="#DBFFF4"/><stop offset=".5" stop-color="#71FFCF"/><stop offset="1" stop-color="#14CEA5"/>
+    </linearGradient>
+  </defs>
+  <path d="M161 538H271L368 270L489 751L613 397L679 538H714" fill="none" stroke="url(#signal)" stroke-width="78" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="863" cy="538" r="61" fill="#B1FFE4"/>
+</svg>
+</svg>

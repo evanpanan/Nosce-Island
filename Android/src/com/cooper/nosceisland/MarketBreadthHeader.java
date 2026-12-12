@@ -77,7 +77,7 @@ final class MarketBreadthHeader extends LinearLayout {
         waveform.lineTo(x + ui.dp(13), y + ui.dp(8));
         waveform.lineTo(x + ui.dp(17), y - ui.dp(4));
         waveform.lineTo(x + ui.dp(19), y);
-        waveform.lineTo(x + ui.dp(23), y);
+        waveform.lineTo(x + ui.dp(20), y);
         contours.reset();
         for (int i = 0; i < 12; i++) {
             float top = ui.dp(5 * i);
@@ -100,6 +100,8 @@ final class MarketBreadthHeader extends LinearLayout {
         canvas.drawPath(waveform, paint);
 
         paint.setStyle(Paint.Style.FILL);
+        canvas.drawCircle(ui.dp(38), (getHeight() - getPaddingBottom() + getPaddingTop()) / 2f,
+                1.7f * getResources().getDisplayMetrics().density, paint);
         float inset = ui.dp(15);
         float end = getWidth() - inset;
         float gap = rising > 0 && falling > 0 ? ui.dp(3) : 0;

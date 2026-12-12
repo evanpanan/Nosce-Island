@@ -21,10 +21,10 @@
       context.scale(ratio, ratio);
 
       const ink = context.createLinearGradient(0, height * .16, width, height * .75);
-      ink.addColorStop(0, 'rgba(48,100,76,.035)');
-      ink.addColorStop(.52, 'rgba(48,100,76,.22)');
-      ink.addColorStop(.79, 'rgba(48,100,76,.32)');
-      ink.addColorStop(1, 'rgba(48,100,76,.12)');
+      ink.addColorStop(0, 'rgba(22,154,146,.035)');
+      ink.addColorStop(.52, 'rgba(22,154,146,.22)');
+      ink.addColorStop(.79, 'rgba(22,154,146,.32)');
+      ink.addColorStop(1, 'rgba(22,154,146,.12)');
       context.strokeStyle = ink;
       context.lineWidth = .85;
 

@@ -191,6 +191,9 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
   await page.locator('.mac-screen').evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
   await page.waitForFunction(()=>document.querySelector('.mac-screen').dataset.step==='menu');
   assert(await page.locator('.mac-menu-panel').isVisible());
+  const menuBox=await page.locator('.mac-menu-panel').boundingBox();
+  const cardBox=await card.boundingBox();
+  assert(cardBox && cardBox.x+cardBox.width<=menuBox.x,'Mac demo hides the live price');
   await page.waitForFunction(()=>document.querySelector('[data-mac-lock]').getAttribute('aria-pressed')==='true');
   assert(parseFloat(await card.evaluate(e=>e.style.getPropertyValue('--card-x')))<0);
   await page.locator('.mac-screen').hover();

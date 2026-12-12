@@ -21,8 +21,8 @@ import java.util.Map;
 
 public final class WatchWidget extends AppWidgetProvider {
     static final String PIN_CONFIRMED = "com.cooper.nosceisland.WIDGET_ADDED";
-    private static final int PRICE = 0xffade2c8;
-    private static final int MUTED = 0xffb8d2c4;
+    private static final int PRICE = 0xff78eac9;
+    private static final int MUTED = 0xffabc9cf;
 
     private enum Size {
         SMALL(1), MEDIUM(3), LARGE(BenefitClient.DISPLAY_LIMIT);

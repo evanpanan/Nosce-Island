@@ -50,11 +50,11 @@ public final class FloatingCardService extends Service {
     private static final int CAPSULE_HEIGHT = 40;
     private static final int CAPSULE_WIDTH = 184;
     private static final long ROTATION_DELAY = 6_000;
-    private static final int ISLAND_SURFACE = 0xff0b1812;
+    private static final int ISLAND_SURFACE = 0xff0a161c;
     private static final int SETTINGS_MARGIN = 6;
-    private static final int PALE = 0xffc6dad0;
-    private static final int INK = 0xfff0fff6;
-    private static final int SURFACE = 0xff17382e;
+    private static final int PALE = 0xffc0d7da;
+    private static final int INK = 0xfff3fcfc;
+    private static final int SURFACE = 0xff102a33;
     private static volatile boolean running;
     private static FloatingCardService activeService;
     private static Runnable visibilityChanged;

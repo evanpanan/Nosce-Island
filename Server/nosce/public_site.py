@@ -14,11 +14,12 @@ ASSETS.update({f'asset-{symbol}.svg': 'image/svg+xml' for symbol in ('btc', 'eth
 ASSETS.update({'upgrade.css': 'text/css', 'upgrade.js': 'text/javascript',
                'mobile-trend.css': 'text/css', 'mobile-trend.js': 'text/javascript',
                'demo-playback.js': 'text/javascript', 'widget-deck.js': 'text/javascript'})
+ASSETS.update({'island-touch.png': 'image/png', 'island-tide.svg': 'image/svg+xml'})
 ASSETS['asset-xmax.png'] = 'image/png'
 ASSETS['mac-release.json'] = 'application/json'
 for published in ('0.1.0-beta.1', '0.1.0-beta.4', '0.1.0-beta.14', '0.1.0-beta.15', '0.1.0-beta.16', '0.1.0-beta.18',
                   '0.1.0-beta.20', '0.1.0-beta.21', '0.1.0-beta.22', '0.1.0-beta.23', '0.1.0-beta.24', '0.1.0-beta.25',
-                  '0.1.0-beta.26', '0.1.0-beta.27', '0.1.0-beta.28', '0.1.0-beta.29', '0.1.0-beta.30', '0.1.0-beta.31', '0.1.0-beta.32', '0.1.0-beta.33', '0.1.0-beta.34', '0.1.0-beta.35', '0.1.0-beta.36', '0.1.0-beta.37', '0.1.0-beta.38'):
+                  '0.1.0-beta.26', '0.1.0-beta.27', '0.1.0-beta.28', '0.1.0-beta.29', '0.1.0-beta.30', '0.1.0-beta.31', '0.1.0-beta.32', '0.1.0-beta.33', '0.1.0-beta.34', '0.1.0-beta.35', '0.1.0-beta.36', '0.1.0-beta.37', '0.1.0-beta.38', '0.1.0-beta.39'):
     ASSETS[f'Nosce-Island-Android-{published}.apk'] = 'application/vnd.android.package-archive'
 ANDROID_RELEASE = android_release()
 if ANDROID_RELEASE:

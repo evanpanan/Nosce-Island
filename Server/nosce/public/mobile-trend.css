@@ -28,10 +28,10 @@
 .mobile-trend-device {
   width: min(100%, 352px);
   justify-self: center;
-  border: 6px solid #24392f;
+  border: 6px solid #10242e;
   border-radius: 30px;
   background: #fff;
-  box-shadow: 0 24px 60px -35px #24392f94;
+  box-shadow: 0 24px 60px -35px #10242e94;
   padding: 19px 13px 15px;
 }
 .mobile-trend-device h3 {
@@ -64,8 +64,8 @@
   font-size: 12px;
   padding: 7px 8px;
   color: var(--ink);
-  border: 1px solid #aec2b6;
-  background: #f7f9f4;
+  border: 1px solid #d5e5e5;
+  background: #f4f8f9;
   border-radius: 9px;
 }
 .mobile-trend-tools button[aria-pressed="true"] {
@@ -76,7 +76,7 @@
   display: block;
   width: 100%;
   height: 245px;
-  border: 1px solid #dce6de;
+  border: 1px solid #deeaeb;
   border-radius: 10px;
   touch-action: pan-y;
   cursor: grab;
@@ -96,9 +96,9 @@
 }
 
 .mobile-trend-tools button.demo-active {
-  background: #d5e7d9;
-  border-color: #287961;
-  color: #193c2e;
+  background: #cefaed;
+  border-color: #007960;
+  color: #005445;
 }
 .mobile-trend-tools button:disabled {
   opacity: .55;
