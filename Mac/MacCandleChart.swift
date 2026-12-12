@@ -139,10 +139,10 @@ struct CandleViewport: Equatable {
         return (0..<count).contains(index) ? index : nil
     }
 
-    mutating func zoom(by factor: Double, around fraction: Double) {
+    mutating func zoom(by factor: Double, around fraction: Double, to target: Double? = nil) {
         let fraction = min(max(0, fraction), 1)
         let nextSpan = min(max(span * factor, Double(min(count, 8))), Double(count))
-        first += fraction * (span - nextSpan)
+        first += fraction * span - min(max(0, target ?? fraction), 1) * nextSpan
         span = nextSpan
         clamp()
     }
@@ -402,9 +402,21 @@ struct MacCandleChart: View {
                               : tr("收盘", "Close"), point.close)
                 }
             }
-            Text((point.isOpen() ? tr("当前 K 线", "Current candle")
-                  : point.time.formatted(.dateTime.year().month().day().hour().minute().locale(locale))) + " ·" + currencySuffix)
-                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            if edgeToEdge, cursor != nil, let candle = point.candle {
+                let change = (point.close / candle.open - 1) * 100
+                HStack(spacing: 10) {
+                    Text(tr("涨跌", "Change") + " " + String(format: "%+.2f%%", locale: locale, change))
+                        .foregroundStyle(change == 0 ? .secondary : candleColor(gain: change > 0))
+                    Text(tr("量能", "Volume") + " " + (point.volume.map { price($0) } ?? "—"))
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityIdentifier("selectedCandleStats")
+                .font(.caption2.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.75)
+            } else {
+                Text((point.isOpen() ? tr("当前 K 线", "Current candle")
+                      : point.time.formatted(.dateTime.year().month().day().hour().minute().locale(locale))) + " ·" + currencySuffix)
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
         }
     }
 
@@ -437,7 +449,11 @@ struct MacCandleChart: View {
                 surface(.macd).frame(height: subplotHeight)
                     .overlay(alignment: .topLeading) { legend(.macd).padding(6).allowsHitTesting(false) }
             }
-            Canvas { context, size in drawTimeAxis(context, size: size) }.frame(height: 21)
+            Canvas { context, size in drawTimeAxis(context, size: size) }
+                .frame(height: 21)
+                .overlay {
+                    if edgeToEdge, let cursor { cursorTimeLabel(at: cursor) }
+                }
         }
         .background(chartBackground)
         .clipShape(RoundedRectangle(cornerRadius: edgeToEdge ? 0 : 7))
@@ -467,12 +483,21 @@ struct MacCandleChart: View {
         #endif
     }
 
+    private func indicatorColor(_ indicator: CandleIndicator, slot: Int) -> Color {
+        if edgeToEdge, indicator == .bollinger {
+            return [Color(red: 0.70, green: 0.43, blue: 0.25),
+                    Color(red: 0.29, green: 0.63, blue: 0.56),
+                    Color(red: 0.78, green: 0.41, blue: 0.63)][slot]
+        }
+        return indicator.colors[slot]
+    }
+
     private func legend(_ indicator: CandleIndicator) -> some View {
         HStack(spacing: 8) {
             ForEach(Array(indicator.names.enumerated()), id: \.offset) { slot, name in
                 let value = studies[indicator]?[slot][displayedIndex]
                 Text(name + " " + (value.map { price($0) } ?? "—"))
-                    .font(.caption2.monospacedDigit()).foregroundStyle(indicator.colors[slot])
+                    .font(.caption2.monospacedDigit()).foregroundStyle(indicatorColor(indicator, slot: slot))
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
         }.padding(.horizontal, 5).padding(.vertical, 3)
@@ -498,8 +523,8 @@ struct MacCandleChart: View {
             .overlay {
                 CandlePointer(gutter: gutter,
                               drawing: drawing && pane == .price ? handleDrawing : nil,
-                              zoom: { factor, at in
-                                  viewport.zoom(by: factor, around: at)
+                              zoom: { factor, at, target in
+                                  viewport.zoom(by: factor, around: at, to: target)
                                   #if os(iOS)
                                   clearCursor()
                                   #endif
@@ -593,11 +618,30 @@ struct MacCandleChart: View {
     }
     #endif
 
+    private func cursorTimeLabel(at index: Int) -> some View {
+        let openedAt = points[index].time.addingTimeInterval(0.001 - range.candleDuration)
+        let label = openedAt.formatted(.dateTime.month().day().hour().minute().locale(locale))
+        return GeometryReader { geometry in
+            let width = geometry.size.width
+            let x = viewport.position(Double(index)) * width
+            Text(label)
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 104, height: 19)
+                .background(mobileMarkerBackground, in: RoundedRectangle(cornerRadius: 4))
+                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.secondary.opacity(0.25)) }
+                .position(x: min(max(54, x), max(54, width - 54)), y: geometry.size.height / 2)
+                .accessibilityIdentifier("selectedCandleTime")
+        }.allowsHitTesting(false)
+    }
+
     private func drawTimeAxis(_ context: GraphicsContext, size: CGSize) {
         let width = max(1, size.width - gutter)
         for step in 0...3 {
             let fraction = Double(step) / 3
             let stamp = timeline.time(at: viewport.slot(at: fraction))
+                .addingTimeInterval(edgeToEdge ? 0.001 - range.candleDuration : 0)
             let format = range == .week || range == .day ? Date.FormatStyle().month().day() : .dateTime.hour().minute()
             let text = stamp.formatted(format.locale(locale))
             let x = min(max(36, fraction * width), max(width - 30, 36))
@@ -632,7 +676,7 @@ struct MacCandleChart: View {
         let indicators = pane == .price ? overlays : pane == .macd ? [.macd] : [.volume]
         let x: (Int) -> CGFloat = { viewport.position(Double($0)) * width }
         let y = scale.y
-        let ink = Color.secondary.opacity(edgeToEdge ? 0.16 : 0.23)
+        let ink = Color.secondary.opacity(edgeToEdge ? 0.12 : 0.23)
         let intervals = pane == .price ? 3 : 1
         for step in 0...intervals {
             let value = limits.lowerBound + (limits.upperBound - limits.lowerBound) * Double(step) / Double(intervals)
@@ -692,7 +736,8 @@ struct MacCandleChart: View {
                     let point = CGPoint(x: x(i), y: y(value))
                     if started { path.addLine(to: point) } else { path.move(to: point); started = true }
                 }
-                plot.stroke(path, with: .color(indicator.colors[slot]), lineWidth: 1.5)
+                plot.stroke(path, with: .color(indicatorColor(indicator, slot: slot).opacity(edgeToEdge ? 0.86 : 1)),
+                            lineWidth: edgeToEdge ? 1.05 : 1.5)
             }
         }
         if pane == .price {
@@ -1087,7 +1132,7 @@ private enum CandleLineAction { case probe, down, drag, up, cancel, contextMenu,
 private struct CandlePointer: NSViewRepresentable {
     let gutter: CGFloat
     let drawing: ((CandlePointerAction, CGPoint, CGSize) -> Void)?
-    let zoom: (Double, Double) -> Void
+    let zoom: (Double, Double, Double?) -> Void
     let pan: (Double) -> Void
     var hover: ((CandleMousePosition?) -> Void)?
     var editLine: ((CandleLineAction, CGPoint, CGSize) -> Bool)?
@@ -1212,11 +1257,11 @@ private struct CandlePointer: NSViewRepresentable {
                 events?.pan(event.scrollingDeltaX / plotWidth)
             } else if event.momentumPhase.isEmpty, event.scrollingDeltaY != 0 {
                 let factor = event.hasPreciseScrollingDeltas ? 0.011 : 0.065
-                events?.zoom(exp(-min(max(event.scrollingDeltaY * factor, -0.7), 0.7)), position.x)
+                events?.zoom(exp(-min(max(event.scrollingDeltaY * factor, -0.7), 0.7)), position.x, nil)
             }
         }
         override func magnify(with event: NSEvent) {
-            if !editingLine, let position = updateHover(event) { events?.zoom(exp(-event.magnification), position.x) }
+            if !editingLine, let position = updateHover(event) { events?.zoom(exp(-event.magnification), position.x, nil) }
         }
     }
 }
@@ -1226,7 +1271,7 @@ private struct CandlePointer: NSViewRepresentable {
 private struct CandlePointer: UIViewRepresentable {
     let gutter: CGFloat
     let drawing: ((CandlePointerAction, CGPoint, CGSize) -> Void)?
-    let zoom: (Double, Double) -> Void
+    let zoom: (Double, Double, Double?) -> Void
     let pan: (Double) -> Void
 
     var tap: ((CGPoint, CGSize) -> Void)?
@@ -1271,6 +1316,7 @@ private struct CandlePointer: UIViewRepresentable {
     final class Gestures: NSObject, UIGestureRecognizerDelegate {
         var events: CandlePointer
         private var editingLine = false
+        private var previousPinchFocus: Double?
 
         init(events: CandlePointer) { self.events = events }
 
@@ -1348,10 +1394,20 @@ private struct CandlePointer: UIViewRepresentable {
         }
 
         @objc func pinch(_ gesture: UIPinchGestureRecognizer) {
-            guard events.drawing == nil, gesture.state == .changed,
-                  gesture.scale > 0, let view = gesture.view else { return }
-            events.zoom(1 / gesture.scale, fraction(gesture.location(in: view), in: view))
-            gesture.scale = 1
+            guard events.drawing == nil, let view = gesture.view else { return }
+            let focus = fraction(gesture.location(in: view), in: view)
+            switch gesture.state {
+            case .began:
+                previousPinchFocus = focus
+                gesture.scale = 1
+            case .changed:
+                guard gesture.scale > 0, gesture.numberOfTouches == 2 else { return }
+                events.zoom(1 / gesture.scale, previousPinchFocus ?? focus, focus)
+                previousPinchFocus = focus
+                gesture.scale = 1
+            default:
+                previousPinchFocus = nil
+            }
         }
 
         private func fraction(_ point: CGPoint, in view: UIView) -> Double {

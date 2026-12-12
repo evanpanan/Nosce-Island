@@ -118,6 +118,10 @@ struct Instrument {
         precondition(points[1].volume == 4.25 && points[2].volume == nil)
         precondition(binance[0].volume == 18.5 && binance[1].volume == nil)
 
+        var pinchViewport = CandleViewport(count: 100)
+        let anchoredSlot = pinchViewport.slot(at: 0.45)
+        pinchViewport.zoom(by: 0.8, around: 0.45, to: 0.61)
+        precondition(abs(pinchViewport.slot(at: 0.61) - anchoredSlot) < 0.000001)
         var phoneViewport = CandleViewport(count: 100, trailingFraction: 0.17)
         precondition(phoneViewport.visible.contains(99))
         precondition((0.80...0.86).contains(phoneViewport.position(99)))
