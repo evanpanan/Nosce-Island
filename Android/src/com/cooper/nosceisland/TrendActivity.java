@@ -383,7 +383,7 @@ public final class TrendActivity extends Activity {
     private void showAsset() {
         MarketData.Asset asset = new MarketData.Asset(id);
         if (badge != null) assetHeading.removeView(badge);
-        badge = ui.coin(asset.symbol, 39);
+        badge = ui.coin(asset, 39);
         assetHeading.addView(badge, 0);
         title.setText(asset.symbol + IslandLanguage.text(this, " 走势"));
         fullScreenAsset.setText(asset.symbol);

@@ -7,6 +7,8 @@ import SwiftUI
     @Published private(set) var notice: String?
     @Published private(set) var releaseURL: URL?
     @Published private(set) var newVersion: String?
+    private var request: Task<Void, Never>?
+    private var nextAutomaticCheck = Date.distantPast
 
     private struct Channels: Decodable { let ios: URL? }
     private struct StoreListing: Decodable {
@@ -17,10 +19,24 @@ import SwiftUI
         }
     }
 
-    func check() async {
-        guard !checking else { return }
+    func check(force: Bool = false) async {
+        if let request {
+            await request.value
+            return
+        }
+        guard force || Date() >= nextAutomaticCheck else { return }
         checking = true
-        defer { checking = false }
+        let request = Task {
+            await loadRelease()
+            checking = false
+            self.request = nil
+        }
+        self.request = request
+        await request.value
+    }
+
+    private func loadRelease() async {
+        nextAutomaticCheck = .now.addingTimeInterval(6 * 60 * 60)
         do {
             let downloads = URL(string: "https://island.nosce.xyz/api/public/downloads")!
             let channel = try await fetch(downloads, as: Channels.self).ios
@@ -55,8 +71,10 @@ import SwiftUI
                 noChannel()
             }
         } catch is CancellationError {
+            nextAutomaticCheck = .distantPast
             return
         } catch {
+            nextAutomaticCheck = .now.addingTimeInterval(60)
             if !Task.isCancelled {
                 notice = tr("暂时无法检查更新，请重试。", "Could not check for updates. Try again.")
             }

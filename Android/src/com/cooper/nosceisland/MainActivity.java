@@ -95,7 +95,7 @@ public final class MainActivity extends Activity {
     private LinearLayout list;
     private ScrollView scroll;
     private FrostedTabBar bottomTabs;
-    private PullToRefresh pull;
+    private PullToRefresh pull, settingsPull;
     private Context localized;
     private SettingsPanel settingsPanel;
     private WatchlistGestures gestures;
@@ -314,7 +314,9 @@ public final class MainActivity extends Activity {
         updatePullPage();
         root.addView(pull, new LinearLayout.LayoutParams(-1, 0, 1));
         settingsPanel = new SettingsPanel(this, ui, state);
-        root.addView(settingsPanel, new LinearLayout.LayoutParams(-1, 0, 1));
+        settingsPull = new PullToRefresh(this, settingsPanel, ui, this::refreshSettings);
+        settingsPull.setLabels(IslandLanguage.text(this, "刷新设置"), IslandLanguage.text(this, "正在检查更新"));
+        root.addView(settingsPull, new LinearLayout.LayoutParams(-1, 0, 1));
 
         overlayButton = ui.button("", 16, this::toggleOverlay);
         ui.add(root, overlayButton, 8);
@@ -405,7 +407,10 @@ public final class MainActivity extends Activity {
         updatePullPage();
         redraw();
         if (next == Screen.MARKET) refreshRankings(false);
-        if (next == Screen.SETTINGS) settingsPanel.refreshBenefits();
+        if (next == Screen.SETTINGS) {
+            settingsPanel.refreshBenefits();
+            AndroidUpdates.check(this, false);
+        }
         if (next != Screen.SETTINGS) scroll.scrollTo(0, 0);
     }
 
@@ -427,10 +432,21 @@ public final class MainActivity extends Activity {
         sortSource.setVisibility(market && marketSort == MarketData.MarketSort.MARKET_CAP ? View.VISIBLE : View.GONE);
         count.setVisibility(settings ? View.GONE : View.VISIBLE);
         pull.setVisibility(settings ? View.GONE : View.VISIBLE);
-        settingsPanel.setVisibility(settings ? View.VISIBLE : View.GONE);
+        settingsPull.setVisibility(settings ? View.VISIBLE : View.GONE);
         styleFilters();
         updateRefreshButton();
         if (!settings) renderList(false);
+    }
+
+    private void refreshSettings() {
+        settingsPanel.refreshBenefits();
+        AndroidUpdates.refresh(this, success -> {
+            if (!isDestroyed()) settingsPull.finish(success);
+        });
+    }
+
+    void reflectAvailableUpdate() {
+        if (settingsPanel != null) settingsPanel.reflectAvailableUpdate();
     }
 
     private void updateRefreshButton() {
@@ -515,7 +531,7 @@ public final class MainActivity extends Activity {
 
     private LinearLayout assetIdentity(MarketData.Asset asset, int coinSize, boolean showVenue) {
         LinearLayout identity = ui.row();
-        identity.addView(ui.coin(asset.symbol, coinSize));
+        identity.addView(ui.coin(asset, coinSize));
         LinearLayout description = ui.column();
         description.setPadding(ui.dp(9), 0, ui.dp(5), 0);
         description.addView(ui.text(asset.symbol, 18, ui.ink, true));

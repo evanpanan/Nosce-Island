@@ -15,6 +15,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 "$tools/aapt2" compile --dir res -o "$build/resources.zip"
 mkdir -p "$build/language/res/raw"
 cp ../Shared/island_strings.json "$build/language/res/raw/"
+cp ../Shared/market_logo_index.json ../Shared/market_logo_atlas.png "$build/language/res/raw/"
 "$tools/aapt2" compile --dir "$build/language/res" -o "$build/language.zip"
 "$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml --java "$build/generated" \
     -o "$build/resources.apk" "$build/resources.zip" "$build/language.zip"

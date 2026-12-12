@@ -5,6 +5,8 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @EnvironmentObject var store: MarketStore
     @EnvironmentObject var commerce: CommerceStore
     @State private var tab = 0
@@ -52,7 +54,9 @@ struct ContentView: View {
         }
         .tint(MarketPalette.accent)
         .task { store.startRefreshing(); await commerce.start() }
-        .task { await softwareUpdate.check() }
+        .task(id: scenePhase) {
+            if scenePhase == .active { await softwareUpdate.check() }
+        }
         .task { await refreshRankings() }
         .alert(tr("提示", "Notice"), isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
             Button(tr("好", "OK")) { store.message = nil }
@@ -450,9 +454,24 @@ struct ContentView: View {
             }
             Section(tr("软件更新", "Software Update")) {
                 LabeledContent(tr("当前版本", "Installed version"), value: softwareUpdate.installedVersion)
-                Button(softwareUpdate.checking ? tr("正在检查…", "Checking…") : tr("检查更新", "Check for Updates")) {
-                    Task { await softwareUpdate.check() }
-                }.disabled(softwareUpdate.checking)
+                Button {
+                    if softwareUpdate.newVersion != nil, let url = softwareUpdate.releaseURL {
+                        openURL(url)
+                    } else {
+                        Task { await softwareUpdate.check(force: true) }
+                    }
+                } label: {
+                    HStack {
+                        Text(softwareUpdate.checking ? tr("正在检查…", "Checking…") : tr("检查更新", "Check for Updates"))
+                        Spacer()
+                        if let version = softwareUpdate.newVersion {
+                            Circle().fill(Color.red).frame(width: 7, height: 7).accessibilityHidden(true)
+                            Text(version).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .accessibilityValue(softwareUpdate.newVersion.map { tr("发现新版本 ", "Update available ") + $0 } ?? "")
+                .disabled(softwareUpdate.checking)
                 if let status = softwareUpdate.notice { Text(status).font(.footnote).foregroundStyle(.secondary) }
                 if let url = softwareUpdate.releaseURL {
                     Link(url.host == "testflight.apple.com" ? "TestFlight" : "App Store", destination: url)
@@ -465,7 +484,10 @@ struct ContentView: View {
                 NavigationLink { IslandFeedbackView() } label: { Label(tr("意见反馈", "Feedback"), systemImage: "bubble.left") }
                 NavigationLink { about } label: { Label(tr("关于", "About"), systemImage: "info.circle") }
             }
-        }.navigationTitle(tr("设置", "Settings"))
+        }
+        .navigationTitle(tr("设置", "Settings"))
+        .task { await softwareUpdate.check() }
+        .refreshable { await softwareUpdate.check(force: true) }
     }
     private var membershipSection: some View {
         Section {
@@ -682,6 +704,8 @@ private struct AssetLogo: View {
         Group {
             if let name = assetName {
                 Image(name).renderingMode(.original).resizable().scaledToFit().background(Color.white)
+            } else if let logo = MarketAssetLogos.image(for: item.id) {
+                logo.resizable().scaledToFit().background(Color.white)
             } else {
                 ZStack {
                     Circle().fill(Color(uiColor: .tertiarySystemFill))

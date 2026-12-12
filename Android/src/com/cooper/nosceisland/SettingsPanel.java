@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -26,6 +27,7 @@ final class SettingsPanel extends ScrollView {
     private final IslandUi ui;
     private final BenefitClient benefits;
     private final LinearLayout benefitRows;
+    private final TextView updateVersion;
     private boolean benefitBusy;
     private JSONObject benefitStatus;
     private String benefitNotice;
@@ -119,13 +121,25 @@ final class SettingsPanel extends ScrollView {
         LinearLayout tools = group(body, IslandLanguage.text(activity, "桌面与更新"));
         addAction(tools, IslandLanguage.text(activity, "添加桌面小组件"), null, () -> WidgetSetup.show(activity));
         divider(tools);
-        addAction(tools, IslandLanguage.text(activity, "检查更新"), ui.text(AndroidUpdates.versionName(activity), 12, ui.secondary, false),
+        updateVersion = ui.text("", 12, ui.secondary, false);
+        addAction(tools, IslandLanguage.text(activity, "检查更新"), updateVersion,
                 () -> AndroidUpdates.check(activity, true));
+        reflectAvailableUpdate();
         divider(tools);
         addAction(tools, IslandLanguage.text(activity, "意见反馈"), null, () -> new FeedbackDialog(activity, ui).show());
     }
 
     private String tr(String source) { return IslandLanguage.text(activity, source); }
+
+    void reflectAvailableUpdate() {
+        String available = AndroidUpdates.availableVersion(activity);
+        updateVersion.setText(available == null ? AndroidUpdates.versionName(activity) : available);
+        updateVersion.setContentDescription(available == null ? null : tr("发现新版本 ") + available);
+        GradientDrawable dot = available == null ? null : ui.background(ui.dark ? 0xffee8c93 : 0xffab3d45, 7, Color.TRANSPARENT);
+        if (dot != null) dot.setBounds(0, 0, dp(7), dp(7));
+        updateVersion.setCompoundDrawablesRelative(dot, null, null, null);
+        updateVersion.setCompoundDrawablePadding(dp(6));
+    }
 
     private interface BenefitAction { JSONObject run() throws Exception; }
 

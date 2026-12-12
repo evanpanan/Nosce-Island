@@ -66,7 +66,10 @@ struct MacAssetLogo: View {
     let item: Instrument
     var size: CGFloat = 30
     var assetName: String? {
-        let symbol = item.symbol.uppercased()
+        var symbol = item.symbol.uppercased()
+        if item.id.hasPrefix("bn:"), symbol.hasSuffix("USDT"), symbol.count > 4 {
+            symbol = String(symbol.dropLast(4))
+        }
         if item.id.hasPrefix("stock:") || item.market == "US" {
             let stocks = ["XMAX":"XMAX", "AAPL":"AAPL", "TSLA":"TSLA", "NVDA":"NVDA", "MSFT":"MSFT", "GOOG":"GOOGL", "GOOGL":"GOOGL", "AMZN":"AMZN", "META":"META"]
             return stocks[symbol].map { "Asset-" + $0 }
@@ -77,8 +80,14 @@ struct MacAssetLogo: View {
     }
     var body: some View {
         Group {
-            if let name = assetName { Image(name).renderingMode(.original).resizable().scaledToFit().background(.white) }
-            else { Text(String(item.symbol.prefix(2))).font(.system(size: size * 0.3, weight: .semibold)).frame(maxWidth: .infinity, maxHeight: .infinity).background(.quaternary) }
+            if let name = assetName {
+                Image(name).renderingMode(.original).resizable().scaledToFit().background(.white)
+            } else if let logo = MarketAssetLogos.image(for: item.id) {
+                logo.resizable().scaledToFit().background(.white)
+            } else {
+                Text(String(item.symbol.prefix(2))).font(.system(size: size * 0.3, weight: .semibold))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(.quaternary)
+            }
         }.frame(width: size, height: size).clipShape(Circle()).accessibilityHidden(true)
     }
 }

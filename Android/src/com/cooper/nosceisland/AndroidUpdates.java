@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 final class AndroidUpdates {
     private static final String WEBSITE = "https://island.nosce.xyz";
@@ -44,10 +45,12 @@ final class AndroidUpdates {
     private static WeakReference<Activity> foreground = new WeakReference<>(null);
     private static boolean checking;
     private static boolean manualCheck;
+    private static boolean checkFeedback;
     private static long nextAutoCheck;
-    private static long shownCode;
+    private static final List<Consumer<Boolean>> checkCompletions = new ArrayList<>();
     private static AlertDialog releaseDialog;
     private static Release displayedRelease;
+    private static Release availableRelease;
     private static boolean waitingForPermission;
     private static Release offer;
     private static Release permissionRelease;
@@ -106,6 +109,12 @@ final class AndroidUpdates {
         return info == null ? "—" : info.versionName;
     }
 
+    static String availableVersion(Context context) {
+        PackageInfo installed = installedPackage(context);
+        return availableRelease != null && installed != null && availableRelease.code > versionCode(installed)
+                ? availableRelease.version : null;
+    }
+
     static void focus(Activity activity, boolean automatic) {
         foreground = new WeakReference<>(activity);
         if (confirmation != null) {
@@ -140,15 +149,40 @@ final class AndroidUpdates {
 
     static void check(Activity activity, boolean manual) {
         if (manual && !waitingForPermission && installingSession < 0) focus(activity, false);
-        if (download != null || preparedSession >= 0 || waitingForPermission || installingSession >= 0) return;
-        if (offer != null || releaseDialog != null) return;
-        if (checking) {
-            manualCheck |= manual;
+        if (manual && !updateBusy() && availableVersion(activity) != null) {
+            offer = availableRelease;
+            focus(activity, false);
             return;
         }
-        if (!manual && SystemClock.elapsedRealtime() < nextAutoCheck) return;
+        requestCheck(activity, manual, manual, null);
+    }
+
+    static void refresh(Activity activity, Consumer<Boolean> completion) {
+        requestCheck(activity, true, false, completion);
+    }
+
+    private static boolean updateBusy() {
+        return offer != null || releaseDialog != null || download != null || preparedSession >= 0
+                || waitingForPermission || installingSession >= 0;
+    }
+
+    private static void requestCheck(Activity activity, boolean explicit, boolean manual,
+                                     Consumer<Boolean> completion) {
+        if (updateBusy()) {
+            if (completion != null) completion.accept(false);
+            return;
+        }
+        if (checking) {
+            manualCheck |= manual;
+            checkFeedback |= explicit;
+            if (completion != null) checkCompletions.add(completion);
+            return;
+        }
+        if (!explicit && SystemClock.elapsedRealtime() < nextAutoCheck) return;
         checking = true;
         manualCheck = manual;
+        checkFeedback = explicit;
+        if (completion != null) checkCompletions.add(completion);
         if (manual) toast(activity, IslandLanguage.text(activity, "正在检查更新"));
         Context context = activity.getApplicationContext();
         WORKER.execute(() -> {
@@ -164,26 +198,32 @@ final class AndroidUpdates {
         checking = false;
         Activity activity = activeActivity();
         PackageInfo current = installedPackage(context);
-        if (release == null || current == null) {
+        boolean success = release != null && current != null;
+        if (!success) {
             nextAutoCheck = SystemClock.elapsedRealtime() + RETRY_INTERVAL;
-            if (manualCheck && activity != null) toast(activity, IslandLanguage.text(activity, "暂时无法检查更新"));
-            return;
+            if (checkFeedback && activity != null) toast(activity, IslandLanguage.text(activity, "暂时无法检查更新"));
+        } else {
+            nextAutoCheck = SystemClock.elapsedRealtime() + AUTO_INTERVAL;
+            availableRelease = release.code > versionCode(current) ? release : null;
+            Activity owner = foreground.get();
+            if (owner instanceof MainActivity && !owner.isDestroyed()) ((MainActivity) owner).reflectAvailableUpdate();
+            if (availableRelease == null) {
+                if (checkFeedback && activity != null) toast(activity, IslandLanguage.text(activity, "已是最新版本"));
+            } else if (!updateBusy() && (manualCheck || release.code != context
+                    .getSharedPreferences("app_updates", Context.MODE_PRIVATE).getLong("announced_version", 0))) {
+                offer = release;
+                if (activity != null) showOffer(activity);
+            }
         }
-        nextAutoCheck = SystemClock.elapsedRealtime() + AUTO_INTERVAL;
-        if (release.code <= versionCode(current)) {
-            if (manualCheck && activity != null) toast(activity, IslandLanguage.text(activity, "已是最新版本"));
-            return;
-        }
-        if (manualCheck || shownCode != release.code) {
-            offer = release;
-            if (activity != null) showOffer(activity);
-        }
+        for (Consumer<Boolean> completion : checkCompletions) completion.accept(success);
+        checkCompletions.clear();
     }
 
     private static void showOffer(Activity activity) {
         Release release = offer;
         offer = null;
-        shownCode = release.code;
+        activity.getSharedPreferences("app_updates", Context.MODE_PRIVATE)
+                .edit().putLong("announced_version", release.code).apply();
         displayedRelease = release;
         IslandUi ui = new IslandUi(activity);
         LinearLayout content = ui.column();

@@ -247,6 +247,7 @@
   "桌面小组件": {"en": "Widgets", "fr": "Widgets", "ko": "위젯", "es": "Widgets"},
   "桌面小组件已添加": {"en": "Widget added to the home screen", "fr": "Widget ajouté à l’écran d’accueil", "ko": "홈 화면에 위젯을 추가했습니다", "es": "Widget añadido a la pantalla de inicio"},
   "检查更新": {"en": "Check for updates", "fr": "Rechercher des mises à jour", "ko": "업데이트 확인", "es": "Buscar actualizaciones"},
+  "刷新设置": {"en": "Refresh settings", "fr": "Actualiser les réglages", "ko": "설정 새로고침", "es": "Actualizar ajustes"},
   "检查更新…": {"en": "Check for updates…", "fr": "Rechercher des mises à jour…", "ko": "업데이트 확인…", "es": "Buscar actualizaciones…"},
   "正在下载更新": {"en": "Downloading update", "fr": "Téléchargement de la mise à jour", "ko": "업데이트 다운로드 중", "es": "Descargando actualización"},
   "正在加载走势…": {"en": "Loading trend…", "fr": "Chargement du graphique…", "ko": "추이 불러오는 중…", "es": "Cargando gráfico…"},

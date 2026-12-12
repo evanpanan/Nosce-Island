@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Outline;
@@ -92,12 +93,18 @@ final class IslandUi {
         return button;
     }
 
-    View coin(String symbol, int size) {
+    View coin(MarketData.Asset asset, int size) {
+        String symbol = asset.symbol;
         int logo = logoResource(symbol);
+        Bitmap atlasIcon = logo == 0 ? MarketAssetLogos.icon(context, asset.id) : null;
         View badge;
-        if (logo != 0) {
+        if (logo != 0 || atlasIcon != null) {
             ImageView image = new ImageView(context);
-            image.setImageResource(logo);
+            if (logo != 0) image.setImageResource(logo);
+            else {
+                image.setImageBitmap(atlasIcon);
+                image.setBackground(background(Color.WHITE, size, Color.TRANSPARENT));
+            }
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
             image.setOutlineProvider(new ViewOutlineProvider() {
                 @Override public void getOutline(View view, Outline outline) {
