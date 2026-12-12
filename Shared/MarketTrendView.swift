@@ -54,18 +54,30 @@ struct MarketTrendView: View {
                 #if os(macOS) || os(iOS)
                 if MarketTrendHistory.source(for: item.id) != nil {
                     Spacer(minLength: 0)
+                    #if os(macOS)
+                    MacSegmentedPicker(title: tr("图表类型", "Chart type"), selection: $candlesticks, options: [
+                        (false, tr("折线", "Line")), (true, tr("K 线", "Candles"))
+                    ]).frame(width: 150)
+                    #else
                     Picker(tr("图表类型", "Chart type"), selection: $candlesticks) {
                         Text(tr("折线", "Line")).tag(false)
                         Text(tr("K 线", "Candles")).tag(true)
                     }.pickerStyle(.segmented).labelsHidden().frame(width: 150)
+                    #endif
                 }
                 #endif
             }
             if MarketTrendHistory.source(for: item.id) != nil {
                 HStack(spacing: 8) {
+                    #if os(macOS)
+                    MacSegmentedPicker(title: tr("时间范围", "Time range"), selection: $range,
+                                       options: MarketTrendRange.allCases.map { ($0, $0.label) })
+                        .frame(maxWidth: 430)
+                    #else
                     Picker(tr("时间范围", "Time range"), selection: $range) {
                         ForEach(MarketTrendRange.allCases) { option in Text(option.label).tag(option) }
                     }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 430)
+                    #endif
                     #if os(macOS)
                     if candlesticks {
                         indicatorMenu

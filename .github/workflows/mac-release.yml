@@ -48,6 +48,8 @@ jobs:
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
           <!-- nosce-macos-minimum: 13.0 -->
 
+          Reduced Mac CPU usage by avoiding repeated layout of the chart and sidebar segmented controls.
+
           Menu bar and floating-card quotes keep updating after the main window closes.
 
           Enable TD from the Indicators menu on the candlestick chart. Show just 9 and 13 or display all counts.

@@ -4,6 +4,64 @@ import UniformTypeIdentifiers
 import ServiceManagement
 import StoreKit
 
+struct MacSegmentedPicker<Value: Hashable>: NSViewRepresentable {
+    let title: String
+    @Binding var selection: Value
+    let options: [(Value, String)]
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl()
+        control.segmentStyle = .rounded
+        control.segmentDistribution = .fill
+        control.trackingMode = .selectOne
+        control.selectedSegmentBezelColor = NSColor(named: NSColor.Name("BrandAccent"))
+        control.target = context.coordinator
+        control.action = #selector(Coordinator.selectSegment(_:))
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        let coordinator = context.coordinator
+        let labels = options.map { $0.1 }
+        if labels != coordinator.labels {
+            control.segmentCount = labels.count
+            for (index, label) in labels.enumerated() {
+                control.setLabel(label, forSegment: index)
+            }
+            coordinator.labels = labels
+            coordinator.naturalSize = control.intrinsicContentSize
+        }
+        if title != coordinator.picker.title || control.accessibilityLabel() == nil {
+            control.setAccessibilityLabel(title)
+        }
+        coordinator.picker = self
+        let index = options.firstIndex { $0.0 == selection } ?? -1
+        if control.selectedSegment != index { control.selectedSegment = index }
+    }
+
+    // Native text segments do not need to measure embedded SwiftUI label views.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
+        let size = context.coordinator.naturalSize
+        guard size.width > 0, size.height > 0 else { return nil }
+        return CGSize(width: min(proposal.width ?? size.width, size.width), height: size.height)
+    }
+
+    @MainActor final class Coordinator: NSObject {
+        var picker: MacSegmentedPicker
+        var labels: [String] = []
+        var naturalSize = CGSize.zero
+
+        init(_ picker: MacSegmentedPicker) { self.picker = picker }
+
+        @objc func selectSegment(_ sender: NSSegmentedControl) {
+            guard picker.options.indices.contains(sender.selectedSegment) else { return }
+            picker.selection = picker.options[sender.selectedSegment].0
+        }
+    }
+}
+
 struct MacAssetLogo: View {
     let item: Instrument
     var size: CGFloat = 30
@@ -144,12 +202,11 @@ struct MacMainView: View {
     private var instrumentsPane: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Picker(tr("右侧视图", "Right pane"), selection: $rightTab) {
-                    Text(tr("自选", "Watchlist")).tag(MacRightTab.watchlist)
-                    Text(tr("市场", "Markets")).tag(MacRightTab.market)
-                    Text(tr("设置", "Settings")).tag(MacRightTab.settings)
-                }
-                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 260)
+                MacSegmentedPicker(title: tr("右侧视图", "Right pane"), selection: $rightTab, options: [
+                    (.watchlist, tr("自选", "Watchlist")),
+                    (.market, tr("市场", "Markets")),
+                    (.settings, tr("设置", "Settings"))
+                ]).frame(maxWidth: 260)
                 Spacer(minLength: 0)
                 Text("\(store.activeIDs.count)/\(store.isPro ? 8 : 3)")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -291,12 +348,12 @@ struct MacMainView: View {
         VStack(alignment: .leading, spacing: 0) {
             TextField(tr("搜索代码或名称", "Search ticker or name"), text: $search)
                 .textFieldStyle(.roundedBorder).padding(.horizontal, 16)
-            Picker(tr("市场", "Market"), selection: $market) {
-                Text(tr("全部", "All")).tag("All")
-                Text(tr("加密", "Crypto")).tag("Crypto")
-                Text(tr("合约", "Contracts")).tag("Contracts")
-                Text(tr("美股", "US")).tag("US")
-            }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 16).padding(.top, 12)
+            MacSegmentedPicker(title: tr("市场", "Market"), selection: $market, options: [
+                ("All", tr("全部", "All")),
+                ("Crypto", tr("加密", "Crypto")),
+                ("Contracts", tr("合约", "Contracts")),
+                ("US", tr("美股", "US"))
+            ]).padding(.horizontal, 16).padding(.top, 12)
             HStack {
                 Picker(tr("排序", "Sort by"), selection: $marketSort) {
                     ForEach(MarketSort.allCases) { sort in Text(sort.label).tag(sort) }
