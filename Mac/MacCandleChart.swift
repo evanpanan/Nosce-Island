@@ -116,6 +116,10 @@ enum CandleTD {
 }
 
 struct CandleViewport: Equatable {
+    // Leave room for the 76-point tag without putting a gutter over the plot.
+    static let mobilePadding = 0.23
+    static let desktopPadding = 0.145
+
     private(set) var count: Int
     private(set) var first: Double
     private(set) var span: Double
@@ -313,14 +317,7 @@ struct MacCandleChart: View {
 
     private var overlays: [CandleIndicator] { [.ma, .bollinger].filter { indicators.contains($0) } }
 
-    private var chartBackground: Color {
-        #if os(macOS)
-        Color(nsColor: .controlBackgroundColor)
-        #else
-        fillHeight ? (colorScheme == .dark ? Color(white: 0.07) : .white)
-            : Color(uiColor: .secondarySystemGroupedBackground)
-        #endif
-    }
+    private var chartBackground: Color { MarketPalette.surface }
 
     private var edgeToEdge: Bool {
         #if os(macOS)
@@ -333,8 +330,7 @@ struct MacCandleChart: View {
     private var gutter: CGFloat { edgeToEdge ? 0 : 76 }
 
     private var markerBackground: Color {
-        colorScheme == .dark ? Color(red: 0.14, green: 0.18, blue: 0.17).opacity(0.95)
-            : Color(red: 0.93, green: 0.97, blue: 0.95).opacity(0.95)
+        MarketPalette.tint
     }
     private var cursor: Int? {
         #if os(macOS)
@@ -363,9 +359,9 @@ struct MacCandleChart: View {
         _drawing = drawing
         _trendLines = trendLines
         #if os(iOS)
-        let trailingFraction = fillHeight ? 0.17 : 0.0
+        let trailingFraction = fillHeight ? CandleViewport.mobilePadding : 0.0
         #else
-        let trailingFraction = 0.12
+        let trailingFraction = CandleViewport.desktopPadding
         #endif
         _viewport = State(initialValue: CandleViewport(count: points.count, trailingFraction: trailingFraction))
         _historicalTimes = State(initialValue: points.map(\.time))
@@ -373,7 +369,10 @@ struct MacCandleChart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            readout.padding(.horizontal, edgeToEdge ? 12 : 0)
+            readout
+                .padding(.horizontal, edgeToEdge ? 12 : 0)
+                .padding(.vertical, 6)
+                .background(MarketPalette.paper, in: RoundedRectangle(cornerRadius: 10))
             GeometryReader { geometry in
                 let height = fillHeight ? geometry.size.height
                     : min(geometry.size.height, max(220, geometry.size.width * 0.73))
@@ -406,11 +405,20 @@ struct MacCandleChart: View {
         let point = points[displayedIndex]
         return VStack(alignment: .leading, spacing: 4) {
             if let candle = point.candle {
-                HStack(spacing: 12) {
+                let tone = candleTone(point)
+                HStack(spacing: 6) {
                     priceCell(tr("开盘", "Open"), candle.open)
-                    priceCell(tr("最高", "High"), candle.high)
                     priceCell(tr("最低", "Low"), candle.low)
-                    priceCell(point.isOpen() ? tr("最新", "Latest") : tr("收盘", "Close"), point.close)
+                    priceCell(tr("最高", "High"), candle.high, alignment: .trailing)
+                    priceCell(point.isOpen() ? tr("最新", "Latest") : tr("收盘", "Close"), point.close,
+                              alignment: .trailing, color: tone)
+                }
+                .overlay(alignment: .top) {
+                    GeometryReader { geometry in
+                        CandleRangeRail(candle: candle, close: point.close, tone: tone)
+                            .frame(width: max(0, geometry.size.width * 0.5 - 88), height: 12)
+                            .position(x: geometry.size.width / 2, y: 7)
+                    }.allowsHitTesting(false)
                 }
             }
             if edgeToEdge, cursor != nil, let candle = point.candle {
@@ -431,13 +439,20 @@ struct MacCandleChart: View {
         }
     }
 
-    private func priceCell(_ label: String, _ number: Double) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption2).foregroundStyle(.secondary)
+    private func candleTone(_ point: MarketTrendPoint) -> Color {
+        guard let candle = point.candle, point.close != candle.open else { return MarketPalette.muted }
+        return candleColor(gain: point.close > candle.open)
+    }
+
+    private func priceCell(_ label: String, _ number: Double, alignment: HorizontalAlignment = .leading,
+                           color: Color = MarketPalette.ink) -> some View {
+        VStack(alignment: alignment, spacing: 3) {
+            Text(label).font(.caption2).foregroundStyle(MarketPalette.muted)
                 .lineLimit(1).minimumScaleFactor(0.7)
             Text(price(number)).font(.subheadline.weight(.semibold).monospacedDigit())
-                .lineLimit(1).minimumScaleFactor(0.72)
-        }.frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(color)
+                .lineLimit(1).minimumScaleFactor(0.65)
+        }.frame(maxWidth: .infinity, alignment: alignment == .leading ? .leading : .trailing)
     }
 
     private func panels(height: CGFloat) -> some View {
@@ -495,12 +510,19 @@ struct MacCandleChart: View {
     }
 
     private func indicatorColor(_ indicator: CandleIndicator, slot: Int) -> Color {
-        if edgeToEdge, indicator == .bollinger {
-            return [Color(red: 0.70, green: 0.43, blue: 0.25),
-                    Color(red: 0.29, green: 0.63, blue: 0.56),
-                    Color(red: 0.78, green: 0.41, blue: 0.63)][slot]
+        let dark = colorScheme == .dark
+        switch indicator {
+        case .bollinger:
+            return (dark ? [Color(red: 1, green: 0.76, blue: 0.46), .cyan, .pink]
+                         : [Color(red: 0.67, green: 0.34, blue: 0.06),
+                            Color(red: 0.07, green: 0.46, blue: 0.59),
+                            Color(red: 0.72, green: 0.21, blue: 0.52)])[slot]
+        case .ma, .macd:
+            let amber = dark ? Color.orange : Color(red: 0.76, green: 0.40, blue: 0.06)
+            let blue = dark ? Color(red: 0.44, green: 0.69, blue: 1) : Color(red: 0.20, green: 0.36, blue: 0.80)
+            return (indicator == .ma ? [amber, blue, dark ? .purple : .indigo] : [blue, amber, MarketPalette.muted])[slot]
+        default: return indicator.colors[slot]
         }
-        return indicator.colors[slot]
     }
 
     private func legend(_ indicator: CandleIndicator) -> some View {
@@ -608,7 +630,7 @@ struct MacCandleChart: View {
     private func handleDesktopTap(_ point: CGPoint, size: CGSize, pane: Pane) -> Bool {
         guard !drawing, candleHit(at: point, size: size, pane: pane) == nil else { return false }
         if !viewport.followsLatest {
-            viewport = CandleViewport(count: points.count, trailingFraction: 0.12)
+            viewport = CandleViewport(count: points.count, trailingFraction: CandleViewport.desktopPadding)
         }
         clearCursor()
         return true
@@ -642,7 +664,7 @@ struct MacCandleChart: View {
         }
         if drawing { return }
         if !viewport.followsLatest {
-            viewport = CandleViewport(count: points.count, trailingFraction: edgeToEdge ? 0.17 : 0)
+            viewport = CandleViewport(count: points.count, trailingFraction: edgeToEdge ? CandleViewport.mobilePadding : 0)
         }
         clearCursor()
     }
@@ -706,7 +728,7 @@ struct MacCandleChart: View {
         let indicators = pane == .price ? overlays : pane == .macd ? [.macd] : [.volume]
         let x: (Int) -> CGFloat = { viewport.position(Double($0)) * width }
         let y = scale.y
-        let ink = Color.secondary.opacity(edgeToEdge ? 0.12 : 0.23)
+        let ink = MarketPalette.rule.opacity(edgeToEdge ? 0.65 : 0.9)
         let intervals = pane == .price ? 3 : 1
         for step in 0...intervals {
             let value = limits.lowerBound + (limits.upperBound - limits.lowerBound) * Double(step) / Double(intervals)
@@ -771,10 +793,10 @@ struct MacCandleChart: View {
             }
         }
         if pane == .price {
-            if let tip = latestTradeTip(in: scale) {
+            if let latest = points.last, let tip = latestTradeTip(in: scale) {
                 let end = edgeToEdge ? max(tip.x, width - 73) : width
                 stroke(plot, from: tip, to: CGPoint(x: end, y: tip.y),
-                       color: MarketPalette.accent.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                       color: candleTone(latest).opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
             }
             drawTrendLines(plot, scale: scale)
             if !tdCounts.isEmpty { drawTD(plot, scale: scale, visible: visible, x: x) }
@@ -866,7 +888,7 @@ struct MacCandleChart: View {
                                 if let countdown = latest.closeCountdown(at: tick.date) {
                                     Text(countdown)
                                         .font(.system(size: 10).monospacedDigit())
-                                        .foregroundStyle(.secondary)
+                                        .opacity(0.93)
                                         .accessibilityLabel(tr("收盘倒计时", "Candle close countdown") + " " + countdown)
                                         .accessibilityIdentifier("candleCountdown")
                                 }
@@ -876,8 +898,8 @@ struct MacCandleChart: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.66)
                     .frame(width: 67, height: 30)
-                    .background(edgeToEdge ? markerBackground : chartBackground, in: RoundedRectangle(cornerRadius: 5))
-                    .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(MarketPalette.accent.opacity(0.65)) }
+                    .foregroundStyle(colorScheme == .dark ? MarketPalette.paper : .white)
+                    .background(candleTone(latest), in: RoundedRectangle(cornerRadius: 6))
                     .frame(width: 76, height: 34)
                     .background(edgeToEdge ? Color.clear : chartBackground)
                     .position(x: edgeToEdge ? geometry.size.width - 38 : scale.area.width + gutter / 2, y: y)
@@ -1528,3 +1550,34 @@ private struct CandlePointer: UIViewRepresentable {
     }
 }
 #endif
+
+/// Uses the same inspected candle as the readout. The notch is the open,
+/// and the dot is the last trade (or the close on a historical candle).
+private struct CandleRangeRail: View {
+    let candle: MarketTrendPoint.Candle
+    let close: Double
+    let tone: Color
+
+    var body: some View {
+        Canvas { context, size in
+            guard size.width > 10 else { return }
+            let y = size.height / 2
+            let span = candle.high - candle.low
+            func x(_ value: Double) -> CGFloat {
+                guard span > 0 else { return size.width / 2 }
+                return 4 + (value - candle.low) / span * (size.width - 8)
+            }
+            let open = x(candle.open)
+            let last = x(close)
+            let track = CGRect(x: 0, y: y - 1.5, width: size.width, height: 3)
+            context.fill(Path(roundedRect: track, cornerRadius: 1.5), with: .color(MarketPalette.rule))
+            context.fill(Path(CGRect(x: min(open, last), y: y - 1.5, width: abs(open - last), height: 3)),
+                         with: .color(tone))
+            context.fill(Path(CGRect(x: open - 0.5, y: y - 3.5, width: 1, height: 7)), with: .color(MarketPalette.muted))
+            let dot = Path(ellipseIn: CGRect(x: last - 3.5, y: y - 3.5, width: 7, height: 7))
+            context.fill(dot, with: .color(tone))
+            context.stroke(dot, with: .color(MarketPalette.paper), lineWidth: 1)
+        }
+        .accessibilityHidden(true)
+    }
+}

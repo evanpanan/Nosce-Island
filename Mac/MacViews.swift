@@ -4,61 +4,50 @@ import UniformTypeIdentifiers
 import ServiceManagement
 import StoreKit
 
-struct MacSegmentedPicker<Value: Hashable>: NSViewRepresentable {
+private struct SidebarTab: View {
     let title: String
-    @Binding var selection: Value
-    let options: [(Value, String)]
+    let symbol: String
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovered = false
 
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeNSView(context: Context) -> NSSegmentedControl {
-        let control = NSSegmentedControl()
-        control.segmentStyle = .rounded
-        control.segmentDistribution = .fill
-        control.trackingMode = .selectOne
-        control.selectedSegmentBezelColor = NSColor(named: NSColor.Name("BrandAccent"))
-        control.target = context.coordinator
-        control.action = #selector(Coordinator.selectSegment(_:))
-        return control
-    }
-
-    func updateNSView(_ control: NSSegmentedControl, context: Context) {
-        let coordinator = context.coordinator
-        let labels = options.map { $0.1 }
-        if labels != coordinator.labels {
-            control.segmentCount = labels.count
-            for (index, label) in labels.enumerated() {
-                control.setLabel(label, forSegment: index)
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 9) {
+                HStack(spacing: 5) {
+                    Image(systemName: symbol).imageScale(.small)
+                    Text(title).lineLimit(1).minimumScaleFactor(0.74)
+                }
+                .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected || hovered ? MarketPalette.accent : MarketPalette.muted)
+                Capsule().fill(selected ? MarketPalette.accent : .clear)
+                    .frame(width: 26, height: 3)
             }
-            coordinator.labels = labels
-            coordinator.naturalSize = control.intrinsicContentSize
+            .padding(.top, 12)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .contentShape(Rectangle())
         }
-        if title != coordinator.picker.title || control.accessibilityLabel() == nil {
-            control.setAccessibilityLabel(title)
-        }
-        coordinator.picker = self
-        let index = options.firstIndex { $0.0 == selection } ?? -1
-        if control.selectedSegment != index { control.selectedSegment = index }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .onHover { hovered = $0 }
     }
+}
 
-    // Native text segments do not need to measure embedded SwiftUI label views.
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
-        let size = context.coordinator.naturalSize
-        guard size.width > 0, size.height > 0 else { return nil }
-        return CGSize(width: min(proposal.width ?? size.width, size.width), height: size.height)
-    }
+private struct QuoteSelection: ViewModifier {
+    let selected: Bool
+    @State private var hovered = false
 
-    @MainActor final class Coordinator: NSObject {
-        var picker: MacSegmentedPicker
-        var labels: [String] = []
-        var naturalSize = CGSize.zero
-
-        init(_ picker: MacSegmentedPicker) { self.picker = picker }
-
-        @objc func selectSegment(_ sender: NSSegmentedControl) {
-            guard picker.options.indices.contains(sender.selectedSegment) else { return }
-            picker.selection = picker.options[sender.selectedSegment].0
-        }
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 12)
+            .background(selected ? MarketPalette.tint : hovered ? MarketPalette.rule.opacity(0.68) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(alignment: .leading) {
+                if selected { Capsule().fill(MarketPalette.accent).frame(width: 3, height: 24) }
+            }
+            .contentShape(Rectangle())
+            .onHover { hovered = $0 }
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -118,15 +107,26 @@ struct MacQuoteRow: View, Equatable {
             && (!lhs.compact || lhs.quote?.receivedAt == rhs.quote?.receivedAt)
     }
 
+    private var rowPrice: String {
+        guard let quote else { return "—" }
+        guard !compact, quote.basis != "trade" else { return quote.formattedPrice }
+        let amount = quote.price < 1
+            ? quote.price.formatted(.number.precision(.significantDigits(1...6)))
+            : quote.price.formatted(.number.precision(.fractionLength(2)))
+        return amount + " " + quote.currency
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             MacAssetLogo(item: item, size: compact ? 26 : 34)
             VStack(alignment: .leading, spacing: 5) {
-                Text(item.symbol).font(compact ? .headline : .title3.weight(.semibold)).lineLimit(1)
+                Text(item.symbol).font(compact ? .headline : .system(size: 15, weight: .bold)).foregroundStyle(MarketPalette.ink).lineLimit(1)
                 if !compact {
-                    Text(item.typeLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    if let source = quote?.source ?? MarketTrendHistory.source(for: item.id) {
-                        Text(source).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(quote?.source ?? item.quoteSourceName)
+                        .font(.caption).foregroundStyle(MarketPalette.muted)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    if item.market != "Crypto" {
+                        Text(item.typeLabel).font(.caption2).foregroundStyle(MarketPalette.muted).lineLimit(1)
                     }
                     if health != .current {
                         Text(health.label).font(.caption2).foregroundStyle(.secondary)
@@ -144,11 +144,14 @@ struct MacQuoteRow: View, Equatable {
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 5) {
-                Text(quote?.formattedPrice ?? "—").font(compact ? .body.monospacedDigit().weight(.semibold) : .title3.monospacedDigit().weight(.semibold))
+                Text(rowPrice).font(compact ? .body.monospacedDigit().weight(.semibold) : .title3.monospacedDigit().weight(.semibold))
                     .foregroundStyle(priceColor).lineLimit(1).minimumScaleFactor(0.65)
                     .help(quote?.basisLabel ?? "")
                 if let quote, quote.change != nil {
-                    Text(quote.changeWithPeriod).font(.caption.monospacedDigit()).foregroundStyle(changeColor)
+                    Text(quote.changeWithPeriod).font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(changeColor).lineLimit(1).minimumScaleFactor(0.8)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(changeColor.opacity(0.105), in: RoundedRectangle(cornerRadius: 6))
                 }
             }
         }.padding(.vertical, compact ? 7 : 12).accessibilityElement(children: .combine)
@@ -160,6 +163,8 @@ enum MacRightTab: Hashable { case watchlist, market, settings }
 struct MacMainView: View {
     @ObservedObject var store: MacMarketStore
     @Binding var rightTab: MacRightTab
+    @Binding var sidebarVisible: Bool
+    @FocusState private var searchFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var updates: MacUpdateStore
     @State private var search = ""
@@ -173,7 +178,7 @@ struct MacMainView: View {
     @State private var showMembership = false
     @State private var matches: [Instrument] = []
     @State private var showUpdateReminder = false
-    private var displayedTrend: Instrument { store.trendInstrument ?? store.activeItems.first ?? store.primary }
+    private var displayedTrend: Instrument { store.trendInstrument ?? store.activeIDs.first.map(store.instrument) ?? store.primary }
     private var readyVersion: String? { updates.installing ? nil : updates.ready?.releaseVersion }
 
     var body: some View {
@@ -181,8 +186,12 @@ struct MacMainView: View {
             GeometryReader { geometry in
                 HStack(spacing: 0) {
                     trendPane.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    Divider()
-                    instrumentsPane.frame(width: min(440, max(294, geometry.size.width * 0.33)))
+                    if sidebarVisible {
+                        Rectangle().fill(MarketPalette.rule).frame(width: 1)
+                        instrumentsPane
+                            .frame(width: min(416, max(300, geometry.size.width * 0.32)))
+                            .background(MarketPalette.paper)
+                    }
                 }
             }
             if let removal = store.removal {
@@ -219,31 +228,33 @@ struct MacMainView: View {
     private var trendPane: some View {
         let item = displayedTrend
         return MarketTrendView(item: item, plotHeight: nil, redUp: store.redUp,
+                               markQuote: store.health(for: item.id) == .current ? store.quotes[item.id] : nil,
+                               sidebarVisible: $sidebarVisible,
                                onLatestTrade: { id, point in
                                    guard displayedTrend.id == id else { return }
                                    store.syncChartTrade(id: id, point: point)
                                })
             .id(item.id)
-            .padding(20)
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 9)
             .frame(maxHeight: .infinity, alignment: .topLeading)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(MarketPalette.surface)
     }
 
     private var instrumentsPane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                MacSegmentedPicker(title: tr("右侧视图", "Right pane"), selection: $rightTab, options: [
-                    (.watchlist, tr("自选", "Watchlist")),
-                    (.market, tr("市场", "Markets")),
-                    (.settings, tr("设置", "Settings"))
-                ]).frame(maxWidth: 260)
-                Spacer(minLength: 0)
-                Text("\(store.activeIDs.count)")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    .frame(width: 28, alignment: .trailing)
-                    .opacity(rightTab == .watchlist ? 1 : 0)
-                    .accessibilityHidden(rightTab != .watchlist)
-            }.padding(16)
+            HStack(spacing: 2) {
+                SidebarTab(title: tr("自选", "Watchlist"), symbol: "star", selected: rightTab == .watchlist) {
+                    rightTab = .watchlist
+                }
+                SidebarTab(title: tr("市场", "Markets"), symbol: "chart.bar", selected: rightTab == .market) {
+                    rightTab = .market
+                }
+                SidebarTab(title: tr("设置", "Settings"), symbol: "slider.horizontal.3", selected: rightTab == .settings) {
+                    rightTab = .settings
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.bottom, 10)
 
             switch rightTab {
             case .watchlist: watchlistPane
@@ -278,7 +289,7 @@ struct MacMainView: View {
                     Text(notice).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                         .multilineTextAlignment(.trailing)
                 }
-            }.padding(12)
+            }.padding(12).background(MarketPalette.surface)
             if let notice = store.actionNotice {
                 Text(notice).font(.caption).foregroundStyle(.secondary).padding([.horizontal, .bottom], 12)
             }
@@ -288,8 +299,13 @@ struct MacMainView: View {
     private var footerActions: some View {
         HStack(spacing: 8) {
             MacUpdateControl()
-            Button(store.isPro ? "Pro" : tr("查看 Pro", "View Pro")) { showMembership = true }
-                .lineLimit(1).fixedSize()
+            Button { showMembership = true } label: {
+                Label(store.isPro ? "Pro" : tr("查看 Pro", "View Pro"), systemImage: "sparkles")
+                    .font(.caption.weight(.semibold)).lineLimit(1).fixedSize()
+                    .padding(.horizontal, 9).padding(.vertical, 6)
+                    .foregroundStyle(MarketPalette.accent)
+                    .background(MarketPalette.tint, in: RoundedRectangle(cornerRadius: 8))
+            }.buttonStyle(.plain)
         }
     }
 
@@ -300,48 +316,49 @@ struct MacMainView: View {
     }
 
     private var watchlistPane: some View {
-        ScrollView {
-            LazyVStack(spacing: 8) {
-                ForEach(store.savedItems) { item in
-                    MacQuoteRow(store: store, item: item).equatable()
-                    .padding(.horizontal, 12)
-                    .background(.background, in: RoundedRectangle(cornerRadius: 14))
-                    .overlay {
-                        if displayedTrend.id == item.id {
-                            RoundedRectangle(cornerRadius: 14).strokeBorder(MarketPalette.accent.opacity(0.45))
+        let breadth = store.watchlistBreadth
+        return VStack(spacing: 9) {
+            MarketBreadthHeader(total: store.activeIDs.count, rising: breadth.rising,
+                                 falling: breadth.falling, redUp: store.redUp)
+                .equatable().id(IslandLanguage.code)
+                .padding(.horizontal, 12)
+            ScrollView {
+                LazyVStack(spacing: 3) {
+                    ForEach(store.savedItems) { item in
+                        MacQuoteRow(store: store, item: item).equatable()
+                        .modifier(QuoteSelection(selected: displayedTrend.id == item.id))
+                        .help(item.typeLabel + " · " + item.quoteSourceName)
+                        .onTapGesture { store.requestTrend(item) }
+                        .accessibilityAction(named: Text(tr("查看走势", "View trend"))) { store.requestTrend(item) }
+                        .padding(.top, showsInsertion(before: item.id) ? 10 : 0)
+                        .padding(.bottom, showsInsertion(after: item.id) ? 10 : 0)
+                        .onDrag {
+                            dragging = item.id
+                            return NSItemProvider(object: item.id as NSString)
                         }
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture { store.requestTrend(item) }
-                    .accessibilityAction(named: Text(tr("查看走势", "View trend"))) { store.requestTrend(item) }
-                    .padding(.top, showsInsertion(before: item.id) ? 10 : 0)
-                    .padding(.bottom, showsInsertion(after: item.id) ? 10 : 0)
-                    .onDrag {
-                        dragging = item.id
-                        return NSItemProvider(object: item.id as NSString)
-                    }
-                    .onDrop(of: [UTType.text], isTargeted: dropBinding(for: item.id)) { providers in
-                        guard let source = dragging, source != item.id, let provider = providers.first else { return false }
-                        dragging = nil
-                        dropTarget = nil
-                        provider.loadObject(ofClass: NSString.self) { value, _ in
-                            guard let payload = value as? NSString, payload as String == source else { return }
-                            Task { @MainActor in
-                                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
-                                    store.move(source, onto: item.id)
+                        .onDrop(of: [UTType.text], isTargeted: dropBinding(for: item.id)) { providers in
+                            guard let source = dragging, source != item.id, let provider = providers.first else { return false }
+                            dragging = nil
+                            dropTarget = nil
+                            provider.loadObject(ofClass: NSString.self) { value, _ in
+                                guard let payload = value as? NSString, payload as String == source else { return }
+                                Task { @MainActor in
+                                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                                        store.move(source, onto: item.id)
+                                    }
                                 }
                             }
+                            return true
                         }
-                        return true
-                    }
-                    .contextMenu {
-                        Button(tr("移到第一位", "Move to first")) {
-                            if let first = store.watchlist.ids.first { store.move(item.id, before: first) }
+                        .contextMenu {
+                            Button(tr("移到第一位", "Move to first")) {
+                                if let first = store.watchlist.ids.first { store.move(item.id, before: first) }
+                            }
+                            Button(tr("移除", "Remove")) { store.toggle(item) }.disabled(store.watchlist.ids.count == 1)
                         }
-                        Button(tr("移除", "Remove")) { store.toggle(item) }.disabled(store.watchlist.ids.count == 1)
                     }
-                }
-            }.padding([.horizontal, .bottom], 12)
+                }.padding([.horizontal, .bottom], 12)
+            }
         }
     }
 
@@ -369,16 +386,28 @@ struct MacMainView: View {
 
     private var marketPane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            TextField(tr("搜索代码或名称", "Search ticker or name"), text: $search)
-                .textFieldStyle(.roundedBorder).padding(.horizontal, 16)
-            MacSegmentedPicker(title: tr("市场", "Market"), selection: $market, options: [
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").foregroundStyle(MarketPalette.muted)
+                TextField(tr("搜索代码或名称", "Search ticker or name"), text: $search)
+                    .textFieldStyle(.plain).focused($searchFocused)
+                if !search.isEmpty {
+                    Button { search = ""; searchFocused = true } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(MarketPalette.muted)
+                    }.buttonStyle(.plain).accessibilityLabel(tr("清除搜索", "Clear search"))
+                }
+            }
+            .padding(.horizontal, 11).frame(height: 35)
+            .background(MarketPalette.surface, in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(searchFocused ? MarketPalette.accent : MarketPalette.rule) }
+            .padding(.horizontal, 14)
+            IslandChoiceStrip(title: tr("市场", "Market"), selection: $market, options: [
                 ("All", tr("全部", "All")),
                 ("Crypto", tr("加密", "Crypto")),
                 ("Contracts", tr("合约", "Contracts")),
                 ("US", tr("美股", "US"))
             ]).padding(.horizontal, 16).padding(.top, 12)
             HStack {
-                MacSegmentedPicker(title: tr("排序", "Sort by"), selection: $marketSort,
+                IslandChoiceStrip(title: tr("排序", "Sort by"), selection: $marketSort,
                                    options: MarketSort.allCases.map { ($0, $0.label) })
                 Spacer(minLength: 4)
                 if marketSort == .marketCap {
@@ -420,9 +449,9 @@ struct MacMainView: View {
                 HStack(spacing: 10) {
                     Button { store.requestTrend(item) } label: {
                         HStack(spacing: 10) {
-                            MacAssetLogo(item: item, size: 26)
+                            MacAssetLogo(item: item, size: 30)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(item.symbol).font(.headline)
+                                Text(item.symbol).font(.headline).foregroundStyle(MarketPalette.ink)
                                 Text([item.name == item.symbol ? "" : item.name, item.typeLabel, item.exchange]
                                     .filter { !$0.isEmpty }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -434,10 +463,11 @@ struct MacMainView: View {
                     }.buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
                     Button { store.toggle(item) } label: {
                         Image(systemName: store.watchlist.ids.contains(item.id) ? "checkmark.circle.fill" : "plus.circle")
+                            .font(.system(size: 17)).frame(width: 28, height: 28)
                     }.buttonStyle(.borderless).help(tr("添加或移除自选", "Add or remove asset"))
                         .disabled(store.watchlist.ids == [item.id])
-                }.padding(.vertical, 5)
-            }.listStyle(.plain)
+                }.padding(.vertical, 6).listRowBackground(MarketPalette.surface)
+            }.listStyle(.plain).scrollContentBackground(.hidden).background(MarketPalette.surface)
             if matches.isEmpty && !store.loadingCatalog {
                 Text(tr("没有匹配结果", "No matches")).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).padding()
@@ -561,7 +591,9 @@ struct MacFloatingView: View {
             Text(price).font(.subheadline.monospacedDigit().weight(.semibold))
                 .foregroundStyle(store.livePriceColor(for: item.id)).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
             if let change {
-                Text(change).font(.caption2.monospacedDigit()).foregroundStyle(store.color(quote?.change))
+                Text(change).font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(store.color(quote?.change))
+                    .padding(.horizontal, 4).padding(.vertical, 3)
+                    .background(store.color(quote?.change).opacity(0.1), in: RoundedRectangle(cornerRadius: 5))
                     .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
             }
         }.frame(height: Self.rowHeight)
@@ -619,7 +651,8 @@ struct MacSettingsView: View {
                 Button { showFeedback = true } label: { Label(tr("意见反馈", "Feedback"), systemImage: "bubble.left") }
             }
             Section { Text("Nosce Island · Mac " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")).font(.caption).foregroundStyle(.secondary) }
-        }.formStyle(.grouped).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }.formStyle(.grouped).scrollContentBackground(.hidden).background(MarketPalette.paper)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .sheet(isPresented: $showFeedback) { NavigationStack { IslandFeedbackView() } }
             .onAppear { store.refreshLoginStatus() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.refreshLoginStatus() }

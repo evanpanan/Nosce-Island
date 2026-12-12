@@ -205,7 +205,9 @@ final class MarketData {
             this.receivedAt = receivedAt;
         }
 
-        boolean stale() { return System.currentTimeMillis() - receivedAt >= STALE_AFTER_MS; }
+        long freshnessRemainingMs() { return receivedAt + STALE_AFTER_MS - System.currentTimeMillis(); }
+
+        boolean stale() { return freshnessRemainingMs() <= 0; }
 
         String amountLabel() {
             String pattern = price >= 1 ? "#,##0.00" : price >= 0.00000001 ? "0.0000####" : "0.00E0";

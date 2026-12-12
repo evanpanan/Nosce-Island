@@ -48,6 +48,22 @@ import Foundation
         compact.change = 1.25
         precondition(compact.changeWithPeriod == "24h +1.25%")
 
+        precondition(compact.breadthDirection(at: receipt) == true)
+        precondition(compact.breadthDirection(at: receipt.addingTimeInterval(90)) == nil)
+        var candidate = compact
+        candidate.change = -1.5
+        precondition(candidate.breadthDirection(at: receipt) == false)
+        candidate.basis = "last"
+        precondition(candidate.breadthDirection(at: receipt) == nil)
+        candidate.basis = "mark"
+        candidate.marketState = "closed"
+        precondition(candidate.breadthDirection(at: receipt) == nil)
+        candidate.marketState = "open"
+        for value in neutralValues {
+            candidate.change = value
+            precondition(candidate.breadthDirection(at: receipt) == nil)
+        }
+
         compact.price = 120
         var next = compact
         next.price -= 10

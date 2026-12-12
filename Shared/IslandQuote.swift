@@ -64,6 +64,13 @@ enum QuoteHealth: Equatable {
 
 extension IslandQuote {
 
+    /// Only live, directional 24h changes belong to the breadth comparison.
+    func breadthDirection(at date: Date) -> Bool? {
+        guard basis != "last", QuoteHealth(quote: self, at: date) == .current,
+              let change, change.isFinite, change != 0 else { return nil }
+        return change > 0
+    }
+
     var changeWithPeriod: String {
         guard change != nil else { return "—" }
         let period = basis == "last" ? tr("日涨跌", "Day") : "24h"

@@ -1,4 +1,9 @@
 {
+  "上涨": {"en": "Up", "fr": "Hausse", "ko": "상승", "es": "Alza"},
+  "下跌": {"en": "Down", "fr": "Baisse", "ko": "하락", "es": "Baja"},
+  "隐藏侧栏": {"en": "Hide sidebar", "fr": "Masquer la barre latérale", "ko": "사이드바 가리기", "es": "Ocultar barra lateral"},
+  "显示侧栏": {"en": "Show sidebar", "fr": "Afficher la barre latérale", "ko": "사이드바 보기", "es": "Mostrar barra lateral"},
+  "自选涨跌分布": {"en": "Watchlist advances and declines", "fr": "Hausses et baisses de la liste", "ko": "관심 종목 등락 분포", "es": "Subidas y bajadas de la lista"},
   "Pro 到期后仍可使用全部自选。灵动岛恢复单资产，中、大号小组件需 Pro。": {"en": "Your full watchlist stays available when Pro ends. The Island shows one asset, and medium and large widgets require Pro.", "fr": "À la fin de Pro, toute votre liste reste accessible. L’îlot affiche un actif, et les widgets moyens et grands nécessitent Pro.", "ko": "Pro가 만료되어도 전체 관심 목록을 사용할 수 있습니다. 아일랜드에는 1개가 표시되며 중형·대형 위젯은 Pro가 필요합니다.", "es": "Cuando termina Pro, la lista completa sigue disponible. La isla muestra un activo y los widgets medianos y grandes requieren Pro."},
   "悬浮卡片按自选顺序显示，免费版显示首位，Pro 最多显示 8 个。": {"en": "The floating card follows your watchlist order. Free shows the first asset and Pro shows up to eight.", "fr": "La carte flottante suit l’ordre de votre liste. L’offre gratuite affiche le premier actif, et Pro jusqu’à huit.", "ko": "플로팅 카드는 관심 목록 순서를 따릅니다. 무료 버전은 첫 종목을, Pro는 최대 8개를 표시합니다.", "es": "La tarjeta flotante sigue el orden de tu lista. Gratis muestra el primer activo y Pro hasta ocho."},
   "切换浅色图表": {"en": "Switch to light chart", "fr": "Passer au graphique clair", "ko": "밝은 차트로 전환", "es": "Cambiar al gráfico claro"},

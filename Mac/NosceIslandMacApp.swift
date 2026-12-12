@@ -5,13 +5,14 @@ import AppKit
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var delegate
     @StateObject private var store = MacMarketStore()
     @StateObject private var updates = MacUpdateStore()
+    @State private var sidebarVisible = true
     @State private var rightTab: MacRightTab = .watchlist
     @AppStorage(IslandLanguage.preference) private var language = "system"
     @Environment(\.openWindow) private var openWindow
     var body: some Scene {
         let locale = IslandLanguage.locale(for: language)
         Window("Nosce Island", id: "watchlist") {
-            MacMainView(store: store, rightTab: $rightTab).environmentObject(updates)
+            MacMainView(store: store, rightTab: $rightTab, sidebarVisible: $sidebarVisible).environmentObject(updates)
                 .environment(\.locale, locale).preferredColorScheme(store.colorScheme)
                 .frame(minWidth: 850, minHeight: 525)
                 .background(MainWindowFrame(store: store))
@@ -39,7 +40,8 @@ import AppKit
     }
 
     private var showMain: (MacRightTab) -> Void {
-        { [selection = $rightTab, openWindow] tab in
+        { [selection = $rightTab, sidebar = $sidebarVisible, openWindow] tab in
+            sidebar.wrappedValue = true
             selection.wrappedValue = tab
             openWindow(id: "watchlist")
             NSApp.activate(ignoringOtherApps: true)

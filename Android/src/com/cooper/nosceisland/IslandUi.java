@@ -32,15 +32,15 @@ final class IslandUi {
     IslandUi(Context context, boolean dark) {
         this.context = context;
         this.dark = dark;
-        paper = dark ? 0xff090a09 : 0xfff3f4f1;
-        surface = dark ? 0xff1c1d1d : 0xfffdfdfa;
-        ink = dark ? 0xffeef7ee : 0xff153229;
-        secondary = dark ? 0xffa8b5ac : 0xff51655a;
-        border = dark ? 0xff2b332e : 0xffdce5dc;
-        tint = dark ? 0xff323e37 : 0xffdfede0;
-        accent = dark ? 0xff9ce6c7 : 0xff246047;
-        tabInk = dark ? ink : 0xff191919;
-        tabMuted = dark ? ink : 0xff535353;
+        paper = dark ? 0xff0c141a : 0xfff3f7f7;
+        surface = dark ? 0xff142128 : Color.WHITE;
+        ink = dark ? 0xfff1f8f8 : 0xff10272c;
+        secondary = dark ? 0xff9fb4bb : 0xff536b72;
+        border = dark ? 0xff273940 : 0xffdce6e8;
+        tint = dark ? 0xff193c39 : 0xffddf5ec;
+        accent = dark ? 0xff52e0b1 : 0xff007960;
+        tabInk = accent;
+        tabMuted = secondary;
     }
 
     int dp(int value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
@@ -54,7 +54,7 @@ final class IslandUi {
     }
 
     RippleDrawable interactive(int fill, int radius, int stroke) {
-        int ripple = dark ? 0x31c3edce : 0x20226546;
+        int ripple = dark ? 0x2652e0b1 : 0x20007960;
         return new RippleDrawable(ColorStateList.valueOf(ripple), background(fill, radius, stroke),
                 background(Color.WHITE, radius, Color.TRANSPARENT));
     }
@@ -84,6 +84,24 @@ final class IslandUi {
         text.setTextColor(color);
         if (strong) text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         return text;
+    }
+
+    TextView bold(String value, int size, int color) {
+        TextView label = text(value, size, color, false);
+        label.setTypeface(Typeface.DEFAULT_BOLD);
+        label.setLetterSpacing(-.018f);
+        return label;
+    }
+
+    TextView numeric(String value, int size, int color, boolean strong) {
+        TextView label = strong ? bold(value, size, color) : text(value, size, color, false);
+        label.setFontFeatureSettings("tnum");
+        return label;
+    }
+
+    GradientDrawable chip(int color) {
+        // Keep the small rose percentage legible on a white surface.
+        return background((color & 0x00ffffff) | (dark ? 0x1f000000 : 0x16000000), 7, Color.TRANSPARENT);
     }
 
     TextView button(String value, int size, Runnable action) {
@@ -163,12 +181,13 @@ final class IslandUi {
                 super.onDraw(canvas);
                 canvas.save();
                 canvas.scale(getWidth() / 24f, getHeight() / 24f);
-                paint.setColor(isSelected() ? tabInk : dark ? accent : tabMuted);
+                paint.setColor(isSelected() ? tabInk : tabMuted);
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(1.65f);
+                paint.setStrokeWidth(isSelected() ? 2.1f : 1.7f);
                 paint.setStrokeCap(Paint.Cap.ROUND);
                 paint.setStrokeJoin(Paint.Join.ROUND);
                 if (icon == TabIcon.WATCHLIST) {
+                    if (isSelected()) paint.setStyle(Paint.Style.FILL);
                     path.reset();
                     path.moveTo(12, 3); path.lineTo(14.8f, 8.7f);
                     path.lineTo(21, 9.6f); path.lineTo(16.5f, 14);

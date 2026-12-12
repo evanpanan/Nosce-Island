@@ -13,6 +13,8 @@ struct ContentView: View {
     @AppStorage("appearanceV1") private var appearance = "dark"
     @State private var search = ""
     @State private var market = "All"
+    @State private var showSavedInMarkets = false
+    @State private var marketMatches: [Instrument] = []
     @AppStorage("marketSort") private var marketSort = MarketSort.marketCap
     @State private var rankings = MarketRankings.cached()
     @State private var checkingRankings = false
@@ -82,6 +84,9 @@ struct ContentView: View {
     }
     private var dashboard: some View {
         List {
+            watchlistBreadth
+                .listRowInsets(EdgeInsets(top: 4, leading: 18, bottom: 10, trailing: 18))
+                .listRowSeparator(.hidden).listRowBackground(Color.clear)
             if let version = softwareUpdate.newVersion, let url = softwareUpdate.releaseURL {
                 Link(destination: url) {
                     Label(tr("新版本 \(version)", "Update \(version) available"), systemImage: "arrow.down.circle")
@@ -94,21 +99,15 @@ struct ContentView: View {
                             .buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
                     }
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
-                    .listRowBackground(Color.clear)
+                    .listRowBackground(MarketPalette.surface)
+                    .listRowSeparatorTint(MarketPalette.rule)
                 }.onMove { commitMove(from: $0, to: $1) }
-            } header: {
-                HStack {
-                    Text(tr("我的自选", "Watchlist"))
-                    Spacer()
-                    Text("\(store.selected.count)")
-                }.font(.caption).foregroundStyle(.secondary)
-                    .padding(.horizontal, 4).textCase(nil)
             }
         }
         .listStyle(.plain).scrollContentBackground(.hidden)
-        .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle(tr("自选", "Watchlist"))
-        .navigationBarTitleDisplayMode(.large)
+        .background(MarketPalette.surface)
+        .navigationTitle("Nosce Island")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 HStack(spacing: 16) {
@@ -120,6 +119,24 @@ struct ContentView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { watchControls }
+    }
+    private var watchlistBreadth: some View {
+        // Reevaluate at actual quote expiry even when a connection falls silent.
+        let now = Date()
+        let moves = store.selected.compactMap { id -> (expiry: Date, up: Bool)? in
+            guard store.errors[id] == nil, let quote = store.quotes[id],
+                  let up = quote.breadthDirection(at: now) else { return nil }
+            return (quote.staleAt, up)
+        }
+        return TimelineView(.explicit([Date.distantPast] + moves.map(\.expiry).sorted())) { _ in
+            let current = Date()
+            let counts = moves.reduce(into: (up: 0, down: 0)) { counts, move in
+                guard move.expiry > current else { return }
+                if move.up { counts.up += 1 } else { counts.down += 1 }
+            }
+            MarketBreadthHeader(total: store.selected.count, rising: counts.up, falling: counts.down,
+                                redUp: store.redUp).equatable().id(language)
+        }
     }
     private var watchControls: some View {
         VStack(spacing: 8) {
@@ -143,18 +160,21 @@ struct ContentView: View {
                     if activityActionPending { ProgressView().tint(store.activityRunning ? Color.primary : (colorScheme == .light ? .white : .black)) }
                     else { Image(systemName: store.activityRunning ? "checkmark.circle.fill" : "waveform.path") }
                     Text(activityControlTitle)
-                }.font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12)
+                }.font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
             }
-            .buttonStyle(.borderedProminent)
-            .tint(store.activityRunning ? Color(uiColor: .tertiarySystemFill) : MarketPalette.accent)
-            .foregroundStyle(store.activityRunning ? Color.primary : (colorScheme == .light ? .white : .black))
-            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .buttonStyle(.plain)
+            .foregroundStyle(store.activityRunning ? MarketPalette.accent : (colorScheme == .light ? .white : .black))
+            .background(store.activityRunning ? MarketPalette.tint : MarketPalette.accent,
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .disabled(store.activityStarting || activityActionPending)
             if let activityError {
                 Text(activityError).font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-        }.padding(.horizontal, 20).padding(.vertical, 10).frame(maxWidth: .infinity).background(.regularMaterial)
+        }.padding(.horizontal, 18).padding(.vertical, 10).frame(maxWidth: .infinity)
+            .background(MarketPalette.surface)
+            .overlay(alignment: .top) { MarketPalette.rule.frame(height: 0.5) }
     }
 
     private var activityControlTitle: String {
@@ -185,8 +205,8 @@ struct ContentView: View {
             }
         }
     }
-    private func watchlistActions<Row: View>(_ item: Instrument, includeSaved: Bool = false, @ViewBuilder row: () -> Row) -> some View {
-        let ids = includeSaved ? store.selected : store.selected
+    private func watchlistActions<Row: View>(_ item: Instrument, @ViewBuilder row: () -> Row) -> some View {
+        let ids = store.selected
         return row()
             .moveDisabled(store.activityStarting)
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -211,18 +231,19 @@ struct ContentView: View {
             }
     }
     private func quoteIdentity(_ item: Instrument) -> some View {
-        HStack(spacing: 9) {
-            AssetLogo(item: item)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.symbol).font(.headline).lineLimit(1)
+        HStack(spacing: 12) {
+            AssetLogo(item: item, size: 36)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.symbol).font(.headline.bold()).foregroundStyle(MarketPalette.ink).lineLimit(1)
                 let quote = store.quotes[item.id]
                 Text(quote?.source ?? item.quoteSourceName)
-                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.caption).foregroundStyle(MarketPalette.muted).lineLimit(1)
                 TimelineView(.explicit([Date.distantPast] + (quote.map { [$0.staleAt] } ?? []))) { _ in
                     let health = QuoteHealth(quote: quote, at: Date(),
                                              reconnecting: store.errors[item.id] != nil)
                     if health != .current {
-                        Text(health.label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        Text(health.label).font(.caption2.weight(.medium))
+                            .foregroundStyle(MarketPalette.muted).lineLimit(1)
                     }
                 }
             }
@@ -230,12 +251,17 @@ struct ContentView: View {
     }
     private func quotePrice(_ item: Instrument) -> some View {
         let quote = store.quotes[item.id]
+        let priceColor = store.livePriceColor(for: item.id)
         return VStack(alignment: .trailing, spacing: 5) {
-            Text(quote?.formattedPrice ?? "—").font(.headline.monospacedDigit())
-                .foregroundStyle(store.livePriceColor(for: item.id)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(quote?.formattedPrice ?? "—").font(.title3.weight(.semibold).monospacedDigit())
+                .foregroundStyle(priceColor == .secondary ? MarketPalette.ink : priceColor)
+                .lineLimit(1).minimumScaleFactor(0.7)
             if let quote, quote.change != nil {
+                let tint = store.color(quote.change)
                 Text(quote.changeWithPeriod)
-                    .font(.caption.monospacedDigit()).foregroundStyle(store.color(quote.change))
+                    .font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(tint)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 7))
             }
         }
     }
@@ -248,8 +274,8 @@ struct ContentView: View {
             }
             VStack(alignment: .leading, spacing: 6) { quoteIdentity(item); quotePrice(item) }
         }
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
         .contentShape(Rectangle())
     }
     private func quoteNotes(_ quote: IslandQuote) -> String {
@@ -262,15 +288,23 @@ struct ContentView: View {
         List {
             marketPickerSection
             catalogStatusSection
-            selectedAssetsSection
+            if search.isEmpty && market == "All" { selectedAssetsSection }
             availableAssetsSection
         }
+        .listStyle(.plain).scrollContentBackground(.hidden)
+        .background(MarketPalette.surface)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             watchlistUndo.padding(.horizontal, 20)
         }
         .navigationTitle(tr("市场", "Markets"))
+        .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: tr("搜索代码或名称", "Symbol or name"))
         .scrollDismissesKeyboard(.interactively)
+        .onAppear(perform: filterMarkets)
+        .onChange(of: search) { _ in filterMarkets() }
+        .onChange(of: market) { _ in filterMarkets() }
+        .onChange(of: marketSort) { _ in filterMarkets() }
+        .onChange(of: store.catalog) { _ in filterMarkets() }
         .task(id: tab) {
             if tab == 1 { await refreshRankings() }
         }
@@ -286,21 +320,59 @@ struct ContentView: View {
         checkingRankings = true
         defer { checkingRankings = false }
         rankings = await MarketRankings.refresh(force: force)
+        filterMarkets()
         if !Task.isCancelled { checkedRankings = true }
     }
     private var marketPickerSection: some View {
-        Section {
-            Picker(tr("市场", "Market"), selection: $market) {
-                Text(tr("全部", "All")).tag("All")
-                Text(tr("加密", "Crypto")).tag("Crypto")
-                Text(tr("合约", "Perps")).tag("Contracts")
-                Text(tr("美股", "US")).tag("US")
-            }.pickerStyle(.segmented)
-            Picker(tr("排序", "Sort by"), selection: $marketSort) {
-                ForEach(MarketSort.allCases) { sort in Text(sort.label).tag(sort) }
-            }.pickerStyle(.segmented)
-        } footer: {
-            if marketSort == .marketCap { Text(tr("加密市值来源 · CoinLore", "Crypto market caps · CoinLore")) }
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                ForEach(["All", "Crypto", "Contracts", "US"], id: \.self) { key in
+                    let active = market == key
+                    Button { market = key } label: {
+                        Text(marketLabel(key)).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            .minimumScaleFactor(0.75).foregroundStyle(active ? MarketPalette.accent : MarketPalette.muted)
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                            .background(active ? MarketPalette.tint : Color.clear, in: Capsule())
+                            .padding(.vertical, 4).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                }
+            }
+            HStack(spacing: 14) {
+                ForEach(MarketSort.allCases) { sort in
+                    let active = marketSort == sort
+                    Button { marketSort = sort } label: {
+                        Text(sort.label).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                            .foregroundStyle(active ? MarketPalette.ink : MarketPalette.muted)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .overlay(alignment: .bottom) {
+                                if active { Capsule().fill(MarketPalette.accent).frame(height: 3) }
+                            }
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+                }
+                Spacer(minLength: 0)
+                if marketSort == .marketCap {
+                    let source = tr("加密市值来源 · CoinLore", "Crypto market caps · CoinLore")
+                    ViewThatFits(in: .horizontal) {
+                        Text(source).fixedSize()
+                        Text("CoinLore").lineLimit(1).minimumScaleFactor(0.75)
+                    }.font(.caption2).foregroundStyle(MarketPalette.muted).accessibilityLabel(source)
+                }
+            }
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparatorTint(MarketPalette.rule)
+        .listRowSeparator(.hidden, edges: .top)
+    }
+    private func marketLabel(_ key: String) -> String {
+        switch key {
+        case "Crypto": return tr("加密", "Crypto")
+        case "Contracts": return tr("合约", "Perps")
+        case "US": return tr("美股", "US")
+        case "All": return tr("全部", "All")
+        default: return key
         }
     }
     private var stockMarketIsEmpty: Bool { market == "US" && store.stockNotice == nil && !store.catalog.contains { $0.market == market } }
@@ -331,25 +403,45 @@ struct ContentView: View {
     }
     private var selectedAssetsSection: some View {
         Section {
-            ForEach(store.savedInstruments) { item in
-                watchlistActions(item, includeSaved: true) {
-                    assetTrendButton(item, saved: true)
-                }.padding(.vertical, 2)
-            }.onMove { commitMove(from: $0, to: $1) }
-        } header: { Text(tr("我的自选", "My watchlist") + " · \(store.selected.count)") }
-          footer: { Text(store.isPro ? tr("灵动岛与小组件按此顺序显示。", "The Island and widgets follow this order.") : tr("第一位显示在灵动岛和小号小组件。", "The first asset appears in the Island and small widget.")) }
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { showSavedInMarkets.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "star.fill").foregroundStyle(MarketPalette.accent)
+                    Text(tr("我的自选", "My watchlist")).foregroundStyle(MarketPalette.ink)
+                    Text(String(store.selected.count)).monospacedDigit().foregroundStyle(MarketPalette.muted)
+                    Spacer()
+                    Image(systemName: showSavedInMarkets ? "chevron.up" : "chevron.down")
+                        .font(.caption.weight(.semibold)).foregroundStyle(MarketPalette.muted)
+                }
+                .font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).listRowBackground(MarketPalette.surface)
+            .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
+            if showSavedInMarkets {
+                ForEach(store.savedInstruments) { item in
+                    watchlistActions(item) { assetTrendButton(item, saved: true) }
+                        .listRowBackground(MarketPalette.surface)
+                        .listRowSeparatorTint(MarketPalette.rule)
+                }.onMove { commitMove(from: $0, to: $1) }
+            }
+        } footer: {
+            if showSavedInMarkets {
+                Text(store.isPro ? tr("灵动岛与小组件按此顺序显示。", "The Island and widgets follow this order.") : tr("第一位显示在灵动岛和小号小组件。", "The first asset appears in the Island and small widget."))
+            }
+        }
     }
-    private var matchingAssets: [Instrument] {
-        guard rankings.hasValues(for: marketSort) else { return [] }
+    // Keep ranking work off the live quote path.
+    private func filterMarkets() {
+        guard rankings.hasValues(for: marketSort) else { marketMatches = []; return }
         let filtered = store.catalog.filter { item in
             guard market == "All" || item.market == market else { return false }
             return search.isEmpty || [item.id, item.symbol, item.name].joined(separator: " ").localizedCaseInsensitiveContains(search)
         }
-        return rankings.ordered(filtered, by: marketSort)
+        marketMatches = rankings.ordered(filtered, by: marketSort)
     }
     private var availableAssetsSection: some View {
-        let matches = matchingAssets
-        return Section(tr("市场", "Markets")) {
+        Section {
             if !rankings.hasValues(for: marketSort) {
                 if checkingRankings || !checkedRankings {
                     ProgressView(tr("正在加载排名…", "Loading rankings…"))
@@ -357,10 +449,16 @@ struct ContentView: View {
                     Text(tr("排名暂不可用", "Rankings are temporarily unavailable")).foregroundStyle(.secondary)
                     Button(tr("重试", "Retry")) { Task { await refreshRankings(force: true) } }
                 }
-            } else if matches.isEmpty {
+            } else if marketMatches.isEmpty {
                 if store.catalogLoading { ProgressView(tr("更新列表…", "Updating markets…")) }
                 else { emptySearchHint }
-            } else { ForEach(matches) { item in assetSelectionButton(item) } }
+            } else {
+                ForEach(marketMatches) { item in
+                    assetSelectionButton(item)
+                        .listRowBackground(MarketPalette.surface)
+                        .listRowSeparatorTint(MarketPalette.rule)
+                }
+            }
         }
     }
     private var emptySearchHint: some View {
@@ -371,21 +469,32 @@ struct ContentView: View {
         }.font(.subheadline)
     }
     private func assetDescription(_ item: Instrument) -> String {
-        [item.name == item.symbol ? "" : item.name, item.typeLabel, item.exchange].filter { !$0.isEmpty }.joined(separator: " · ")
+        let venue = item.exchange.isEmpty ? item.quoteSourceName : item.exchange
+        return [venue, item.name == item.symbol || item.name == item.id ? "" : item.name]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
     }
     private func assetTrendButton(_ item: Instrument, saved: Bool = false) -> some View {
         Button { detailInstrument = item } label: {
             HStack(spacing: 12) {
                 AssetLogo(item: item)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.symbol).font(.headline).foregroundStyle(.primary)
-                    Text(assetDescription(item)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    if !saved {
-                        Text(rankings.label(for: item, by: marketSort))
-                            .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(item.symbol).font(.headline).foregroundStyle(MarketPalette.ink)
+                            .lineLimit(1).minimumScaleFactor(0.78).layoutPriority(1)
+                        ViewThatFits(in: .horizontal) {
+                            Text(item.typeLabel).fixedSize()
+                            Text(marketLabel(item.market)).lineLimit(1)
+                        }
+                        .font(.caption2).foregroundStyle(MarketPalette.muted)
+                        .accessibilityLabel(item.typeLabel)
                     }
+                    Text(assetDescription(item)).font(.caption).foregroundStyle(MarketPalette.muted).lineLimit(2)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                if !saved {
+                    Text(rankings.label(for: item, by: marketSort))
+                        .font(.subheadline.weight(.medium).monospacedDigit()).foregroundStyle(MarketPalette.ink)
+                        .lineLimit(1).minimumScaleFactor(0.75).multilineTextAlignment(.trailing)
                 }
-                Spacer(minLength: 4)
             }.frame(minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
     }
@@ -394,8 +503,13 @@ struct ContentView: View {
         return HStack(spacing: 8) {
             assetTrendButton(item)
             Button { store.toggle(item) } label: {
-                Image(systemName: selected ? "checkmark.circle.fill" : "plus.circle")
+                Image(systemName: selected ? "checkmark" : "plus")
+                    .font(.system(size: 14, weight: .bold)).foregroundStyle(MarketPalette.accent)
+                    .frame(width: 30, height: 30)
+                    .background(selected ? MarketPalette.tint : Color.clear, in: Circle())
+                    .overlay { if !selected { Circle().stroke(MarketPalette.rule, lineWidth: 1) } }
                     .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }.buttonStyle(.borderless)
                 .disabled(store.activityStarting || (selected && store.selected.count == 1))
                 .accessibilityLabel(Text(item.symbol + (selected ? tr("，移除", ", remove") : tr("，添加", ", add"))))
@@ -437,21 +551,35 @@ struct ContentView: View {
         Form {
             membershipSection
             IslandBenefitSection(commerce: commerce)
+                .listRowBackground(MarketPalette.surface)
             Section(tr("外观", "Appearance")) {
-                Picker(tr("语言", "Language"), selection: $language) {
+                Picker(selection: $language) {
                     Text(tr("跟随系统", "System")).tag("system")
                     ForEach(IslandLanguage.options, id: \.id) { option in Text(option.name).tag(option.id) }
+                } label: {
+                    Label(tr("语言", "Language"), systemImage: "globe")
                 }
-                Picker(tr("主题", "Theme"), selection: $appearance) {
+                Picker(selection: $appearance) {
                     Text(tr("跟随系统", "System")).tag("system")
                     Text(tr("深色", "Dark")).tag("dark")
                     Text(tr("浅色", "Light")).tag("light")
+                } label: {
+                    Label(tr("主题", "Theme"), systemImage: "circle.lefthalf.filled")
                 }
-                Toggle(tr("红涨绿跌", "Red for gains"), isOn: $store.redUp).onChange(of: store.redUp) { value in
+                Toggle(isOn: $store.redUp) {
+                    Label {
+                        Text(tr("红涨绿跌", "Red for gains"))
+                    } icon: {
+                        HStack(spacing: 1) {
+                            Image(systemName: "arrow.up").foregroundStyle(store.color(1))
+                            Image(systemName: "arrow.down").foregroundStyle(store.color(-1))
+                        }.font(.caption.weight(.bold)).accessibilityHidden(true)
+                    }
+                }.onChange(of: store.redUp) { value in
                     UserDefaults.standard.set(value, forKey: "redUp")
                     Task { await store.updateActivity() }
                 }
-            }
+            }.listRowBackground(MarketPalette.surface)
             Section(tr("软件更新", "Software Update")) {
                 LabeledContent(tr("当前版本", "Installed version"), value: softwareUpdate.installedVersion)
                 Button {
@@ -476,16 +604,20 @@ struct ContentView: View {
                 if let url = softwareUpdate.releaseURL {
                     Link(url.host == "testflight.apple.com" ? "TestFlight" : "App Store", destination: url)
                 }
-            }
+            }.listRowBackground(MarketPalette.surface)
             Section {
                 NavigationLink { widgetHelp } label: { Label(tr("桌面小组件", "Home Screen widgets"), systemImage: "square.grid.2x2") }
                 NavigationLink { marketDetails } label: { Label(tr("行情与更新", "Market & updates"), systemImage: "waveform.path") }
                 NavigationLink { personalTesting } label: { Label(tr("美股个人测试", "Personal US testing"), systemImage: "person.crop.circle") }
                 NavigationLink { IslandFeedbackView() } label: { Label(tr("意见反馈", "Feedback"), systemImage: "bubble.left") }
                 NavigationLink { about } label: { Label(tr("关于", "About"), systemImage: "info.circle") }
-            }
+            }.listRowBackground(MarketPalette.surface)
         }
+        .scrollContentBackground(.hidden)
+        .background(MarketPalette.paper)
+        .foregroundStyle(MarketPalette.ink)
         .navigationTitle(tr("设置", "Settings"))
+        .navigationBarTitleDisplayMode(.inline)
         .task { await softwareUpdate.check() }
         .refreshable { await softwareUpdate.check(force: true) }
     }
@@ -493,16 +625,28 @@ struct ContentView: View {
         Section {
             Button { store.showPro = true } label: {
                 HStack(spacing: 14) {
-                    Image(systemName: "sparkles").font(.title3).foregroundStyle(MarketPalette.accent)
-                        .frame(width: 44, height: 44).background(MarketPalette.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+                    Image("WaveMark").resizable().scaledToFit()
+                        .frame(width: 44, height: 44).accessibilityHidden(true)
+                        .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(store.isPro ? "Nosce Island Pro" : tr("免费版", "Free")).font(.headline).foregroundStyle(.primary)
-                        Text(store.isPro ? tr("全尺寸小组件", "All widget sizes") : tr("查看 Pro 权益", "Explore Pro")).font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            Text("Nosce Island").font(.headline).foregroundStyle(.white)
+                            Text(store.isPro ? "Pro" : tr("免费版", "Free"))
+                                .font(.caption2.weight(.bold)).foregroundStyle(MarketPalette.mint)
+                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .background(MarketPalette.mint.opacity(0.13), in: Capsule())
+                        }
+                        Text(store.isPro ? tr("全尺寸小组件", "All widget sizes") : tr("查看 Pro 权益", "Explore Pro"))
+                            .font(.caption).foregroundStyle(.white.opacity(0.8))
                     }
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                }.padding(.vertical, 6).contentShape(Rectangle())
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        .foregroundStyle(MarketPalette.mint)
+                }.padding(.vertical, 8).contentShape(Rectangle())
             }.buttonStyle(.plain)
+                .listRowBackground(LinearGradient(colors: [Color(red: 0.045, green: 0.159, blue: 0.18),
+                                                           Color(red: 0.046, green: 0.295, blue: 0.276)],
+                                                  startPoint: .topLeading, endPoint: .bottomTrailing))
         }
     }
     private var widgetHelp: some View {
@@ -571,7 +715,7 @@ struct ProMembershipView: View {
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var store: MarketStore
     @EnvironmentObject private var commerce: CommerceStore
-    private var surface: Color { Color(uiColor: .secondarySystemGroupedBackground) }
+    private var surface: Color { MarketPalette.surface }
 
     var body: some View {
         NavigationStack {
@@ -583,7 +727,7 @@ struct ProMembershipView: View {
                     details
                 }.padding(24)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(MarketPalette.paper)
             .navigationTitle(tr("会员", "Membership"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done")) { dismiss() } } }
@@ -670,8 +814,9 @@ struct ProMembershipView: View {
 }
 
 /// Curated local marks: resolve by asset class, never guess a company from a domain.
-private struct AssetLogo: View {
+struct AssetLogo: View {
     let item: Instrument
+    var size: CGFloat = 32
     private var assetName: String? {
         let symbol = item.symbol.uppercased()
         if item.id.hasPrefix("stock:") || item.market == "US" {
@@ -692,11 +837,12 @@ private struct AssetLogo: View {
                 logo.resizable().scaledToFit().background(Color.white)
             } else {
                 ZStack {
-                    Circle().fill(Color(uiColor: .tertiarySystemFill))
-                    Text(String(item.symbol.prefix(3))).font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary).minimumScaleFactor(0.7).lineLimit(1).padding(3)
+                    Circle().fill(MarketPalette.tint)
+                    Text(String(item.symbol.prefix(3))).font(.system(size: size * 0.32, weight: .semibold))
+                        .foregroundStyle(MarketPalette.accent).minimumScaleFactor(0.7).lineLimit(1).padding(3)
                 }
             }
-        }.frame(width: 30, height: 30).clipShape(Circle()).accessibilityHidden(true)
+        }.frame(width: size, height: size).clipShape(Circle()).accessibilityHidden(true)
     }
 }
 
@@ -704,7 +850,6 @@ private struct IslandTabBar: View {
     @Binding var selection: Int
     @GestureState private var fingerX: CGFloat?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var scheme
 
     private var labels: [(String, String)] {
         [(tr("自选", "Watchlist"), "star"), (tr("市场", "Markets"), "chart.bar.xaxis"),
@@ -718,8 +863,8 @@ private struct IslandTabBar: View {
             let center = min(geometry.size.width - cell / 2, max(cell / 2, fingerX ?? settled))
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(scheme == .dark ? Color.white.opacity(0.13) : Color.black.opacity(0.075))
-                    .frame(width: cell - 8 + (fingerX == nil || reduceMotion ? 0 : 7), height: 45)
+                    .fill(MarketPalette.tint)
+                    .frame(width: cell - 8 + (fingerX == nil || reduceMotion ? 0 : 7), height: 48)
                     .position(x: center, y: geometry.size.height / 2)
                     .allowsHitTesting(false)
                 HStack(spacing: 0) {
@@ -727,10 +872,11 @@ private struct IslandTabBar: View {
                         let title = labels[index]
                         Button { selection = index } label: {
                             VStack(spacing: 3) {
-                                Image(systemName: title.1).font(.system(size: 16, weight: .semibold))
-                                Text(title.0).font(.caption2.weight(.medium)).lineLimit(1)
+                                Image(systemName: title.1).font(.system(size: 17, weight: .semibold))
+                                    .symbolVariant(selection == index ? .fill : .none)
+                                Text(title.0).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                             }
-                            .foregroundStyle(selection == index ? Color.primary : Color.secondary)
+                            .foregroundStyle(selection == index ? MarketPalette.accent : MarketPalette.muted)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .contentShape(Rectangle())
                         }
@@ -749,9 +895,10 @@ private struct IslandTabBar: View {
                 })
             .animation(reduceMotion || fingerX != nil ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: center)
         }
-        .frame(height: 51)
-        .padding(.horizontal, 18)
-        .padding(.bottom, 3)
-        .background(.regularMaterial)
+        .frame(height: 54)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 5)
+        .background(MarketPalette.surface)
+        .overlay(alignment: .top) { MarketPalette.rule.frame(height: 0.5) }
     }
 }

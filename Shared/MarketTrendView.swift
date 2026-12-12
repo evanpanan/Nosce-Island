@@ -7,6 +7,7 @@ struct MarketTrendView: View {
     var plotHeight: CGFloat? = 230
     var redUp = false
     var markQuote: IslandQuote?
+    private let sidebarVisible: Binding<Bool>?
     var onLatestTrade: ((String, MarketTrendPoint?) -> Void)?
     #if os(macOS)
     @AppStorage("mac.trendCandlesticks") private var candlesticks = false
@@ -35,13 +36,15 @@ struct MarketTrendView: View {
     var onInstrumentInfo: (() -> Void)?
 
     init(item: Instrument, plotHeight: CGFloat? = 230, redUp: Bool = false,
-         markQuote: IslandQuote? = nil, onLatestTrade: ((String, MarketTrendPoint?) -> Void)? = nil,
+         markQuote: IslandQuote? = nil, sidebarVisible: Binding<Bool>? = nil,
+         onLatestTrade: ((String, MarketTrendPoint?) -> Void)? = nil,
          onInstrumentInfo: (() -> Void)? = nil
     ) {
         self.item = item
         self.plotHeight = plotHeight
         self.redUp = redUp
         self.markQuote = markQuote
+        self.sidebarVisible = sidebarVisible
         self.onLatestTrade = onLatestTrade
         let defaults = UserDefaults.standard
         let savedPeriod = defaults.string(forKey: "chart.period." + item.id)
@@ -106,47 +109,104 @@ struct MarketTrendView: View {
     @ViewBuilder private var chartLayout: some View {
         #if os(iOS)
         mobileChart
-        #else
-        VStack(alignment: .leading, spacing: 15) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("\(marketName) 走势", "\(marketName) trend")).font(.title2.weight(.semibold))
-                    if let source = MarketTrendHistory.source(for: item.id) {
-                        Text(candleConnectionLost ? tr("正在重连", "Reconnecting") : historyCaption(source: source))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+        #elseif os(macOS)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                MacAssetLogo(item: item, size: 36)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(marketName).font(.system(size: 18, weight: .bold))
+                        .lineLimit(1).minimumScaleFactor(0.65)
+                    Text(item.quoteSourceName).font(.caption)
+                        .foregroundStyle(MarketPalette.muted).lineLimit(1)
                 }
-                #if os(macOS)
+                if let latest {
+                    Rectangle().fill(MarketPalette.rule).frame(width: 1, height: 32)
+                    tradeSummary(latest)
+                }
+                Spacer(minLength: 0)
                 if MarketTrendHistory.source(for: item.id) != nil {
-                    Spacer(minLength: 0)
-                    MacSegmentedPicker(title: tr("图表类型", "Chart type"), selection: $candlesticks, options: [
+                    IslandChoiceStrip(title: tr("图表类型", "Chart type"), selection: $candlesticks, options: [
                         (false, tr("折线", "Line")), (true, tr("K 线", "Candles"))
-                    ]).frame(width: 150)
+                    ]).frame(width: 128)
                 }
-                #endif
+                if let sidebarVisible {
+                    Button { sidebarVisible.wrappedValue.toggle() } label: {
+                        Image(systemName: "sidebar.right")
+                            .frame(width: 32, height: 32)
+                            .background(MarketPalette.paper, in: RoundedRectangle(cornerRadius: 9))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut("s", modifiers: [.control, .command])
+                    .accessibilityLabel(sidebarLabel)
+                    .help(sidebarLabel + "  ⌃⌘S")
+                }
             }
             if MarketTrendHistory.source(for: item.id) != nil {
                 HStack(spacing: 8) {
-                    #if os(macOS)
-                    MacSegmentedPicker(title: tr("时间范围", "Time range"), selection: rangeSelection,
-                                       options: MarketTrendRange.allCases.map { ($0, $0.label) })
-                        .frame(maxWidth: 430)
+                    intervalPicker.frame(maxWidth: 390)
+                    Spacer(minLength: 0)
                     if candlesticks {
                         indicatorMenu
                         drawingMenu
                     }
-                    #else
-                    Picker(tr("时间范围", "Time range"), selection: rangeSelection) {
-                        ForEach(MarketTrendRange.allCases) { option in Text(option.label).tag(option) }
-                    }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 430)
-                    #endif
                 }
-                chart()
+                chart(expanded: true)
             } else {
                 unavailableChart
             }
         }
+        .foregroundStyle(MarketPalette.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
+        #endif
+    }
+
+    private var sidebarLabel: String {
+        sidebarVisible?.wrappedValue == true ? tr("隐藏侧栏", "Hide sidebar") : tr("显示侧栏", "Show sidebar")
+    }
+
+    private var intervalPicker: some View {
+        IslandChoiceStrip(title: tr("时间范围", "Time range"), selection: rangeSelection,
+                          options: MarketTrendRange.allCases.map { ($0, $0.label) })
+    }
+
+    private var latest: MarketTrendPoint? {
+        guard case let .complete(history) = phase else { return nil }
+        return candlesticks ? history.last(where: { $0.candle != nil }) : history.last
+    }
+
+    private func tradeSummary(_ latest: MarketTrendPoint) -> some View {
+        let amount = latest.close.formatted(.number.precision(.significantDigits(1...8)).locale(locale))
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .center, spacing: 9) {
+                Text(amount + currencySuffix)
+                    .font(.system(size: tradeFont, weight: .bold, design: .rounded).monospacedDigit())
+                    .lineLimit(1).minimumScaleFactor(0.56)
+                    .foregroundStyle(MarketPalette.ink)
+                if let mark = markQuote, mark.id == item.id, !mark.isStale(at: Date()), mark.change != nil {
+                    let color = MarketPalette.price(mark.priceTone(redUp: redUp))
+                    Text(mark.changeWithPeriod)
+                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.72)
+                        .padding(.horizontal, 7).padding(.vertical, 4)
+                        .background(color.opacity(0.105), in: RoundedRectangle(cornerRadius: 7))
+                }
+            }
+            HStack(spacing: 5) {
+                Circle().fill(candleConnectionLost ? .orange : latest.isOpen() ? MarketPalette.accent : MarketPalette.muted)
+                    .frame(width: 6, height: 6).accessibilityHidden(true)
+                Text(candleConnectionLost ? tr("正在重连", "Reconnecting")
+                     : latest.isOpen() ? tr("最新成交价", "Last trade price") : tr("最近收盘", "Last close"))
+                    .lineLimit(1).font(.caption2).foregroundStyle(MarketPalette.muted)
+            }
+        }
+    }
+
+    private var tradeFont: CGFloat {
+        #if os(macOS)
+        23
+        #else
+        28
         #endif
     }
 
@@ -188,15 +248,6 @@ struct MarketTrendView: View {
     }
 
     #if os(iOS)
-    private var intervalPicker: some View {
-        Picker(tr("时间范围", "Time range"), selection: rangeSelection) {
-            ForEach(MarketTrendRange.allCases) { option in Text(option.label).tag(option) }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .frame(maxWidth: 430)
-    }
-
     private var chartScheme: ColorScheme {
         switch chartTheme {
         case "dark": return .dark
@@ -213,6 +264,7 @@ struct MarketTrendView: View {
                         .frame(width: 40, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel(tr("返回", "Back"))
+                AssetLogo(item: item, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.symbol).font(.headline).lineLimit(1)
                     Text(item.quoteSourceName).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
@@ -233,10 +285,12 @@ struct MarketTrendView: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 12)
-            mobileQuote.padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 9)
+            if let latest {
+                tradeSummary(latest).padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 9)
+            }
             Divider()
             if MarketTrendHistory.source(for: item.id) != nil {
-                HStack(spacing: 18) {
+                HStack(spacing: 10) {
                     indicatorMenu
                     drawingMenu
                     Spacer(minLength: 0)
@@ -252,32 +306,9 @@ struct MarketTrendView: View {
         }
         .padding(.top, 4)
         .padding(.bottom, 6)
-        .background((chartScheme == .dark ? Color(white: 0.07) : .white).ignoresSafeArea())
+        .foregroundStyle(MarketPalette.ink)
+        .background(MarketPalette.surface.ignoresSafeArea())
         .preferredColorScheme(chartScheme)
-    }
-
-    @ViewBuilder private var mobileQuote: some View {
-        let latest: MarketTrendPoint? = {
-            if case .complete(let history) = phase { return history.last }
-            return nil
-        }()
-        let amount = latest.map { $0.close.formatted(.number.precision(.significantDigits(1...8)).locale(locale)) + currencySuffix }
-        if let amount {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(amount)
-                    .font(.title2.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.65)
-                if let mark = markQuote, mark.id == item.id, !mark.isStale(at: Date()), mark.change != nil {
-                    Text(mark.changeWithPeriod)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(MarketPalette.price(IslandQuote.priceTone(change: mark.change, redUp: redUp),
-                                                           darkSurface: chartScheme == .dark))
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                }
-            }
-            Text(candleConnectionLost ? tr("正在重连", "Reconnecting")
-                 : latest?.isOpen() == true ? tr("最新成交价", "Last trade price") : tr("最近收盘", "Last close"))
-                .font(.caption2).foregroundStyle(.secondary)
-        }
     }
 
     #endif
@@ -380,14 +411,6 @@ struct MarketTrendView: View {
     }
     #endif
 
-    private func historyCaption(source: String) -> String {
-        #if os(macOS) || os(iOS)
-        return candlesticks ? tr("成交 K 线", "Trade candles") : tr("成交价格走势", "Traded prices")
-        #else
-        return source + " · " + tr("成交 K 线收盘价", "Historical traded closes")
-        #endif
-    }
-
     #if os(macOS) || os(iOS)
     private var indicators: Set<CandleIndicator> {
         #if os(iOS)
@@ -406,10 +429,8 @@ struct MarketTrendView: View {
                 Image(systemName: "chevron.down").font(.caption2)
             }
         }
+        .buttonStyle(ChartToolStyle(active: !indicators.isEmpty || indicatorMenuOpen))
         .fixedSize()
-        #if os(iOS)
-        .buttonStyle(.borderless)
-        #endif
         .popover(isPresented: $indicatorMenuOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(CandleIndicator.allCases) { indicator in
@@ -458,6 +479,7 @@ struct MarketTrendView: View {
         } label: {
             drawingLabel
         }
+        .buttonStyle(ChartToolStyle(active: drawing))
         .disabled(!chartReady)
         .fixedSize()
         .help(drawing ? tr("在图中点击两个点，或拖动画线", "Click two points or drag to draw")
@@ -485,6 +507,26 @@ struct MarketTrendView: View {
         }.frame(maxWidth: .infinity, minHeight: 200)
     }
 
+}
+
+private struct ChartToolStyle: ButtonStyle {
+    let active: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(active ? MarketPalette.accent : MarketPalette.ink)
+            .padding(.horizontal, 10)
+            .frame(height: 32)
+            .background(active ? MarketPalette.tint : MarketPalette.paper, in: RoundedRectangle(cornerRadius: 9))
+            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(active ? MarketPalette.accent.opacity(0.25) : MarketPalette.rule) }
+            .opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.68 : 1)
+            #if os(iOS)
+            .frame(minHeight: 44)
+            #endif
+            .contentShape(Rectangle())
+    }
 }
 
 private struct MarketTrendPlot: View {
@@ -519,7 +561,18 @@ private struct MarketTrendPlot: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
+            #if os(macOS)
+            HStack(spacing: 8) {
+                if let hovered { readout(hovered) }
+                else {
+                    Text(first.time.formatted(date: .abbreviated, time: .shortened) + " – " +
+                         min(last.time, Date()).formatted(date: .abbreviated, time: .shortened))
+                        .font(.caption.monospacedDigit()).foregroundStyle(MarketPalette.muted)
+                }
+            }.frame(height: 24)
+            #else
             readout(hovered ?? last)
+            #endif
             #if os(macOS) || os(iOS)
             chart.chartOverlay { proxy in
                 GeometryReader { geometry in
@@ -609,6 +662,26 @@ private struct MarketTrendPlot: View {
         .chartXScale(domain: xDomain)
         #endif
         .chartYScale(domain: yDomain)
+        .chartBackground { proxy in
+            GeometryReader { geometry in
+                let frame = geometry[proxy.plotAreaFrame]
+                Path { area in
+                    area.move(to: CGPoint(x: frame.minX, y: frame.maxY))
+                    for point in points {
+                        if let position = proxy.position(for: (x: point.time, y: point.close)) {
+                            area.addLine(to: CGPoint(x: frame.minX + position.x, y: frame.minY + position.y))
+                        }
+                    }
+                    if let x = proxy.position(forX: last.time) {
+                        area.addLine(to: CGPoint(x: frame.minX + x, y: frame.maxY))
+                    }
+                    area.closeSubpath()
+                }
+                .fill(LinearGradient(colors: [MarketPalette.accent.opacity(0.18), MarketPalette.accent.opacity(0.005)],
+                                     startPoint: .top, endPoint: .bottom))
+                .allowsHitTesting(false)
+            }
+        }
         .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) }
         .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
         .frame(height: plotHeight)
@@ -616,9 +689,9 @@ private struct MarketTrendPlot: View {
     }
 
     private func readout(_ point: MarketTrendPoint) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
+        HStack(spacing: 10) {
             Text(price(point.close) + currencySuffix)
-                .font(.title2.monospacedDigit().weight(.semibold))
+                .font(.headline.monospacedDigit().weight(.semibold))
             Text(point.isOpen() ? tr("当前 K 线 · 最新成交价", "Current candle · latest trade")
                  : (hovered != nil ? tr("收盘时间", "Close time") : tr("最近收盘", "Latest close"))
                      + " · " + point.time.formatted(date: .abbreviated, time: .shortened))

@@ -4,7 +4,10 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -22,6 +25,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class SettingsPanel extends ScrollView {
+    private enum Section { BENEFITS, OVERLAY, APPEARANCE, TOOLS }
     private final MainActivity activity;
     private final SharedPreferences options;
     private final IslandUi ui;
@@ -52,10 +56,10 @@ final class SettingsPanel extends ScrollView {
         body.setPadding(0, 0, 0, dp(12));
         addView(body);
 
-        benefitRows = group(body, tr("高级权益"));
+        benefitRows = group(body, tr("高级权益"), Section.BENEFITS);
         renderBenefits();
 
-        LinearLayout floating = group(body, IslandLanguage.text(activity, "悬浮卡片"));
+        LinearLayout floating = group(body, tr("悬浮卡片"), Section.OVERLAY);
         floatingSwitch = addSwitch(floating, IslandLanguage.text(activity, "显示悬浮卡片"), DisplayOptions.overlayEnabled(activity) && Settings.canDrawOverlays(activity));
         floatingSwitch.setOnCheckedChangeListener((button, visible) -> {
             if (updatingSwitch) return;
@@ -86,7 +90,9 @@ final class SettingsPanel extends ScrollView {
         LinearLayout sliderHeader = ui.row();
         TextView opacityLabel = ui.text(IslandLanguage.text(activity, "不透明度"), 15, ui.ink, false);
         sliderHeader.addView(opacityLabel, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView opacityValue = ui.text(DisplayOptions.opacity(activity) + "%", 13, ui.secondary, true);
+        TextView opacityValue = ui.numeric(DisplayOptions.opacity(activity) + "%", 13, ui.accent, true);
+        opacityValue.setPadding(dp(8), dp(3), dp(8), dp(3));
+        opacityValue.setBackground(ui.chip(ui.accent));
         sliderHeader.addView(opacityValue);
         ui.add(floating, sliderHeader, 12);
         SeekBar opacity = new SeekBar(activity);
@@ -106,7 +112,7 @@ final class SettingsPanel extends ScrollView {
         });
         floating.addView(opacity, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout appearance = group(body, IslandLanguage.text(activity, "行情外观"));
+        LinearLayout appearance = group(body, tr("行情外观"), Section.APPEARANCE);
         addAction(appearance, IslandLanguage.text(activity, "外观"), ui.text(modeLabel(), 13, ui.secondary, false), this::chooseAppearance);
         divider(appearance);
         addAction(appearance, IslandLanguage.text(activity, "语言"), ui.text(languageLabel(), 13, ui.secondary, false),
@@ -118,7 +124,7 @@ final class SettingsPanel extends ScrollView {
             WatchWidget.renderAll(activity);
         });
 
-        LinearLayout tools = group(body, IslandLanguage.text(activity, "桌面与更新"));
+        LinearLayout tools = group(body, tr("桌面与更新"), Section.TOOLS);
         addAction(tools, IslandLanguage.text(activity, "添加桌面小组件"), null, () -> WidgetSetup.show(activity));
         divider(tools);
         updateVersion = ui.text("", 12, ui.secondary, false);
@@ -135,7 +141,7 @@ final class SettingsPanel extends ScrollView {
         String available = AndroidUpdates.availableVersion(activity);
         updateVersion.setText(available == null ? AndroidUpdates.versionName(activity) : available);
         updateVersion.setContentDescription(available == null ? null : tr("发现新版本 ") + available);
-        GradientDrawable dot = available == null ? null : ui.background(ui.dark ? 0xffee8c93 : 0xffab3d45, 7, Color.TRANSPARENT);
+        GradientDrawable dot = available == null ? null : ui.background(ui.dark ? 0xffff718a : 0xffc63755, 7, Color.TRANSPARENT);
         if (dot != null) dot.setBounds(0, 0, dp(7), dp(7));
         updateVersion.setCompoundDrawablesRelative(dot, null, null, null);
         updateVersion.setCompoundDrawablePadding(dp(6));
@@ -414,7 +420,8 @@ final class SettingsPanel extends ScrollView {
         control.setText(title);
         control.setTextSize(15);
         control.setTextColor(ui.ink);
-        control.setMinHeight(dp(49));
+        control.setMinHeight(dp(51));
+        control.setSwitchPadding(dp(12));
         control.setChecked(value);
         parent.addView(control, new LinearLayout.LayoutParams(-1, -2));
         return control;
@@ -422,33 +429,86 @@ final class SettingsPanel extends ScrollView {
 
     private void addAction(LinearLayout parent, String title, TextView value, Runnable action) {
         LinearLayout entry = ui.row();
-        entry.setMinimumHeight(dp(49));
+        entry.setMinimumHeight(dp(51));
         entry.setBackground(ui.interactive(Color.TRANSPARENT, 9, Color.TRANSPARENT));
         entry.setOnClickListener(view -> action.run());
         entry.addView(ui.text(title, 15, ui.ink, false), new LinearLayout.LayoutParams(0, -2, 1));
-        if (value != null) entry.addView(value);
-        TextView arrow = ui.text("›", 21, ui.accent, false);
+        if (value != null) {
+            value.setMaxWidth(dp(135));
+            value.setPadding(dp(5), 0, 0, 0);
+            entry.addView(value);
+        }
+        TextView arrow = ui.text("›", 21, ui.secondary, false);
         arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         arrow.setPadding(dp(9), 0, 0, 0);
         entry.addView(arrow);
         parent.addView(entry, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private LinearLayout group(LinearLayout body, String title) {
-        TextView heading = ui.text(title, 13, ui.secondary, true);
+    private LinearLayout group(LinearLayout body, String title, Section section) {
+        LinearLayout header = ui.row();
+        header.setPadding(dp(4), 0, 0, 0);
+        View icon = sectionIcon(section);
+        header.addView(icon, new LinearLayout.LayoutParams(dp(18), dp(18)));
+        TextView heading = ui.bold(title, 14, ui.ink);
+        heading.setPadding(dp(7), 0, 0, 0);
         if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
-        ui.add(body, heading, 17);
+        header.addView(heading);
+        ui.add(body, header, 19);
         LinearLayout group = ui.column();
-        group.setPadding(dp(13), dp(1), dp(13), dp(1));
-        group.setBackground(ui.background(ui.surface, 17, ui.border));
-        ui.add(body, group, 6);
+        group.setPadding(dp(15), dp(3), dp(15), dp(3));
+        group.setBackground(ui.background(ui.surface, 16, Color.TRANSPARENT));
+        ui.add(body, group, 8);
         return group;
+    }
+
+    private View sectionIcon(Section section) {
+        return new View(activity) {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Path path = new Path();
+            @Override protected void onDraw(Canvas canvas) {
+                canvas.save();
+                canvas.scale(getWidth() / 24f, getHeight() / 24f);
+                paint.setColor(ui.accent);
+                paint.setStrokeWidth(2);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeJoin(Paint.Join.ROUND);
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                switch (section) {
+                    case BENEFITS:
+                        path.reset();
+                        path.moveTo(2, 9); path.lineTo(7, 3); path.lineTo(17, 3);
+                        path.lineTo(22, 9); path.lineTo(12, 21); path.close();
+                        canvas.drawPath(path, paint);
+                        canvas.drawLine(2, 9, 22, 9, paint);
+                        break;
+                    case OVERLAY:
+                        canvas.drawRoundRect(2, 4, 22, 20, 3, 3, paint);
+                        paint.setStyle(Paint.Style.FILL);
+                        canvas.drawRoundRect(11, 11, 19, 17, 1, 1, paint);
+                        break;
+                    case APPEARANCE:
+                        canvas.drawCircle(12, 12, 9, paint);
+                        paint.setStyle(Paint.Style.FILL);
+                        canvas.drawArc(3, 3, 21, 21, -90, 180, true, paint);
+                        break;
+                    case TOOLS:
+                        for (int x = 3; x <= 14; x += 11) {
+                            for (int y = 3; y <= 14; y += 11) {
+                                canvas.drawRoundRect(x, y, x + 7, y + 7, 1.5f, 1.5f, paint);
+                            }
+                        }
+                        break;
+                }
+                canvas.restore();
+            }
+        };
     }
 
     private void divider(LinearLayout group) {
         View divider = new View(activity);
         divider.setBackgroundColor(ui.border);
-        group.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+        group.addView(divider, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1) / 2)));
     }
 
     private int dp(int value) { return ui.dp(value); }

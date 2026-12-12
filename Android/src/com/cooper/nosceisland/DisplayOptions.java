@@ -65,7 +65,7 @@ final class DisplayOptions {
         if (change == null || change == 0) return neutral;
         boolean upIsRed = settings(context).getBoolean(RED_UP, false);
         boolean red = upIsRed == (change > 0);
-        if (red) return dark ? 0xffff777e : 0xffa7474b;
-        return dark ? 0xff45cf88 : 0xff23775c;
+        if (red) return dark ? 0xffff718a : 0xffc63755;
+        return dark ? 0xff52e0b1 : 0xff007960;
     }
 }

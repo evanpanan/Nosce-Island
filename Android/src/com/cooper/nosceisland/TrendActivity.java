@@ -11,7 +11,10 @@ import android.graphics.DashPathEffect;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.ShapeDrawable;
+import android.graphics.drawable.shapes.PathShape;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -52,7 +55,7 @@ public final class TrendActivity extends Activity {
     private static final String CHART_THEME = "chart_theme";
     private static final long REFRESH_MS = 3_000;
     private static final long CANDLE_REFRESH_MS = 2_000;
-    private static final int PRICE_BADGE_WIDTH = 68;
+    private static final int PRICE_BADGE_WIDTH = 70;
     private static final int TD_STUDY = 1 << 4;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService quoteWorker = Executors.newSingleThreadExecutor();
@@ -86,6 +89,8 @@ public final class TrendActivity extends Activity {
     private int studiesMask;
     private final TextView[] candleValues = new TextView[4];
     private final TextView[] candleLabels = new TextView[4];
+    private CandleRange candleRange;
+    private int liveColor, captionColor;
     private Context localized;
     private List<MarketData.TrendPoint> history;
     private ProgressBar progress;
@@ -221,17 +226,17 @@ public final class TrendActivity extends Activity {
         }
 
         LinearLayout header = ui.row();
-        backControl = ui.button("‹", 25, this::finish);
+        backControl = ui.button("", 16, this::finish);
         backControl.setContentDescription(IslandLanguage.text(this, "返回"));
         header.addView(backControl);
         assetHeading = ui.row();
         LinearLayout identity = ui.column();
         identity.setPadding(ui.dp(8), 0, ui.dp(4), 0);
-        title = ui.text("", 18, ui.ink, true);
+        title = ui.bold("", 18, ui.ink);
         title.setSingleLine(true);
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         identity.addView(title);
-        source = ui.text("", 10, ui.secondary, false);
+        source = ui.text("", 11, ui.secondary, false);
         identity.addView(source);
         assetHeading.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
         header.addView(assetHeading, new LinearLayout.LayoutParams(0, -2, 1));
@@ -240,30 +245,35 @@ public final class TrendActivity extends Activity {
         column.addView(header);
 
         LinearLayout quoteRow = ui.row();
-        amount = ui.text("—", 26, ui.ink, true);
-        amount.setSingleLine(true);
-        amount.setAutoSizeTextTypeUniformWithConfiguration(16, 26, 1, TypedValue.COMPLEX_UNIT_SP);
+        amount = ui.numeric("—", 31, ui.ink, true);
+        amount.setMaxLines(1);
+        amount.setIncludeFontPadding(false);
+        amount.setAutoSizeTextTypeUniformWithConfiguration(13, 31, 1, TypedValue.COMPLEX_UNIT_SP);
         quoteRow.addView(amount, new LinearLayout.LayoutParams(0, -2, 1));
-        dailyChange = ui.text("", 13, ui.secondary, true);
+        dailyChange = ui.numeric("", 13, ui.secondary, true);
+        dailyChange.setPadding(ui.dp(9), ui.dp(4), ui.dp(9), ui.dp(4));
+        dailyChange.setVisibility(View.GONE);
         quoteRow.addView(dailyChange);
-        ui.add(column, quoteRow, 5);
-        summary = ui.text("", 11, ui.secondary, false);
-        summary.setSingleLine(true);
-        column.addView(summary);
+        ui.add(column, quoteRow, 7);
 
         LinearLayout tools = ui.row();
-        studyControl = ui.button(IslandLanguage.text(this, "指标"), 13, this::chooseStudies);
+        summary = ui.numeric("", 12, ui.secondary, false);
+        summary.setMaxLines(2);
+        summary.setCompoundDrawablePadding(ui.dp(5));
+        summary.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+        tools.addView(summary, new LinearLayout.LayoutParams(0, -2, 1));
+        studyControl = ui.button(IslandLanguage.text(this, "指标"), 12, this::chooseStudies);
         tools.addView(studyControl);
-        drawControl = ui.button(IslandLanguage.text(this, "画线"), 13, () -> setDrawing(!drawing));
+        drawControl = ui.button(IslandLanguage.text(this, "画线"), 12, () -> setDrawing(!drawing));
         tools.addView(drawControl);
-        deleteLineControl = ui.button(IslandLanguage.text(this, "删除"), 13, () -> plot.deleteSelectedLine());
+        deleteLineControl = ui.button("", 12, () -> plot.deleteSelectedLine());
         deleteLineControl.setContentDescription(IslandLanguage.text(this, "删除趋势线"));
         deleteLineControl.setVisibility(View.GONE);
         tools.addView(deleteLineControl);
-        ui.add(column, tools, 5);
+        column.addView(tools);
 
         periods = ui.row();
-        periods.setPadding(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2));
+        periods.setPadding(ui.dp(3), 0, ui.dp(3), 0);
         for (MarketData.TrendRange option : MarketData.TrendRange.values()) {
             TextView control = ui.button(IslandLanguage.text(this, option.title), 12, () -> {
                 if (option != range) {
@@ -273,27 +283,16 @@ public final class TrendActivity extends Activity {
             });
             control.setPadding(ui.dp(2), 0, ui.dp(2), 0);
             control.setMinWidth(0);
-            control.setMinHeight(ui.dp(32));
+            control.setMaxLines(1);
+            control.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, TypedValue.COMPLEX_UNIT_SP);
             rangeControls[option.ordinal()] = control;
-            periods.addView(control, new LinearLayout.LayoutParams(0, -2, 1));
+            periods.addView(control, new LinearLayout.LayoutParams(0, ui.dp(40), 1));
         }
-        column.addView(periods);
+        ui.add(column, periods, 3);
 
-        candleReadout = ui.row();
-        int[] fields = {R.string.trend_open, R.string.trend_high, R.string.trend_low, R.string.trend_close};
-        for (int i = 0; i < fields.length; i++) {
-            LinearLayout values = ui.column();
-            candleLabels[i] = ui.text(localized.getString(fields[i]), 10, ui.secondary, false);
-            values.addView(candleLabels[i]);
-            TextView value = ui.text("", 12, ui.ink, true);
-            value.setSingleLine(true);
-            value.setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP);
-            values.addView(value, new LinearLayout.LayoutParams(-1, -2));
-            candleValues[i] = value;
-            candleReadout.addView(values, new LinearLayout.LayoutParams(0, -2, 1));
-        }
+        candleReadout = createCandleReadout();
         candleReadout.setVisibility(View.GONE);
-        ui.add(column, candleReadout, 8);
+        ui.add(column, candleReadout, 10);
 
         progress = new ProgressBar(this);
         LinearLayout.LayoutParams loading = new LinearLayout.LayoutParams(ui.dp(26), ui.dp(26));
@@ -305,35 +304,40 @@ public final class TrendActivity extends Activity {
         ui.add(column, retry, 12);
 
         chartFrame = new FrameLayout(this);
-        chartFrame.setMinimumHeight(ui.dp(180));
+        // Keep the price pane usable when both lower studies and TD are visible.
+        chartFrame.setMinimumHeight(ui.dp(240));
         plot = new Plot();
         chartFrame.addView(plot, new FrameLayout.LayoutParams(-1, -1));
         latestBadge = ui.column();
         latestBadge.setGravity(Gravity.CENTER);
         latestBadge.setPadding(ui.dp(3), 0, ui.dp(3), 0);
-        latestPrice = ui.text("", 11, ui.ink, true);
-        latestPrice.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        latestPrice.setSingleLine(true);
+        latestPrice = ui.numeric("", 12, ui.ink, true);
+        latestPrice.setMaxLines(1);
+        latestPrice.setIncludeFontPadding(false);
         latestPrice.setGravity(Gravity.CENTER);
-        latestPrice.setAutoSizeTextTypeUniformWithConfiguration(8, 11, 1, TypedValue.COMPLEX_UNIT_SP);
+        latestPrice.setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP);
         latestBadge.addView(latestPrice, new LinearLayout.LayoutParams(-1, ui.dp(16)));
-        candleCountdown = ui.text("", 10, ui.secondary, false);
-        candleCountdown.setTypeface(Typeface.MONOSPACE);
+        candleCountdown = ui.numeric("", 10, ui.secondary, false);
+        candleCountdown.setMaxLines(1);
+        candleCountdown.setIncludeFontPadding(false);
+        candleCountdown.setAutoSizeTextTypeUniformWithConfiguration(8, 10, 1, TypedValue.COMPLEX_UNIT_SP);
         candleCountdown.setGravity(Gravity.CENTER);
-        latestBadge.addView(candleCountdown);
+        latestBadge.addView(candleCountdown, new LinearLayout.LayoutParams(-1, ui.dp(14)));
         FrameLayout.LayoutParams priceBadge = new FrameLayout.LayoutParams(ui.dp(PRICE_BADGE_WIDTH), ui.dp(34), Gravity.TOP | Gravity.END);
         priceBadge.setMarginEnd(ui.dp(5));
+        // Measure the badge in the first layout, even before the first trade.
+        // A GONE child made visible during Plot.onSizeChanged can have zero bounds.
         chartFrame.addView(latestBadge, priceBadge);
-        latestBadge.setVisibility(View.GONE);
-        cursorTime = ui.text("", 10, ui.ink, true);
+        latestBadge.setVisibility(View.INVISIBLE);
+        cursorTime = ui.numeric("", 10, ui.ink, true);
         cursorTime.setGravity(Gravity.CENTER);
         cursorTime.setSingleLine(true);
         cursorTime.setVisibility(View.GONE);
         chartFrame.addView(cursorTime, new FrameLayout.LayoutParams(ui.dp(106), ui.dp(18), Gravity.BOTTOM | Gravity.LEFT));
         column.addView(chartFrame, new LinearLayout.LayoutParams(-1, 0, 1));
         datesRow = ui.row();
-        startDate = ui.text("", 10, ui.secondary, false);
-        endDate = ui.text("", 10, ui.secondary, false);
+        startDate = ui.numeric("", 11, ui.secondary, false);
+        endDate = ui.numeric("", 11, ui.secondary, false);
         endDate.setGravity(Gravity.END);
         datesRow.addView(startDate, new LinearLayout.LayoutParams(0, -2, 1));
         datesRow.addView(endDate, new LinearLayout.LayoutParams(0, -2, 1));
@@ -342,10 +346,81 @@ public final class TrendActivity extends Activity {
             View row = column.getChildAt(index);
             if (row == chartFrame || row == progress) continue;
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) row.getLayoutParams();
-            params.leftMargin = params.rightMargin = ui.dp(10);
+            params.leftMargin = params.rightMargin = ui.dp(row == header ? 4 : 14);
             row.setLayoutParams(params);
         }
         return scroll;
+    }
+
+    private LinearLayout createCandleReadout() {
+        LinearLayout readout = ui.column();
+        LinearLayout labels = ui.row(), values = ui.row(), bounds = ui.row();
+        readout.addView(labels);
+        readout.addView(values);
+        readout.setPadding(0, 0, 0, ui.dp(5));
+        int[] fields = {R.string.trend_open, R.string.trend_low, R.string.trend_high, R.string.trend_close};
+        for (int i = 0; i < fields.length; i++) {
+            int alignment = i < 2 ? Gravity.START : Gravity.END;
+            TextView label = ui.text(localized.getString(fields[i]), 11, ui.secondary, false);
+            label.setGravity(alignment);
+            label.setMaxLines(1);
+            label.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, TypedValue.COMPLEX_UNIT_SP);
+            candleLabels[i] = label;
+            TextView value = ui.numeric("", 13, ui.ink, true);
+            value.setGravity(alignment);
+            value.setMaxLines(1);
+            value.setAutoSizeTextTypeUniformWithConfiguration(8, 13, 1, TypedValue.COMPLEX_UNIT_SP);
+            value.setPadding(i == 3 ? ui.dp(4) : 0, 0, i == 0 ? ui.dp(4) : 0, 0);
+            values.addView(value, new LinearLayout.LayoutParams(0, -2, 1));
+            candleValues[i] = value;
+        }
+        candleRange = new CandleRange();
+        bounds.addView(candleLabels[1]);
+        bounds.addView(candleRange, new LinearLayout.LayoutParams(0, ui.dp(14), 1));
+        bounds.addView(candleLabels[2]);
+        labels.addView(candleLabels[0], new LinearLayout.LayoutParams(0, -2, 1));
+        labels.addView(bounds, new LinearLayout.LayoutParams(0, -2, 2));
+        labels.addView(candleLabels[3], new LinearLayout.LayoutParams(0, -2, 1));
+        return readout;
+    }
+
+    /** Price location within the displayed candle. The thin tick marks the open. */
+    private final class CandleRange extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float open, close;
+        private int color;
+
+        CandleRange() {
+            super(TrendActivity.this);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        void update(MarketData.TrendPoint point, int tone) {
+            double span = point.high - point.low;
+            open = span > 0 ? (float) ((point.open - point.low) / span) : .5f;
+            close = span > 0 ? (float) ((point.close - point.low) / span) : .5f;
+            color = tone;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float left = ui.dp(10), width = getWidth() - 2 * left, y = getHeight() / 2f;
+            if (width < ui.dp(12)) return;
+            float from = left + width * open, to = left + width * close;
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(ui.dp(3));
+            paint.setColor(ui.border);
+            canvas.drawLine(left, y, left + width, y, paint);
+            paint.setColor(color);
+            canvas.drawLine(from, y, to, y, paint);
+            paint.setStrokeWidth(ui.dp(1));
+            paint.setColor(ui.secondary);
+            canvas.drawLine(from, y - ui.dp(3), from, y + ui.dp(3), paint);
+            paint.setColor(chartBackground());
+            canvas.drawCircle(to, y, ui.dp(5), paint);
+            paint.setColor(color);
+            canvas.drawCircle(to, y, ui.dp(3), paint);
+        }
     }
 
     private void applyChartPadding(int left, int top, int right, int bottom) {
@@ -360,31 +435,29 @@ public final class TrendActivity extends Activity {
         applyChartTheme();
     }
 
-    private int chartBackground() { return ui.dark ? 0xff121416 : Color.WHITE; }
+    private int chartBackground() { return ui.dark ? ui.paper : ui.surface; }
 
     private void applyChartTheme() {
         scroll.setBackgroundColor(chartBackground());
+        plot.applyPalette();
         title.setTextColor(ui.ink);
         amount.setTextColor(ui.ink);
-        latestBadge.setBackground(ui.background(ui.dark ? 0xf3242e2b : 0xf3edf7f2, 5, ui.accent));
-        latestPrice.setTextColor(ui.ink);
-        candleCountdown.setTextColor(ui.secondary);
-        cursorTime.setTextColor(ui.ink);
-        cursorTime.setBackground(ui.background(ui.dark ? 0xf3242e2b : 0xf3edf7f2, 4, ui.border));
-        for (TextView label : new TextView[]{source, summary, dailyChange, startDate, endDate}) label.setTextColor(ui.secondary);
+        latestPrice.setTextColor(chartBackground());
+        candleCountdown.setTextColor(chartBackground());
+        cursorTime.setTextColor(chartBackground());
+        cursorTime.setBackground(ui.background(ui.ink, 5, Color.TRANSPARENT));
+        for (TextView label : new TextView[]{source, summary, startDate, endDate}) label.setTextColor(ui.secondary);
         for (TextView label : candleLabels) label.setTextColor(ui.secondary);
         for (TextView value : candleValues) value.setTextColor(ui.ink);
-        for (TextView button : new TextView[]{backControl, themeControl, studyControl, deleteLineControl, retry}) {
-            styleSelector(button, false);
-        }
-        styleSelector(drawControl, drawing);
-        periods.setBackground(ui.background(ui.surface, 12, ui.border));
+        themeControl.setContentDescription(IslandLanguage.text(this, ui.dark ? "切换浅色图表" : "切换深色图表"));
+        styleTools();
+        retry.setBackground(ui.interactive(ui.tint, 10, Color.TRANSPARENT));
+        retry.setTextColor(ui.accent);
+        periods.setBackground(ui.background(ui.dark ? ui.surface : ui.paper, 12, Color.TRANSPARENT));
         for (MarketData.TrendRange option : MarketData.TrendRange.values()) {
             styleSelector(rangeControls[option.ordinal()], option == range);
         }
-        themeControl.setText(ui.dark ? "☀" : "☾");
-        themeControl.setContentDescription(IslandLanguage.text(this, ui.dark ? "切换浅色图表" : "切换深色图表"));
-        if (!plot.points.isEmpty()) plot.select(plot.selected);
+        if (history != null && !plot.points.isEmpty()) plot.select(plot.selected);
         getWindow().getDecorView().setSystemUiVisibility(ui.dark ? 0
                 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         plot.invalidate();
@@ -393,7 +466,7 @@ public final class TrendActivity extends Activity {
     private void showAsset() {
         MarketData.Asset asset = new MarketData.Asset(id);
         if (badge != null) assetHeading.removeView(badge);
-        badge = ui.coin(asset, 30);
+        badge = ui.coin(asset, 32);
         assetHeading.addView(badge, 0);
         title.setText(asset.symbol);
         source.setText(MarketData.isBinance(id) ? "Binance Futures" : "Hyperliquid");
@@ -410,15 +483,112 @@ public final class TrendActivity extends Activity {
                 .setMultiChoiceItems(labels, selections, (dialog, which, checked) -> {
                     studiesMask = checked ? studiesMask | 1 << which : studiesMask & ~(1 << which);
                     DisplayOptions.settings(this).edit().putInt("chart_studies/" + id, studiesMask).apply();
+                    styleTools();
                     if (history != null) showHistory(plot.selected < 0 ? -1 : plot.points.get(plot.selected).time, true);
                 })
                 .setPositiveButton(android.R.string.ok, null).show();
     }
 
+    private void styleTools() {
+        Path back = new Path();
+        back.moveTo(15, 5);
+        back.lineTo(8, 12);
+        back.lineTo(15, 19);
+        toolIcon(backControl, back, 22, ui.ink, false);
+
+        Path theme = new Path();
+        if (ui.dark) {
+            theme.addCircle(12, 12, 4.5f, Path.Direction.CW);
+            for (int ray = 0; ray < 8; ray++) {
+                double angle = ray * Math.PI / 4;
+                float x = (float) Math.cos(angle), y = (float) Math.sin(angle);
+                theme.moveTo(12 + x * 8, 12 + y * 8);
+                theme.lineTo(12 + x * 10, 12 + y * 10);
+            }
+        } else {
+            theme.moveTo(9, 3);
+            theme.cubicTo(6, 11, 13, 18, 21, 15);
+            theme.cubicTo(18, 24, 4, 23, 3, 13);
+            theme.quadTo(2.5f, 6, 9, 3);
+        }
+        toolIcon(themeControl, theme, 20, ui.ink, false);
+
+        Path indicators = new Path();
+        indicators.moveTo(3, 20);
+        indicators.lineTo(21, 20);
+        indicators.moveTo(6, 16);
+        indicators.lineTo(6, 10);
+        indicators.moveTo(12, 16);
+        indicators.lineTo(12, 4);
+        indicators.moveTo(18, 16);
+        indicators.lineTo(18, 8);
+        toolIcon(studyControl, indicators, 17, studiesMask == 0 ? ui.ink : ui.accent, studiesMask != 0);
+
+        Path remove = new Path();
+        remove.moveTo(4, 6);
+        remove.lineTo(20, 6);
+        remove.moveTo(9, 3);
+        remove.lineTo(15, 3);
+        remove.moveTo(6, 6);
+        remove.lineTo(7, 20);
+        remove.lineTo(17, 20);
+        remove.lineTo(18, 6);
+        remove.moveTo(10, 10);
+        remove.lineTo(10, 16);
+        remove.moveTo(14, 10);
+        remove.lineTo(14, 16);
+        toolIcon(deleteLineControl, remove, 18, ui.dark ? 0xffff718a : 0xffc63755, false);
+        styleDrawing();
+    }
+
+    private void styleDrawing() {
+        Path line = new Path();
+        line.addCircle(5, 19, 2.5f, Path.Direction.CW);
+        line.addCircle(19, 5, 2.5f, Path.Direction.CW);
+        line.moveTo(7, 17);
+        line.lineTo(17, 7);
+        toolIcon(drawControl, line, 17, drawing ? ui.accent : ui.ink, drawing);
+    }
+
+    private void toolIcon(TextView button, Path path, int size, int color, boolean active) {
+        ShapeDrawable icon = new ShapeDrawable(new PathShape(path, 24, 24));
+        Paint stroke = icon.getPaint();
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        stroke.setStrokeJoin(Paint.Join.ROUND);
+        stroke.setStrokeWidth(2);
+        stroke.setColor(color);
+        icon.setIntrinsicWidth(ui.dp(size));
+        icon.setIntrinsicHeight(ui.dp(size));
+        Configuration config = getResources().getConfiguration();
+        boolean labeled = button == studyControl || button == drawControl;
+        boolean compact = config.screenWidthDp < 330 * config.fontScale;
+        if (labeled) {
+            String label = IslandLanguage.text(this, button == studyControl ? "指标" : active ? "正在画线" : "画线");
+            button.setContentDescription(label);
+            button.setText(compact ? "" : label);
+            button.setSingleLine(true);
+        }
+        int pad = labeled && !compact ? 11 : (44 - size) / 2;
+        button.setCompoundDrawablePadding(ui.dp(labeled && !compact ? 5 : 0));
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null);
+        button.setSelected(active);
+        button.setTextColor(color);
+        if (labeled) {
+            int fill = active ? ui.tint : ui.dark ? ui.surface : ui.paper;
+            button.setBackground(new InsetDrawable(ui.interactive(fill, 9, Color.TRANSPARENT),
+                    ui.dp(2), ui.dp(6), ui.dp(2), ui.dp(6)));
+        } else {
+            button.setBackground(ui.interactive(Color.TRANSPARENT, 22, Color.TRANSPARENT));
+        }
+        button.setMinHeight(ui.dp(44));
+        button.setPadding(ui.dp(pad), 0, ui.dp(pad), 0);
+        if (compact || !labeled) button.setTooltipText(button.getContentDescription());
+    }
+
     private void setDrawing(boolean enabled) {
         drawing = enabled;
-        drawControl.setText(IslandLanguage.text(this, enabled ? "正在画线" : "画线"));
-        styleSelector(drawControl, enabled);
+        styleDrawing();
         if (plot != null) {
             plot.removeCallbacks(plot.beginInspection);
             plot.startAnchor = null;
@@ -431,8 +601,9 @@ public final class TrendActivity extends Activity {
 
     private void styleSelector(TextView control, boolean selected) {
         control.setSelected(selected);
-        control.setTextColor(selected ? ui.accent : ui.secondary);
-        control.setBackground(ui.interactive(selected ? ui.tint : Color.TRANSPARENT, 12, Color.TRANSPARENT));
+        control.setTextColor(selected ? chartBackground() : ui.secondary);
+        control.setBackground(new InsetDrawable(ui.interactive(selected ? ui.accent : Color.TRANSPARENT, 9, Color.TRANSPARENT),
+                0, ui.dp(3), 0, ui.dp(3)));
     }
 
     private void load(MarketData.TrendRange next) {
@@ -449,7 +620,9 @@ public final class TrendActivity extends Activity {
             styleSelector(control, selected);
         }
         summary.setText(IslandLanguage.text(this, "正在加载走势…"));
+        setCaptionDot(Color.TRANSPARENT);
         amount.setText("");
+        dailyChange.setVisibility(View.GONE);
         progress.setVisibility(View.VISIBLE);
         retry.setVisibility(View.GONE);
         setChartVisible(false);
@@ -535,7 +708,7 @@ public final class TrendActivity extends Activity {
         for (MarketData.TrendPoint point : history) if (point.hasCandle()) points.add(point);
         if (points.size() < 2) {
             amount.setText("");
-            dailyChange.setText("");
+            dailyChange.setVisibility(View.GONE);
             setChartVisible(false);
             showError(localized.getString(R.string.trend_candles_insufficient));
             return;
@@ -556,22 +729,42 @@ public final class TrendActivity extends Activity {
         setChartVisible(true);
     }
 
+    private void setCaptionDot(int color) {
+        if (captionColor == color) return;
+        captionColor = color;
+        GradientDrawable dot = null;
+        if (color != Color.TRANSPARENT) {
+            dot = ui.background(color, 3, Color.TRANSPARENT);
+            dot.setSize(ui.dp(6), ui.dp(6));
+        }
+        summary.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null);
+    }
+
     private void updateLiveQuote() {
         MarketData.TrendPoint latest = plot.points.get(plot.points.size() - 1);
         boolean live = latest.time > System.currentTimeMillis();
         String price = format(latest.close);
         if (!price.contentEquals(amount.getText())) amount.setText(price);
         int color = DisplayOptions.changeColor(this, latest.close - latest.open, ui.dark, ui.ink);
-        if (color != amount.getCurrentTextColor()) amount.setTextColor(color);
+        if (liveColor != color) {
+            liveColor = color;
+            latestBadge.setBackground(ui.background(liveColor, 6, Color.TRANSPARENT));
+        }
 
         boolean hasChange = quote != null && !quoteStale && quote.change != null;
+        dailyChange.setVisibility(hasChange ? View.VISIBLE : View.GONE);
         String change = hasChange ? quote.changeLabel() : "";
         if (!change.contentEquals(dailyChange.getText())) dailyChange.setText(change);
         int changeColor = hasChange ? DisplayOptions.changeColor(this, quote.change, ui.dark, ui.secondary) : ui.secondary;
-        if (changeColor != dailyChange.getCurrentTextColor()) dailyChange.setTextColor(changeColor);
+        if (changeColor != dailyChange.getCurrentTextColor() || dailyChange.getBackground() == null) {
+            dailyChange.setTextColor(changeColor);
+            dailyChange.setBackground(ui.chip(changeColor));
+        }
 
         if (plot.selected < 0) {
-            String caption = reconnectingCandles || !MarketData.isOnline(this)
+            boolean reconnecting = reconnectingCandles || !MarketData.isOnline(this);
+            setCaptionDot(reconnecting ? 0xffdc912c : live ? ui.accent : ui.secondary);
+            String caption = reconnecting
                     ? IslandLanguage.text(this, "正在重连")
                     : live ? IslandLanguage.text(this, "最新成交价")
                     : IslandLanguage.text(this, "最近收盘") + " · " + pointDate(latest.time);
@@ -584,26 +777,33 @@ public final class TrendActivity extends Activity {
         boolean open = point.time > System.currentTimeMillis();
         candleLabels[3].setText(open ? IslandLanguage.text(this, "最新") : localized.getString(R.string.trend_close));
         if (selected) {
+            setCaptionDot(Color.TRANSPARENT);
             double change = (point.close / point.open - 1) * 100;
             String volume = Double.isFinite(point.volume) && point.volume >= 0
                     ? java.text.NumberFormat.getNumberInstance(IslandLanguage.locale(this)).format(point.volume) : "—";
             summary.setText(IslandLanguage.text(this, "涨跌") + " "
                     + String.format(IslandLanguage.locale(this), "%+.2f%%", change)
-                    + "  ·  " + IslandLanguage.text(this, "量能") + " " + volume);
+                    + "\n" + IslandLanguage.text(this, "量能") + " " + volume);
         }
-        double[] values = {point.open, point.high, point.low, point.close};
+        int tone = DisplayOptions.changeColor(this, point.close - point.open, ui.dark, ui.ink);
+        candleRange.update(point, tone);
+        candleValues[3].setTextColor(tone);
+        double[] values = {point.open, point.low, point.high, point.close};
         for (int i = 0; i < values.length; i++) {
-            candleValues[i].setText(new MarketData.Quote(values[i], null, 0).amountLabel());
+            String label = new MarketData.Quote(values[i], null, 0).amountLabel();
+            if (!label.contentEquals(candleValues[i].getText())) candleValues[i].setText(label);
         }
     }
 
     private void setChartVisible(boolean visible) {
         int state = visible ? View.VISIBLE : View.GONE;
+        boolean firstLayout = visible && chartFrame.getVisibility() != View.VISIBLE;
         chartFrame.setVisibility(state);
         if (visible) {
             plot.positionLatestBadge();
+            if (firstLayout) chartFrame.post(plot::positionLatestBadge);
         } else {
-            latestBadge.setVisibility(View.GONE);
+            latestBadge.setVisibility(View.INVISIBLE);
             cursorTime.setVisibility(View.GONE);
             handler.removeCallbacks(clockTick);
         }
@@ -679,6 +879,9 @@ public final class TrendActivity extends Activity {
         private final Path graph = new Path();
         private final String[] axis = new String[4];
         private final DecimalFormat legendNumber = new DecimalFormat("0.00####");
+        private final String volumeTitle = IslandLanguage.text(TrendActivity.this, "量能");
+        private int up, down;
+        private int[] colors, bandColors;
         private final int touchSlop = ViewConfiguration.get(TrendActivity.this).getScaledTouchSlop();
         private List<MarketData.TrendPoint> points = Collections.emptyList();
         private double floor, ceiling;
@@ -741,6 +944,17 @@ public final class TrendActivity extends Activity {
                 }
             });
         }
+
+        private void applyPalette() {
+            up = DisplayOptions.changeColor(TrendActivity.this, 1d, ui.dark, ui.secondary);
+            down = DisplayOptions.changeColor(TrendActivity.this, -1d, ui.dark, ui.secondary);
+            colors = ui.dark ? new int[]{0xffffbf61, 0xff80b6ff, 0xffca90fa}
+                    : new int[]{0xffab6207, 0xff3567c8, 0xff9352ba};
+            bandColors = ui.dark ? new int[]{0xffffa36f, 0xff64c9e8, 0xfff897cf}
+                    : new int[]{0xffc45c16, 0xff087d9d, 0xffb74088};
+        }
+
+        private int direction(double change) { return change > 0 ? up : change < 0 ? down : ui.secondary; }
 
         private String lineKey() { return "trend_lines/" + id + "/" + range.name(); }
 
@@ -820,8 +1034,7 @@ public final class TrendActivity extends Activity {
                 minGap = Math.min(minGap, values.get(i).time - values.get(i - 1).time);
             }
             latestStart = values.get(Math.max(0, values.size() - 54)).time - minGap / 2d;
-            double candleExtent = values.get(values.size() - 1).time - latestStart;
-            latestSpan = candleExtent + Math.max(minGap / 2d, candleExtent * .17 / .83);
+            latestSpan = defaultSpan(getWidth());
             if (keepViewport) {
                 if (followWithOffset && values.get(values.size() - 1).time != oldLast) {
                     screenStart = latestStart + latestSpan + offset - screenSpan;
@@ -854,6 +1067,14 @@ public final class TrendActivity extends Activity {
             setContentDescription(new MarketData.Asset(id).symbol + " "
                     + IslandLanguage.text(TrendActivity.this, range.title)
                     + " " + localized.getString(R.string.trend_candles_chart));
+        }
+
+        // Reserve enough space for the quote tag, without shrinking or clipping the plot.
+        private double defaultSpan(int width) {
+            if (width == 0) width = getResources().getDisplayMetrics().widthPixels;
+            double gap = Math.min(.33, Math.max(.17, (double) ui.dp(PRICE_BADGE_WIDTH + 18) / width));
+            double extent = points.get(points.size() - 1).time - latestStart;
+            return extent + Math.max(minGap / 2d, extent * gap / (1 - gap));
         }
 
         void updateScale() {
@@ -962,6 +1183,15 @@ public final class TrendActivity extends Activity {
 
         @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
             super.onSizeChanged(width, height, oldWidth, oldHeight);
+            if (width != oldWidth && !points.isEmpty()) {
+                boolean following = atLatest();
+                latestSpan = defaultSpan(width);
+                if (following) {
+                    screenSpan = latestSpan;
+                    endDate.setText(pointDate((long) (screenStart + screenSpan)));
+                    updateScale();
+                }
+            }
             positionLatestBadge();
             positionCursorTime();
         }
@@ -993,7 +1223,7 @@ public final class TrendActivity extends Activity {
                         : top + cursorLevel * (bottom - top);
                 if (Math.abs(cursorY - y) < ui.dp(25)) show = false;
             }
-            latestBadge.setVisibility(show ? View.VISIBLE : View.GONE);
+            latestBadge.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
             if (show) {
                 latestBadge.setTranslationY(y - ui.dp(17));
                 String label = new MarketData.Quote(latest.close, null, 0).amountLabel();
@@ -1027,10 +1257,11 @@ public final class TrendActivity extends Activity {
             super.onDraw(canvas);
             if (points.size() < 2) return;
             float left = left(), right = right(), top = priceTop(), bottom = priceBottom();
-            paint.setStrokeWidth(ui.dp(1));
+            paint.setStrokeWidth(Math.max(1f, getResources().getDisplayMetrics().density * .55f));
             paint.setStyle(Paint.Style.FILL);
             paint.setTextSize(ui.dp(10));
-            paint.setColor(ui.dark ? 0xff232727 : 0xffeaeeec);
+            paint.setColor(ui.border);
+            paint.setAlpha(165);
             for (int row = 0; row < axis.length; row++) {
                 float y = top + (bottom - top) * row / (axis.length - 1);
                 canvas.drawLine(left, y, right, y, paint);
@@ -1045,7 +1276,7 @@ public final class TrendActivity extends Activity {
             float tip = xAt(latest, left, right);
             if (tip >= left && tip <= right) {
                 float level = yAt(latest.close, top, bottom);
-                paint.setColor(ui.accent);
+                paint.setColor(liveColor);
                 paint.setAlpha(190);
                 paint.setStrokeWidth(ui.dp(1));
                 paint.setPathEffect(markDash);
@@ -1142,6 +1373,8 @@ public final class TrendActivity extends Activity {
             paint.setShadowLayer(ui.dp(2), 0, 0, chartBackground());
             for (int row = 0; row < axis.length; row++) {
                 float y = top + (bottom - top) * row / (axis.length - 1);
+                if (latestBadge.getVisibility() == View.VISIBLE
+                        && Math.abs(y - latestBadge.getTranslationY() - ui.dp(17)) < ui.dp(24)) continue;
                 canvas.drawText(axis[row], right - ui.dp(7), y + ui.dp(3), paint);
             }
             paint.clearShadowLayer();
@@ -1161,22 +1394,23 @@ public final class TrendActivity extends Activity {
             paint.setPathEffect(null);
 
             paint.setStyle(Paint.Style.FILL);
+            paint.setColor(chartBackground());
+            canvas.drawCircle(x, y, ui.dp(4), paint);
+            paint.setColor(ui.ink);
+            canvas.drawCircle(x, y, ui.dp(2), paint);
             paint.setTextSize(ui.dp(10));
             String label = new MarketData.Quote(value, null, 0).amountLabel();
             float edge = right - ui.dp(5);
             float labelY = Math.max(ui.dp(9), Math.min(pricePaneBottom() - ui.dp(9), y));
             float width = paint.measureText(label);
-            paint.setColor(chartBackground());
             canvas.drawRoundRect(edge - width - ui.dp(8), labelY - ui.dp(8), edge, labelY + ui.dp(8),
                     ui.dp(4), ui.dp(4), paint);
-            paint.setColor(ui.ink);
+            paint.setColor(chartBackground());
             canvas.drawText(label, edge - width - ui.dp(4), labelY - (paint.ascent() + paint.descent()) / 2, paint);
         }
 
         private void drawCandles(Canvas canvas, float left, float top, float right, float bottom) {
             float half = candleHalfWidth(left, right);
-            int up = DisplayOptions.changeColor(TrendActivity.this, 1d, ui.dark, ui.secondary);
-            int down = DisplayOptions.changeColor(TrendActivity.this, -1d, ui.dark, ui.secondary);
             paint.setStyle(Paint.Style.FILL);
             paint.setStrokeWidth(ui.dp(1));
             paint.setStrokeCap(Paint.Cap.BUTT);
@@ -1185,7 +1419,7 @@ public final class TrendActivity extends Activity {
             for (MarketData.TrendPoint point : points) {
                 float x = xAt(point, left, right);
                 float open = yAt(point.open, top, bottom), close = yAt(point.close, top, bottom);
-                paint.setColor(point.close > point.open ? up : point.close < point.open ? down : ui.secondary);
+                paint.setColor(direction(point.close - point.open));
                 canvas.drawLine(x, yAt(point.high, top, bottom), x, yAt(point.low, top, bottom), paint);
                 float center = (open + close) / 2f;
                 float body = Math.max(ui.dp(1) / 2f, Math.abs(open - close) / 2f);
@@ -1216,9 +1450,7 @@ public final class TrendActivity extends Activity {
                 boolean above = count > 0;
                 boolean milestone = TdSequence.isMilestone(count);
                 int value = Math.abs(count);
-                int color = above ? (ui.dark ? 0xff60cb9e : 0xff23775c)
-                                  : (ui.dark ? 0xffed8187 : 0xffa7474b);
-                int fill = above ? 0xff23775c : 0xffa7474b;
+                int color = above ? up : down;
                 float direction = above ? -density : density;
                 float tip = yAt(above ? candle.high : candle.low, top, bottom) + 3 * direction;
                 float half = density * (value < 10 ? 7f : 8.5f);
@@ -1237,7 +1469,7 @@ public final class TrendActivity extends Activity {
                 tdBadge.lineTo(x - shoulder, tip + 3 * direction);
                 tdBadge.close();
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor(milestone ? fill : ui.surface);
+                paint.setColor(milestone ? color : chartBackground());
                 canvas.drawPath(tdBadge, paint);
                 if (!milestone) {
                     paint.setStyle(Paint.Style.STROKE);
@@ -1245,7 +1477,7 @@ public final class TrendActivity extends Activity {
                     canvas.drawPath(tdBadge, paint);
                     paint.setStyle(Paint.Style.FILL);
                 }
-                paint.setColor(milestone ? Color.WHITE : color);
+                paint.setColor(milestone ? chartBackground() : color);
                 canvas.drawText(Integer.toString(value), x, tip + 10 * direction + baseline, paint);
             }
             paint.setTextAlign(Paint.Align.LEFT);
@@ -1332,10 +1564,6 @@ public final class TrendActivity extends Activity {
         }
 
         private void drawStudies(Canvas canvas, float left, float top, float right, float bottom) {
-            int[] colors = ui.dark ? new int[]{0xffe4a867, 0xff91adf0, 0xffc595e6}
-                    : new int[]{0xffa76429, 0xff4766b4, 0xff9555ac};
-            int[] bandColors = ui.dark ? new int[]{0xffd6af83, 0xff8ecdc8, 0xffcf8cba}
-                    : new int[]{0xff896441, 0xff377774, 0xffa05083};
             canvas.save();
             canvas.clipRect(left, top, right, bottom);
             for (int i = 0; i < colors.length; i++) {
@@ -1356,9 +1584,12 @@ public final class TrendActivity extends Activity {
             if ((studiesMask & 4) != 0) {
                 double maximum = 0;
                 for (MarketData.TrendPoint point : points) {
+                    if (point.time < screenStart || point.time > screenStart + screenSpan) continue;
                     if (Double.isFinite(point.volume)) maximum = Math.max(maximum, point.volume);
                 }
-                drawPaneLabel(canvas, IslandLanguage.text(TrendActivity.this, "量能"), left, right, next);
+                double volume = points.get(index).volume;
+                drawPaneLabel(canvas, Double.isFinite(volume) ? volumeTitle + "  " + legendNumber.format(volume)
+                        : volumeTitle, left, right, next);
                 canvas.save();
                 canvas.clipRect(left, next + ui.dp(14), right, next + ui.dp(45));
                 if (maximum > 0) {
@@ -1366,8 +1597,8 @@ public final class TrendActivity extends Activity {
                     for (MarketData.TrendPoint point : points) {
                         if (!Double.isFinite(point.volume) || point.volume <= 0) continue;
                         float x = xAt(point, left, right), base = next + ui.dp(45);
-                        paint.setColor(DisplayOptions.changeColor(TrendActivity.this, point.close - point.open, ui.dark, ui.secondary));
-                        paint.setAlpha(150);
+                        paint.setColor(direction(point.close - point.open));
+                        paint.setAlpha(175);
                         canvas.drawRect(x - half, base - ui.dp(30) * (float) (point.volume / maximum), x + half, base, paint);
                     }
                 }
@@ -1388,7 +1619,7 @@ public final class TrendActivity extends Activity {
                     double delta = macd[0][i] - macd[1][i];
                     if (!Double.isFinite(delta)) continue;
                     float x = xAt(points.get(i), left, right), y = base - ui.dp(15) * (float)(delta / (limit * 2));
-                    paint.setColor(DisplayOptions.changeColor(TrendActivity.this, delta, ui.dark, ui.secondary));
+                    paint.setColor(direction(delta));
                     paint.setAlpha(150);
                     canvas.drawRect(x - half, Math.min(base, y), x + half, Math.max(base, y), paint);
                 }
@@ -1401,7 +1632,7 @@ public final class TrendActivity extends Activity {
         }
 
         private void drawLegend(Canvas canvas, String[] titles, double[][] series, int[] colors, int index, float y) {
-            float size = ui.dp(10), spacing = ui.dp(9), margin = ui.dp(7);
+            float size = ui.dp(10), spacing = ui.dp(9), margin = ui.dp(14);
             paint.setTextSize(size);
             String[] labels = new String[titles.length];
             float width = spacing * (titles.length - 1);
@@ -1425,7 +1656,7 @@ public final class TrendActivity extends Activity {
             paint.setColor(ui.border);
             canvas.drawLine(left, top, right, top, paint);
             paint.setColor(ui.secondary);
-            canvas.drawText(label, left + ui.dp(7), top + ui.dp(12), paint);
+            canvas.drawText(label, left + ui.dp(14), top + ui.dp(12), paint);
         }
 
         private int nearestIndex(float x) {

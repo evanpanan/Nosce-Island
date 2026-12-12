@@ -66,6 +66,13 @@ import ServiceManagement
         trendInstrument = item
     }
     var activeIDs: [String] { watchlist.ids }
+    var watchlistBreadth: (rising: Int, falling: Int) {
+        guard connected, !sleeping else { return (0, 0) }
+        return activeIDs.reduce(into: (rising: 0, falling: 0)) { result, id in
+            guard errors[id] == nil, let up = quotes[id]?.breadthDirection(at: now) else { return }
+            if up { result.rising += 1 } else { result.falling += 1 }
+        }
+    }
     var activeItems: [Instrument] { activeIDs.map(instrument) }
     var floatingItems: [Instrument] { watchlist.floatingIDs(isPro: isPro).map(instrument) }
     var savedItems: [Instrument] { watchlist.ids.map(instrument) }
