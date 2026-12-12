@@ -33,9 +33,11 @@ final class BenefitClient {
         preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    static int watchLimit(Context context) {
+    static final int WATCH_LIMIT = 8;
+
+    static int floatingLimit(Context context) {
         long expiry = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(ACCESS_UNTIL, 0);
-        return expiry > System.currentTimeMillis() ? 8 : 3;
+        return expiry > System.currentTimeMillis() ? WATCH_LIMIT : 1;
     }
 
     long linkDeadline() { return preferences.getLong(LINK_UNTIL, 0); }

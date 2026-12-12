@@ -111,9 +111,10 @@ enum WidgetStockAccessStore {
 
 /// Shared local presentation limits. This is never accepted as proof by the server.
 struct MembershipAccess: Equatable {
+    static let watchlistCapacity = 8
     let isPro: Bool
     init(expiresAt: Date?, at date: Date = Date()) { isPro = expiresAt.map { $0 > date } ?? false }
-    var watchlistLimit: Int { isPro ? 8 : 3 }
+    var watchlistLimit: Int { Self.watchlistCapacity }
     var islandLimit: Int { isPro ? 8 : 1 }
     // The visible watchlist order is the sole source of display priority for both plans.
     func displayIDs(in saved: [String]) -> [String] {

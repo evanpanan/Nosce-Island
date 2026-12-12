@@ -128,7 +128,7 @@ public final class FloatingCardService extends Service {
         activeService = this;
         manager = getSystemService(WindowManager.class);
         data = new MarketData(this);
-        watchlist = data.watchlist();
+        watchlist = data.floatingWatchlist();
         data.observe(marketChanged);
         options = DisplayOptions.settings(this);
         options.registerOnSharedPreferenceChangeListener(displayChanged);
@@ -408,7 +408,7 @@ public final class FloatingCardService extends Service {
     }
 
     private void updateWatchlist() {
-        List<String> current = data.watchlist();
+        List<String> current = data.floatingWatchlist();
         if (current.equals(watchlist)) return;
         boolean layoutChanged = current.isEmpty() != watchlist.isEmpty();
         String next = current.isEmpty() ? null : current.get(0);
@@ -442,7 +442,9 @@ public final class FloatingCardService extends Service {
     }
 
     private void poll() {
-        if (closed || polling || card == null || watchlist.isEmpty()) return;
+        if (closed || polling || card == null) return;
+        updateWatchlist();
+        if (watchlist.isEmpty()) return;
         if (!Settings.canDrawOverlays(this)) {
             stopSelf();
             return;

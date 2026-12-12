@@ -219,7 +219,7 @@ struct MacMainView: View {
                     (.settings, tr("设置", "Settings"))
                 ]).frame(maxWidth: 260)
                 Spacer(minLength: 0)
-                Text("\(store.activeIDs.count)/\(store.isPro ? 8 : 3)")
+                Text("\(store.activeIDs.count)/\(MacWatchlist.capacity)")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     .frame(width: 28, alignment: .trailing)
                     .opacity(rightTab == .watchlist ? 1 : 0)
@@ -516,7 +516,7 @@ struct MacFloatingView: View {
             Divider().frame(height: Self.dividerHeight)
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(store.activeItems) { item in
+                    ForEach(store.floatingItems) { item in
                         Button {
                             store.requestTrend(item)
                             store.openWatchlist?()
@@ -587,8 +587,8 @@ struct MacSettingsView: View {
                         .accessibilityLabel(tr("不透明度", "Opacity"))
                     Text("\(Int(store.floatingOpacity * 100))%").monospacedDigit().frame(width: 38, alignment: .trailing)
                 }
-                Text(tr("悬浮卡片按自选顺序显示，免费版最多 3 个，Pro 最多 8 个。",
-                        "The card follows your watchlist order, up to 3 assets on Free or 8 on Pro.")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("悬浮卡片按自选顺序显示，免费版显示首位，Pro 最多显示 8 个。",
+                        "The floating card shows the first watchlist asset on Free and up to 8 on Pro.")).font(.caption).foregroundStyle(.secondary)
             }
             Section(tr("启动", "Startup")) {
                 Toggle(tr("登录 Mac 时启动", "Launch at login"), isOn: Binding(get: { store.loginEnabled }, set: { store.setLogin($0) }))

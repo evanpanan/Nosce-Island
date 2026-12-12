@@ -74,7 +74,7 @@ jobs:
 
           Watchlist cards show the quote provider alongside the price and 24-hour change. The price color follows the latest movement. Watchlist, Markets, and Settings share a consistent tab bar. Open Settings from its tab, the menu bar, or Command-comma. Market catalog loading appears in the market pane.
 
-          The floating card follows watchlist order and shows every active asset (up to 3 on Free or 8 on Pro). The app saves the main window frame and hides its windows before the updater opens the replacement, then restores them if installation fails.
+          All users can track up to 8 assets. The floating card follows watchlist order and shows the first asset on Free or up to 8 on Pro. The app saves the main window frame and hides its windows before the updater opens the replacement, then restores them if installation fails.
 
           Remove an asset and use Undo to restore its original position. A drop target opens a small gap as you reorder the watchlist. Versions before Beta 14 need a one-time DMG upgrade.
 

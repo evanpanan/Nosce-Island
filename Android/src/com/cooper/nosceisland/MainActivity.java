@@ -462,7 +462,7 @@ public final class MainActivity extends Activity {
         if (screen == Screen.MARKET) {
             renderMarket();
         } else {
-            count.setText(IslandLanguage.text(this, "我的自选  ") + watchlist.size() + " / " + BenefitClient.watchLimit(this));
+            count.setText(IslandLanguage.text(this, "我的自选  ") + watchlist.size() + " / " + BenefitClient.WATCH_LIMIT);
             if (watchlist.isEmpty()) ui.add(list, ui.button(IslandLanguage.text(this, "去市场添加自选"), 16, () -> switchScreen(Screen.MARKET)), 10);
             for (int index = 0; index < watchlist.size(); index++) {
                 addQuoteCard(watchlist.get(index), index == 0);
@@ -709,7 +709,7 @@ public final class MainActivity extends Activity {
             removeFromWatchlist(id);
             return;
         }
-        if (watchlist.size() >= BenefitClient.watchLimit(this)) {
+        if (watchlist.size() >= BenefitClient.WATCH_LIMIT) {
             toast(IslandLanguage.text(this, "自选已满，请先移除一项"));
             return;
         }
@@ -734,7 +734,7 @@ public final class MainActivity extends Activity {
 
     private void undoRemove() {
         if (removedAsset == null) return;
-        if (watchlist.size() >= BenefitClient.watchLimit(this)) {
+        if (watchlist.size() >= BenefitClient.WATCH_LIMIT) {
             toast(IslandLanguage.text(this, "自选已满，请先移除一项"));
             return;
         }

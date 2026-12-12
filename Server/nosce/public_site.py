@@ -18,7 +18,7 @@ ASSETS['asset-xmax.png'] = 'image/png'
 ASSETS['mac-release.json'] = 'application/json'
 for published in ('0.1.0-beta.1', '0.1.0-beta.4', '0.1.0-beta.14', '0.1.0-beta.15', '0.1.0-beta.16', '0.1.0-beta.18',
                   '0.1.0-beta.20', '0.1.0-beta.21', '0.1.0-beta.22', '0.1.0-beta.23', '0.1.0-beta.24', '0.1.0-beta.25',
-                  '0.1.0-beta.26', '0.1.0-beta.27', '0.1.0-beta.28', '0.1.0-beta.29', '0.1.0-beta.30'):
+                  '0.1.0-beta.26', '0.1.0-beta.27', '0.1.0-beta.28', '0.1.0-beta.29', '0.1.0-beta.30', '0.1.0-beta.31'):
     ASSETS[f'Nosce-Island-Android-{published}.apk'] = 'application/vnd.android.package-archive'
 ANDROID_RELEASE = android_release()
 if ANDROID_RELEASE:

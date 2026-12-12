@@ -17,9 +17,9 @@ def test_verified_entitlements_limits_expiry_refund_and_grace(tmp_path):
     config=cfg(tmp_path);store=Store(':memory:',config.token_key);owner,_=store.register()
     billing=Billing(config,store);user=store.user(owner)['id']
     free=installation_access(store,owner)
-    assert (free['plan'],free['watchlistLimit'],free['islandLimit'])==('free',3,1)
-    enforce_count(store,owner,list('abc'),'watchlist')
-    with pytest.raises(Exception):enforce_count(store,owner,list('abcd'),'watchlist')
+    assert (free['plan'],free['watchlistLimit'],free['islandLimit'])==('free',8,1)
+    enforce_count(store,owner,list('abcdefgh'),'watchlist')
+    with pytest.raises(Exception):enforce_count(store,owner,list('abcdefghi'),'watchlist')
     with pytest.raises(Exception):enforce_count(store,owner,list('ab'),'widget')
     with pytest.raises(Exception) as error:enforce_count(store,owner,['a','b'],'island')
     assert error.value.status_code==403

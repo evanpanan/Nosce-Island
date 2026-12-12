@@ -209,29 +209,23 @@ final class MarketData {
     }
 
     List<String> watchlist() {
-        List<String> ids = savedWatchlist();
-        return new ArrayList<>(ids.subList(0, Math.min(ids.size(), BenefitClient.watchLimit(app))));
-    }
-
-    private List<String> savedWatchlist() {
         List<String> ids = new ArrayList<>();
         JSONArray stored = readArray(preferences.getString(WATCHLIST_KEY, "[\"BTC\"]"));
-        for (int i = 0; i < stored.length() && ids.size() < 8; i++) {
+        for (int i = 0; i < stored.length() && ids.size() < BenefitClient.WATCH_LIMIT; i++) {
             String id = stored.optString(i);
             if (!id.isEmpty() && !ids.contains(id)) ids.add(id);
         }
         return ids;
     }
 
+    List<String> floatingWatchlist() {
+        List<String> ids = watchlist();
+        return new ArrayList<>(ids.subList(0, Math.min(ids.size(), BenefitClient.floatingLimit(app))));
+    }
+
     void saveWatchlist(List<String> ids) {
-        List<String> previous = savedWatchlist();
-        int limit = BenefitClient.watchLimit(app);
-        List<String> saved = new ArrayList<>(ids.subList(0, Math.min(ids.size(), limit)));
-        for (int index = limit; index < previous.size() && saved.size() < 8; index++) {
-            String id = previous.get(index);
-            if (!saved.contains(id)) saved.add(id);
-        }
-        preferences.edit().putString(WATCHLIST_KEY, new JSONArray(saved).toString()).apply();
+        preferences.edit().putString(WATCHLIST_KEY,
+                new JSONArray(ids.subList(0, Math.min(ids.size(), BenefitClient.WATCH_LIMIT))).toString()).apply();
     }
 
     List<Asset> cachedDirectory() {

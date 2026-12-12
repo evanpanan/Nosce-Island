@@ -8,21 +8,28 @@ struct MarketTrendView: View {
     var redUp = false
     var markQuote: IslandQuote?
     var onLatestTrade: ((String, MarketTrendPoint?) -> Void)?
-    #if os(macOS) || os(iOS)
+    #if os(macOS)
     @AppStorage("mac.trendCandlesticks") private var candlesticks = false
+    #elseif os(iOS)
+    private let candlesticks = true
+    #else
+    private let candlesticks = false
+    #endif
+    #if os(macOS) || os(iOS)
     @AppStorage("mac.candleIndicator") private var legacyIndicator = ""
     @AppStorage("mac.candleIndicators") private var indicatorSelection: String?
     @State private var indicatorMenuOpen = false
     @State private var drawing = false
     @AppStorage("mac.candleTrendLines") private var savedTrendLines = Data()
-    #else
-    private let candlesticks = false
     #endif
     @State private var retry = 0
     @State private var phase = Phase.loading
     @State private var receivesLiveCandles = false
     #if os(iOS)
-    @State private var chartFullScreen = false
+    @Environment(\.dismiss) private var dismissChart
+    @Environment(\.colorScheme) private var appColorScheme
+    @AppStorage("mobileChartTheme") private var chartTheme = "system"
+    var onInstrumentInfo: (() -> Void)?
     #endif
 
     private enum Phase {
@@ -45,78 +52,11 @@ struct MarketTrendView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("\(marketName) 走势", "\(marketName) trend")).font(.title2.weight(.semibold))
-                    if let source = MarketTrendHistory.source(for: item.id) {
-                        Text(historyCaption(source: source)).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                #if os(macOS) || os(iOS)
-                if MarketTrendHistory.source(for: item.id) != nil {
-                    Spacer(minLength: 0)
-                    #if os(macOS)
-                    MacSegmentedPicker(title: tr("图表类型", "Chart type"), selection: $candlesticks, options: [
-                        (false, tr("折线", "Line")), (true, tr("K 线", "Candles"))
-                    ]).frame(width: 150)
-                    #else
-                    Picker(tr("图表类型", "Chart type"), selection: $candlesticks) {
-                        Text(tr("折线", "Line")).tag(false)
-                        Text(tr("K 线", "Candles")).tag(true)
-                    }.pickerStyle(.segmented).labelsHidden().frame(width: 150)
-                    #endif
-                }
-                #endif
-            }
-            if MarketTrendHistory.source(for: item.id) != nil {
-                #if os(iOS)
-                if candlesticks { candleControls(expanded: false) }
-                intervalPicker
-                #else
-                HStack(spacing: 8) {
-                    #if os(macOS)
-                    MacSegmentedPicker(title: tr("时间范围", "Time range"), selection: $range,
-                                       options: MarketTrendRange.allCases.map { ($0, $0.label) })
-                        .frame(maxWidth: 430)
-                    #else
-                    Picker(tr("时间范围", "Time range"), selection: $range) {
-                        ForEach(MarketTrendRange.allCases) { option in Text(option.label).tag(option) }
-                    }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 430)
-                    #endif
-                    #if os(macOS)
-                    if candlesticks {
-                        indicatorMenu
-                        drawingMenu
-                    }
-                    #endif
-                }
-                #endif
-                chart()
-            } else {
-                Text(tr("该数据源暂未提供历史走势。", "Historical prices are not available for this data source."))
-                    .foregroundStyle(.secondary).frame(minHeight: 100)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        #if os(iOS)
-        .fullScreenCover(isPresented: $chartFullScreen, onDismiss: { drawing = false }) {
-            VStack(alignment: .leading, spacing: 8) {
-                candleControls(expanded: true)
-                intervalPicker
-                chart(expanded: true)
-                    .frame(maxHeight: .infinity, alignment: .top)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Color(uiColor: .systemBackground).ignoresSafeArea())
-            .statusBar(hidden: true)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("fullScreenCandles")
-        }
-        #endif
+        chartLayout
         #if os(macOS) || os(iOS)
         .onChange(of: range) { _ in drawing = false }
+        #endif
+        #if os(macOS)
         .onChange(of: candlesticks) { _ in drawing = false }
         #endif
         .task(id: "\(item.id)-\(range.rawValue)-\(retry)") {
@@ -137,6 +77,57 @@ struct MarketTrendView: View {
             }
             #endif
         }
+    }
+
+    @ViewBuilder private var chartLayout: some View {
+        #if os(iOS)
+        mobileChart
+        #else
+        VStack(alignment: .leading, spacing: 15) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tr("\(marketName) 走势", "\(marketName) trend")).font(.title2.weight(.semibold))
+                    if let source = MarketTrendHistory.source(for: item.id) {
+                        Text(historyCaption(source: source)).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                #if os(macOS)
+                if MarketTrendHistory.source(for: item.id) != nil {
+                    Spacer(minLength: 0)
+                    MacSegmentedPicker(title: tr("图表类型", "Chart type"), selection: $candlesticks, options: [
+                        (false, tr("折线", "Line")), (true, tr("K 线", "Candles"))
+                    ]).frame(width: 150)
+                }
+                #endif
+            }
+            if MarketTrendHistory.source(for: item.id) != nil {
+                HStack(spacing: 8) {
+                    #if os(macOS)
+                    MacSegmentedPicker(title: tr("时间范围", "Time range"), selection: $range,
+                                       options: MarketTrendRange.allCases.map { ($0, $0.label) })
+                        .frame(maxWidth: 430)
+                    if candlesticks {
+                        indicatorMenu
+                        drawingMenu
+                    }
+                    #else
+                    Picker(tr("时间范围", "Time range"), selection: $range) {
+                        ForEach(MarketTrendRange.allCases) { option in Text(option.label).tag(option) }
+                    }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 430)
+                    #endif
+                }
+                chart()
+            } else {
+                unavailableChart
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        #endif
+    }
+
+    private var unavailableChart: some View {
+        Text(tr("该数据源暂未提供历史走势。", "Historical prices are not available for this data source."))
+            .foregroundStyle(.secondary).frame(minHeight: 100)
     }
 
     @ViewBuilder private func chart(expanded: Bool = false) -> some View {
@@ -182,28 +173,90 @@ struct MarketTrendView: View {
         .frame(maxWidth: 430)
     }
 
-    private func candleControls(expanded: Bool) -> some View {
-        HStack(spacing: 8) {
-            if expanded {
-                Text(marketName).font(.headline).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            indicatorMenu
-            drawingMenu
-            Button {
-                drawing = false
-                chartFullScreen = !expanded
-            } label: {
-                Image(systemName: expanded ? "arrow.down.right.and.arrow.up.left"
-                                           : "arrow.up.left.and.arrow.down.right")
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(expanded ? tr("退出全屏", "Exit full screen") : tr("全屏", "Full screen"))
-            .accessibilityIdentifier(expanded ? "exitFullScreenCandles" : "showFullScreenCandles")
+    private var chartScheme: ColorScheme {
+        switch chartTheme {
+        case "dark": return .dark
+        case "light": return .light
+        default: return appColorScheme
         }
     }
+
+    private var mobileChart: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Button { dismissChart() } label: {
+                    Image(systemName: "chevron.left")
+                        .frame(width: 40, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(tr("返回", "Back"))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.symbol).font(.headline).lineLimit(1)
+                    Text(item.quoteSourceName).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Button { chartTheme = chartScheme == .dark ? "light" : "dark" } label: {
+                    Image(systemName: chartScheme == .dark ? "sun.max" : "moon")
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(chartScheme == .dark ? tr("切换浅色图表", "Switch to light chart")
+                                                         : tr("切换深色图表", "Switch to dark chart"))
+                if let onInstrumentInfo {
+                    Button(action: onInstrumentInfo) {
+                        Image(systemName: "info.circle").frame(width: 40, height: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(tr("资产详情", "Asset details"))
+                }
+            }
+            .buttonStyle(.plain)
+            mobileQuote.padding(.top, 4).padding(.bottom, 9)
+            Divider()
+            if MarketTrendHistory.source(for: item.id) != nil {
+                HStack(spacing: 18) {
+                    indicatorMenu
+                    drawingMenu
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 44)
+                intervalPicker.padding(.bottom, 9)
+                chart(expanded: true).frame(maxHeight: .infinity, alignment: .top)
+            } else {
+                unavailableChart
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
+        .background((chartScheme == .dark ? Color(white: 0.07) : .white).ignoresSafeArea())
+        .preferredColorScheme(chartScheme)
+    }
+
+    @ViewBuilder private var mobileQuote: some View {
+        let latest: MarketTrendPoint? = {
+            if case .complete(let history) = phase { return history.last }
+            return nil
+        }()
+        let amount = currentMark?.formattedPrice
+            ?? latest.map { $0.close.formatted(.number.precision(.fractionLength(0...8))) + currencySuffix }
+        if let amount {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(amount)
+                    .font(.title2.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.65)
+                if let mark = currentMark, mark.change != nil {
+                    Text(mark.changeWithPeriod)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(MarketPalette.price(IslandQuote.priceTone(change: mark.change, redUp: redUp),
+                                                           darkSurface: chartScheme == .dark))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
+            Text(currentMark == nil
+                 ? (latest?.isOpen() == true ? tr("最新成交价", "Last trade price") : tr("最近收盘", "Last close"))
+                 : tr("合约标记价", "Perp mark price"))
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
     #endif
 
     #if os(macOS) || os(iOS)
@@ -277,7 +330,11 @@ struct MarketTrendView: View {
 
     #if os(macOS) || os(iOS)
     private var indicators: Set<CandleIndicator> {
+        #if os(iOS)
+        CandleIndicator.selection(indicatorSelection ?? (legacyIndicator.isEmpty ? CandleIndicator.volume.rawValue : legacyIndicator))
+        #else
         CandleIndicator.selection(indicatorSelection ?? legacyIndicator)
+        #endif
     }
 
     private var indicatorMenu: some View {

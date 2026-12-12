@@ -2,19 +2,20 @@ import Foundation
 
 /// Presentation policy only; the server remains responsible for purchase and data access.
 struct MacWatchlist: Codable, Equatable {
+    static let capacity = 8
     private(set) var ids: [String]
     init(_ saved: [String] = ["hl:BTC"]) {
         var seen = Set<String>()
-        ids = Array(saved.filter { !$0.isEmpty && $0.count <= 128 && ($0.hasPrefix("hl:") || $0.hasPrefix("bn:") || $0.hasPrefix("stock:")) && seen.insert($0).inserted }.prefix(8))
+        ids = Array(saved.filter { !$0.isEmpty && $0.count <= 128 && ($0.hasPrefix("hl:") || $0.hasPrefix("bn:") || $0.hasPrefix("stock:")) && seen.insert($0).inserted }.prefix(Self.capacity))
         if ids.isEmpty { ids = ["hl:BTC"] }
     }
-    func active(isPro: Bool) -> [String] { Array(ids.prefix(isPro ? 8 : 3)) }
-    mutating func toggle(_ id: String, isPro: Bool) -> Bool {
+    func floatingIDs(isPro: Bool) -> [String] { isPro ? ids : Array(ids.prefix(1)) }
+    mutating func toggle(_ id: String) -> Bool {
         if let index = ids.firstIndex(of: id) {
             guard ids.count > 1 else { return false }
             ids.remove(at: index); return true
         }
-        guard ids.count < (isPro ? 8 : 3), MacWatchlist([id]).ids == [id] else { return false }
+        guard ids.count < Self.capacity, MacWatchlist([id]).ids == [id] else { return false }
         ids.append(id); return true
     }
     mutating func move(_ id: String, before target: String) {

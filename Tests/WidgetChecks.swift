@@ -46,7 +46,7 @@ final class WidgetFixtureProtocol: URLProtocol {
         precondition(WatchlistOrder.moving(order, from: IndexSet(integer: 8), to: 0) == order)
         precondition(WatchlistOrder.moving(order, from: IndexSet(integer: 1), to: 8) == order)
         let now = Date()
-        precondition(MembershipAccess(expiresAt: nil, at: now).watchlistLimit == 3)
+        precondition(MembershipAccess(expiresAt: nil, at: now).watchlistLimit == 8)
         precondition(MembershipAccess(expiresAt: now.addingTimeInterval(60), at: now).islandLimit == 8)
         precondition(MembershipAccess(expiresAt: now, at: now).islandLimit == 1)
         let freeAccess = MembershipAccess(expiresAt: nil, at: now)

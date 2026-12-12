@@ -2,12 +2,12 @@
 from fastapi import HTTPException
 from .models import now
 
-PLAN_VERSION = '2026-12-v2'
+PLAN_VERSION = '2026-12-v3'
 
 def plan_catalog(*, nosce_available=False):
     return {'version':PLAN_VERSION,'referenceCurrency':'USD','referenceOnly':True,
         'monthly':None,'yearly':None,'lifetime':False,'standaloneSalesEnabled':False,
-        'free':{'name':'Free','watchlistLimit':3,'islandLimit':1,'widgetFamilies':['small']},
+        'free':{'name':'Free','watchlistLimit':8,'islandLimit':1,'widgetFamilies':['small']},
         'pro':{'name':'Pro','watchlistLimit':8,'islandLimit':8,'widgetFamilies':['small','medium','large']},
         'nosceMembership':{'includesIslandPro':True,'status':'available' if nosce_available else 'planned','claimEnabled':nosce_available},
         'sameRefreshPolicy':True,'ads':False,'paidCountdown':False,

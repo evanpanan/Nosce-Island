@@ -60,8 +60,9 @@ import ServiceManagement
     func requestTrend(_ item: Instrument) {
         trendInstrument = item
     }
-    var activeIDs: [String] { watchlist.active(isPro: isPro) }
+    var activeIDs: [String] { watchlist.ids }
     var activeItems: [Instrument] { activeIDs.map(instrument) }
+    var floatingItems: [Instrument] { watchlist.floatingIDs(isPro: isPro).map(instrument) }
     var savedItems: [Instrument] { watchlist.ids.map(instrument) }
     var primary: Instrument {
         let items = activeItems
@@ -177,9 +178,9 @@ import ServiceManagement
         let index = watchlist.ids.firstIndex(of: item.id)
         let previousCount = watchlist.ids.count
         var next = watchlist
-        guard next.toggle(item.id, isPro: isPro) else {
+        guard next.toggle(item.id) else {
             if index == nil {
-                actionNotice = tr("免费版最多 3 个自选，Pro 最多 8 个。", "Free supports 3 watchlist assets; Pro supports 8.")
+                actionNotice = tr("自选已满，请先移除一项", "Your watchlist is full. Remove another asset first.")
             }
             return
         }
@@ -193,7 +194,7 @@ import ServiceManagement
 
     func undoRemoval() {
         guard let removal else { return }
-        if let restored = removal.restoring(to: watchlist.ids, limit: isPro ? 8 : 3) {
+        if let restored = removal.restoring(to: watchlist.ids, limit: MacWatchlist.capacity) {
             watchlist = MacWatchlist(restored)
             self.removal = nil
             saveSelection()

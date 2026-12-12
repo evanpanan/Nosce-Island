@@ -26,8 +26,12 @@ final class IslandUi {
     final int tabInk, tabMuted;
 
     IslandUi(Context context) {
+        this(context, DisplayOptions.dark(context));
+    }
+
+    IslandUi(Context context, boolean dark) {
         this.context = context;
-        dark = DisplayOptions.dark(context);
+        this.dark = dark;
         paper = dark ? 0xff090a09 : 0xfff3f4f1;
         surface = dark ? 0xff1c1d1d : 0xfffdfdfa;
         ink = dark ? 0xffeef7ee : 0xff153229;

@@ -305,7 +305,8 @@ struct MacCandleChart: View {
         #if os(macOS)
         Color(nsColor: .controlBackgroundColor)
         #else
-        Color(uiColor: .secondarySystemGroupedBackground)
+        fillHeight ? (colorScheme == .dark ? Color(white: 0.09) : .white)
+            : Color(uiColor: .secondarySystemGroupedBackground)
         #endif
     }
 
@@ -368,7 +369,7 @@ struct MacCandleChart: View {
     private var readout: some View {
         let point = points[displayedIndex]
         return VStack(alignment: .leading, spacing: 4) {
-            if let markQuote {
+            if let markQuote, !fillHeight {
                 HStack(spacing: 8) {
                     Text(markQuote.formattedPrice).font(.headline.monospacedDigit())
                     Text(tr("合约标记价", "Perp mark price")).font(.caption2).foregroundStyle(.secondary)

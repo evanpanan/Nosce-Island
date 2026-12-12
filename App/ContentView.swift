@@ -24,6 +24,7 @@ struct ContentView: View {
     @State private var confirmDeletion = false
     @State private var deleting = false
     @State private var detailInstrument: Instrument?
+    @State private var showInstrumentInfo = false
     @State private var trendRange: MarketTrendRange = .quarterHour
     @StateObject private var softwareUpdate = IOSSoftwareUpdate()
 
@@ -46,11 +47,21 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $store.showPro) { ProMembershipView() }
-        .sheet(item: $detailInstrument) { item in
-            NavigationStack {
-                instrumentDetails(item)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done")) { detailInstrument = nil } } }
-            }
+        .fullScreenCover(item: $detailInstrument) { item in
+            MarketTrendView(item: item, range: $trendRange, redUp: store.redUp,
+                            markQuote: store.activeSelected.contains(item.id) ? store.quotes[item.id] : nil,
+                            onInstrumentInfo: { showInstrumentInfo = true })
+                .id(item.id)
+                .sheet(isPresented: $showInstrumentInfo) {
+                    NavigationStack {
+                        instrumentDetails(item)
+                            .toolbar {
+                                ToolbarItem(placement: .confirmationAction) {
+                                    Button(tr("完成", "Done")) { showInstrumentInfo = false }
+                                }
+                            }
+                    }
+                }
         }
         .tint(MarketPalette.accent)
         .task { store.startRefreshing(); await commerce.start() }
@@ -399,11 +410,6 @@ struct ContentView: View {
     private func instrumentDetails(_ item: Instrument) -> some View {
         Form {
             Section {
-                MarketTrendView(item: item, range: $trendRange, redUp: store.redUp,
-                                markQuote: store.activeSelected.contains(item.id) ? store.quotes[item.id] : nil)
-                    .id(item.id).padding(.vertical, 8)
-            }
-            Section {
                 LabeledContent(tr("名称", "Name"), value: item.name)
                 LabeledContent(tr("类型", "Type"), value: item.typeLabel)
                 if !item.exchange.isEmpty { LabeledContent(tr("交易所", "Exchange"), value: item.exchange) }
@@ -497,7 +503,7 @@ struct ContentView: View {
                         .frame(width: 44, height: 44).background(MarketPalette.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
                     VStack(alignment: .leading, spacing: 5) {
                         Text(store.isPro ? "Nosce Island Pro" : tr("免费版", "Free")).font(.headline).foregroundStyle(.primary)
-                        Text(store.isPro ? tr("8 个自选 · 全尺寸小组件", "8 assets · all widget sizes") : tr("3 个自选 · 查看 Pro 权益", "3 assets · explore Pro")).font(.caption).foregroundStyle(.secondary)
+                        Text(store.isPro ? tr("8 个自选 · 全尺寸小组件", "8 assets · all widget sizes") : tr("8 个自选 · 查看 Pro 权益", "8 assets · explore Pro")).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 4)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
@@ -595,7 +601,7 @@ struct ProMembershipView: View {
         VStack(alignment: .leading, spacing: 12) {
             Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(MarketPalette.accent).accessibilityHidden(true)
             Text("Nosce Island Pro").font(.largeTitle.bold())
-            Text(tr("更多自选，全尺寸小组件。", "More assets. Every widget size."))
+            Text(tr("多资产轮播，全尺寸小组件。", "Multi-asset rotation. Every widget size."))
                 .font(.subheadline).foregroundStyle(.secondary)
             if store.isPro, let expiry = store.proExpiresAt {
                 Label(tr("有效至 ", "Active through ") + expiry.formatted(date: .abbreviated, time: .omitted), systemImage: "checkmark.seal")
@@ -621,7 +627,7 @@ struct ProMembershipView: View {
                     Text("Pro").font(.caption.bold()).foregroundStyle(MarketPalette.accent).frame(width: 72)
                 }
             }.padding(.bottom, 18)
-            benefitRow(tr("自选资产", "Watchlist"), free: tr("3 个", "3"), pro: tr("8 个", "8"))
+            benefitRow(tr("自选资产", "Watchlist"), free: tr("8 个", "8"), pro: tr("8 个", "8"))
             Divider().padding(.vertical, 14)
             benefitRow(tr("灵动岛 / 锁屏", "Island / Lock Screen"), free: tr("单资产", "Single"), pro: tr("最多 8 个轮播", "Rotate 8"))
             Divider().padding(.vertical, 14)
@@ -651,7 +657,7 @@ struct ProMembershipView: View {
                 .font(.caption).foregroundStyle(.secondary)
             DisclosureGroup(tr("关于权益与更新", "About access and updates")) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(tr("Pro 权益失效后仍保留全部自选，前三个可用；灵动岛恢复单资产，中、大号小组件需 Pro。", "When Pro access ends, your full watchlist is saved with the first three active. The Island returns to one asset; medium and large widgets need Pro."))
+                    Text(tr("Pro 到期后仍可使用全部自选。灵动岛恢复单资产，中、大号小组件需 Pro。", "Your full watchlist stays available when Pro ends. The Island shows one asset, and medium and large widgets require Pro."))
                     Text(tr("后台推送和小组件刷新受 iOS 调度影响，不承诺逐秒送达。两版均可调整自选顺序、涨跌配色与外观。", "iOS controls background delivery and widget refreshes; second-by-second delivery is not guaranteed. Both plans support reordering, gain/loss colors and themes."))
                     Text(tr("本期不含价格提醒、持仓盈亏、跨设备同步和公开美股数据服务。个人 Alpaca IEX 测试资格与 Pro 分开。", "Price alerts, portfolio P&L, cross-device sync and public US stock data are not included. Personal Alpaca IEX testing is separate from Pro."))
                 }.font(.caption).foregroundStyle(.secondary).padding(.top, 12)

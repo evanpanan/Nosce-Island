@@ -13,7 +13,7 @@ Closing the main window leaves the menu bar app running. Quit from its menu to s
 - Menu bar: the first watchlist asset; Pro can rotate active assets every 6 seconds.
 - Floating card: toggle from the main window or menu bar. Drag its background to move; pin to keep above ordinary windows; lock to disable movement. Opacity and appearance are in Settings.
 - Watchlist: drag a card onto another, or use “Move to first” from its context menu. Order applies immediately to menu bar and floating card.
-- The floating card shows the active watchlist in order, up to 3 assets on Free or 8 on Pro. Saved selections remain when Pro expires.
+- The watchlist holds up to 8 assets. The floating card follows watchlist order and displays the first asset on Free or up to 8 on Pro.
 - Crypto streams connect directly to the existing Hyperliquid/Binance feeds. Stock quotes use the existing operator backend and respect its refresh interval (currently at least 15 seconds). No simulated prices or claim of universal second-by-second stock updates.
 - Sleep stops streams, wake reconnects. Disconnects retry with backoff. Stale values carry an old-snapshot indicator. Data only updates while the Mac is awake, online and the app is running.
 - Launch at login is off by default and only registers after the user enables it. A signed installation in Applications may be required; macOS approval/errors are shown. Registration is not silently enabled during first launch.
