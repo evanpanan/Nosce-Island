@@ -644,9 +644,7 @@ struct ContentView: View {
                         .foregroundStyle(MarketPalette.mint)
                 }.padding(.vertical, 8).contentShape(Rectangle())
             }.buttonStyle(.plain)
-                .listRowBackground(LinearGradient(colors: [Color(red: 0.045, green: 0.159, blue: 0.18),
-                                                           Color(red: 0.046, green: 0.295, blue: 0.276)],
-                                                  startPoint: .topLeading, endPoint: .bottomTrailing))
+                .listRowBackground(MarketPalette.brandSurface)
         }
     }
     private var widgetHelp: some View {

@@ -48,7 +48,7 @@ jobs:
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
           <!-- nosce-macos-minimum: 13.0 -->
 
-          Refreshed Nosce Island icon with a mint price pulse, plus matching installer artwork.
+          Solid ink backgrounds for the app icon and watchlist header, with a mint price dot and a simplified installer.
 
           New light and dark chart layouts, a live 24-hour watchlist split, a candle range marker and a collapsible sidebar (Control-Command-S).
 

@@ -17,7 +17,6 @@ const tile = (size,r) => svg(`
   <defs><clipPath id="tile"><rect width="1024" height="1024" rx="${r}"/></clipPath></defs>
   <g transform="translate(${(1024-size)/2} ${(1024-size)/2}) scale(${size/1024})">
     <g clip-path="url(#tile)">${face}</g>
-    <rect x="4" y="4" width="1016" height="1016" rx="${r-4}" fill="none" stroke="#A5FFE7" stroke-width="8" opacity=".19"/>
   </g>`);
 const web = tile(1024,246);
 writeFileSync('Server/nosce/public/mark.svg', web.replace(/ +$/gm,'')+'\n');
@@ -65,7 +64,7 @@ async function build(){
     await render('Shared/Brand.xcassets/WaveMark.imageset/WaveMark.png',mark,192);
     // The launcher masks a 72dp window of its 108dp adaptive layers.
     const folder='Android/res/drawable-nodpi/island_launcher_';
-    await render(folder+'sky.png',frame.replace(/<path /g, '<path transform="translate(0 42) scale(1 .81)" '),432);
+    await render(folder+'sky.png',frame,432);
     await render(folder+'wave.png',svg('<g transform="translate(184 184) scale(.64)">'+mark+'</g>'),432);
     const disk=svg(`<rect x="94" y="202" width="836" height="660" rx="138" fill="#081922"/>
       <clipPath id="disk"><rect x="94" y="176" width="836" height="540" rx="134"/></clipPath>

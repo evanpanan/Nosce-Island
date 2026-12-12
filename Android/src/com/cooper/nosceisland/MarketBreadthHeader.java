@@ -5,7 +5,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.widget.LinearLayout;
@@ -26,10 +25,7 @@ final class MarketBreadthHeader extends LinearLayout {
         setGravity(Gravity.CENTER_VERTICAL);
         setPadding(ui.dp(45), ui.dp(13), ui.dp(15), ui.dp(28));
         setMinimumHeight(ui.dp(62));
-        GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xff0c292e, 0xff0c4b46});
-        background.setCornerRadius(ui.dp(15));
-        setBackground(background);
+        setBackground(ui.background(0xff0c2932, 15, Color.TRANSPARENT));
         setClipToOutline(true);
         setWillNotDraw(false);
 

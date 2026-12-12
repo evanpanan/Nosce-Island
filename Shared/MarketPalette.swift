@@ -10,6 +10,7 @@ enum MarketPalette {
     static let muted = Color("IslandMuted")
     static let tint = Color("IslandTint")
     static let rule = Color("IslandRule")
+    static let brandSurface = Color(red: 12 / 255.0, green: 41 / 255.0, blue: 50 / 255.0)
     static let mint = Color(red: 0.322, green: 0.878, blue: 0.694)
     static let rose = Color(red: 1, green: 0.443, blue: 0.541)
 
@@ -66,9 +67,7 @@ struct MarketBreadthHeader: View, Equatable {
         .foregroundStyle(.white)
         .padding(.horizontal, 15).padding(.vertical, 14)
         .background {
-            LinearGradient(colors: [Color(red: 0.045, green: 0.159, blue: 0.18),
-                                    Color(red: 0.046, green: 0.295, blue: 0.276)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            MarketPalette.brandSurface
                 .overlay(alignment: .trailing) {
                     Canvas { context, size in
                         for index in 0..<12 {

@@ -248,9 +248,7 @@
   overflow: hidden;
   border: 1px solid #23515a;
   color: #f2f6ee;
-  background:
-    radial-gradient(ellipse at 73% 36%, #11615e 0, transparent 68%),
-    linear-gradient(140deg, #081820, #112e38);
+  background: var(--brand-surface);
 }
 .upgrade-stage::before {
   content: "";
@@ -258,9 +256,7 @@
   z-index: -1;
   inset: 0;
   opacity: 0;
-  background:
-    radial-gradient(ellipse at 73% 36%, color-mix(in srgb, var(--nosce-accent) 54%, transparent) 0, transparent 72%),
-    linear-gradient(140deg, #291319, #53242a);
+  background: #431d26;
   transition: opacity 440ms ease-out;
 }
 [data-plan="nosce"] .upgrade-stage {
@@ -307,7 +303,7 @@
   padding: 17px;
   border: 1px solid #b4c8b17a;
   border-radius: 17px;
-  background: #112e38ed;
+  background: #123943;
   box-shadow:
     0 27px 53px -23px #061810b3,
     0 1px 0 #a3bba536 inset;
@@ -316,7 +312,7 @@
     border-color 360ms ease;
 }
 [data-plan="nosce"] .stage-pass {
-  background: #55282eef;
+  background: #602b35;
   border-color: #ef777799;
   box-shadow:
     0 27px 53px -23px #25080eb3,

@@ -1,9 +1,4 @@
 <svg id="pulse" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <defs>
-    <linearGradient id="signal" x1="0" y1="0" x2=".82" y2="1">
-      <stop stop-color="#DBFFF4"/><stop offset=".5" stop-color="#71FFCF"/><stop offset="1" stop-color="#14CEA5"/>
-    </linearGradient>
-  </defs>
-  <path d="M161 538H271L368 270L489 751L613 397L679 538H714" fill="none" stroke="url(#signal)" stroke-width="78" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="863" cy="538" r="61" fill="#B1FFE4"/>
+  <path d="M161 538H271L368 270L489 751L613 397L679 538H714" fill="none" stroke="#C2FBE9" stroke-width="78" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="863" cy="538" r="61" fill="#52E0B1"/>
 </svg>

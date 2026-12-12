@@ -22,11 +22,8 @@ func render(to url: URL, scale: Int) throws {
     NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
     defer { NSGraphicsContext.restoreGraphicsState() }
 
-    let light = NSColor(srgbRed: 0.96, green: 0.98, blue: 0.99, alpha: 1)
-    let green = NSColor(srgbRed: 0.80, green: 0.96, blue: 0.92, alpha: 1)
-    NSGradient(starting: light, ending: green)?.draw(
-        in: NSRect(x: 0, y: 0, width: width, height: height), angle: 260
-    )
+    NSColor(srgbRed: 0.96, green: 0.98, blue: 0.98, alpha: 1).setFill()
+    NSRect(x: 0, y: 0, width: width, height: height).fill()
 
     let ink = NSColor(srgbRed: 0.05, green: 0.16, blue: 0.19, alpha: 1)
     let secondary = NSColor(srgbRed: 0.15, green: 0.34, blue: 0.36, alpha: 1)
