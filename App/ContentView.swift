@@ -3,7 +3,6 @@ import StoreKit
 
 struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -92,17 +91,17 @@ struct ContentView: View {
             Section {
                 ForEach(store.chosen) { item in
                     watchlistActions(item) {
-                        Button { detailInstrument = item } label: { quoteCard(item) }
+                        Button { detailInstrument = item } label: { quoteRow(item) }
                             .buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
                     }
-                    .listRowInsets(EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 20))
-                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                    .listRowBackground(Color.clear)
                 }.onMove { commitMove(from: $0, to: $1) }
             } header: {
                 HStack {
                     Text(tr("我的自选", "Watchlist"))
                     Spacer()
-                    Text(store.isPro ? tr("按序轮播", "In order") : tr("显示首位", "First asset"))
+                    Text("\(store.activeSelected.count)/\(store.watchlistLimit)")
                 }.font(.caption).foregroundStyle(.secondary)
                     .padding(.horizontal, 4).textCase(nil)
             }
@@ -213,16 +212,19 @@ struct ContentView: View {
             }
     }
     private func quoteIdentity(_ item: Instrument) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 9) { AssetLogo(item: item); Text(item.symbol).font(.title3.weight(.semibold)) }
-            Text(item.typeLabel)
-                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+        HStack(spacing: 9) {
+            AssetLogo(item: item)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.symbol).font(.headline).lineLimit(1)
+                Text(store.quotes[item.id]?.source ?? item.quoteSourceName)
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
         }
     }
     private func quotePrice(_ item: Instrument) -> some View {
         let quote = store.quotes[item.id]
         return VStack(alignment: .trailing, spacing: 5) {
-            Text(quote?.formattedPrice ?? "—").font(.title2.monospacedDigit().weight(.semibold))
+            Text(quote?.formattedPrice ?? "—").font(.headline.monospacedDigit())
                 .foregroundStyle(store.livePriceColor(for: item.id)).lineLimit(1).minimumScaleFactor(0.7)
             if let quote, quote.change != nil {
                 Text(quote.changeWithPeriod)
@@ -230,31 +232,18 @@ struct ContentView: View {
             }
         }
     }
-    private func quoteCard(_ item: Instrument) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 12) { quoteIdentity(item); quotePrice(item) }
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 16) { quoteIdentity(item); Spacer(minLength: 8); quotePrice(item) }
-                    VStack(alignment: .leading, spacing: 12) { quoteIdentity(item); quotePrice(item) }
-                }
+    private func quoteRow(_ item: Instrument) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                quoteIdentity(item)
+                Spacer(minLength: 8)
+                quotePrice(item)
             }
-            if !store.isPro, store.activeSelected.first == item.id {
-                Label(tr("灵动岛", "Dynamic Island"), systemImage: "waveform.path").font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            if let points = store.history[item.id], points.count > 1 {
-                VStack(alignment: .trailing, spacing: 4) {
-                    Sparkline(values: points).stroke(store.quotes[item.id]?.change == nil ? MarketPalette.accent : store.color(store.quotes[item.id]?.change), style: StrokeStyle(lineWidth: 2, lineCap: .round)).frame(height: 48)
-                        .accessibilityLabel(tr("本次浏览期间采集的价格走势", "Price samples from this app visit"))
-                    Text(tr("本次浏览", "This visit")).font(.caption2).foregroundStyle(.tertiary)
-                }
-            }
-            Text(store.quotes[item.id]?.source ?? item.quoteSourceName)
-                .font(.caption2).foregroundStyle(.secondary)
-        }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
+            VStack(alignment: .leading, spacing: 6) { quoteIdentity(item); quotePrice(item) }
+        }
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+        .contentShape(Rectangle())
     }
     private func quoteNotes(_ quote: IslandQuote) -> String {
         var notes: [String] = []
@@ -572,9 +561,9 @@ struct ContentView: View {
 }
 
 struct ProMembershipView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var store: MarketStore
     @EnvironmentObject private var commerce: CommerceStore
     private var surface: Color { Color(uiColor: .secondarySystemGroupedBackground) }
@@ -674,22 +663,6 @@ struct ProMembershipView: View {
         }
     }
 }
-
-struct Sparkline: Shape {
-    let values: [Double]
-    func path(in rect: CGRect) -> Path {
-        guard values.count > 1, let low = values.min(), let high = values.max() else { return Path() }
-        let span = max(high - low, 0.000001)
-        return Path { path in
-            for (index, value) in values.enumerated() {
-                let point = CGPoint(x: CGFloat(index) / CGFloat(values.count - 1) * rect.width,
-                                    y: rect.height - CGFloat((value - low) / span) * rect.height)
-                if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
-            }
-        }
-    }
-}
-
 
 /// Curated local marks: resolve by asset class, never guess a company from a domain.
 private struct AssetLogo: View {

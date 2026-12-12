@@ -1,0 +1,13 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_row" android:layout_width="match_parent" android:layout_height="22dp"
+    android:orientation="horizontal" android:gravity="center_vertical">
+    <TextView android:id="@+id/widget_symbol" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="3"
+        android:textColor="#FBFFF8" android:textSize="12sp" android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/widget_price" android:layout_width="0dp" android:layout_height="22dp" android:layout_weight="6"
+        android:gravity="end|center_vertical" android:textColor="#ADE2C8" android:textSize="13sp" android:maxLines="1"
+        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp"
+        android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp" />
+    <TextView android:id="@+id/widget_change" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="4"
+        android:gravity="end" android:layout_marginStart="4dp" android:textColor="#ADE2C8" android:textSize="11sp"
+        android:maxLines="1" android:ellipsize="end" />
+</LinearLayout>

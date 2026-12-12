@@ -9,7 +9,6 @@ import WidgetKit
     @Published var selected: [String] = ["hl:BTC"]
     @Published var quotes: [String: IslandQuote] = [:]
     private var liveMovements: [String: Double] = [:]
-    @Published var history: [String: [Double]] = [:]
     @Published var errors: [String: String] = [:]
     @Published var redUp = UserDefaults.standard.bool(forKey: "redUp") {
         didSet { syncWidgets(force: true) }
@@ -347,13 +346,8 @@ import WidgetKit
     private func acceptQuote(_ quote: IslandQuote) {
         guard selected.contains(quote.id), !Task.isCancelled else { return }
         if let previous = quotes[quote.id], previous.updatedAt > quote.updatedAt { return }
-        let changed = quotes[quote.id]?.updatedAt != quote.updatedAt
         liveMovements[quote.id] = quote.livePriceChange(from: quotes[quote.id], lastMovement: liveMovements[quote.id])
         quotes[quote.id] = quote; errors[quote.id] = nil
-        if changed {
-            history[quote.id,default:[]].append(quote.price)
-            history[quote.id] = Array(history[quote.id,default:[]].suffix(90))
-        }
         scheduleLocalActivityUpdate()
         syncWidgets()
     }
@@ -631,7 +625,7 @@ import WidgetKit
             widgetEntitlementTask?.cancel(); widgetEntitlementTask = nil
             WidgetEntitlementAccessStore.clear()
             commerce.clearLocalProfile()
-            stopRefreshing(); quotes = [:]; history = [:]
+            stopRefreshing(); quotes = [:]
             message = tr("设备服务数据已删除。重新连接会生成新的匿名设备凭证。", "Device service data deleted. Reconnecting creates new anonymous credentials.")
         } catch { message = error.localizedDescription }
     }

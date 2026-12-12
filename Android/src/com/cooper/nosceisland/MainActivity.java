@@ -4,11 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -33,7 +29,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -83,10 +78,8 @@ public final class MainActivity extends Activity {
     private boolean watchRefreshQueued, watchRefreshRunning, marketRefreshRequested;
     private boolean directoryFailed;
     private LinearLayout watchTab, marketTab, settingsTab, filters, searchBar, sorting;
-    private TextView title, count, refresh, clearSearch, overlayButton, sortSource;
+    private TextView title, count, clearSearch, overlayButton, sortSource;
     private final Map<String, QuoteCard> quoteCards = new LinkedHashMap<>();
-    private final Map<String, List<Double>> sessionPrices = new LinkedHashMap<>();
-    private final Map<String, Long> sessionTimes = new LinkedHashMap<>();
     private String venueFilter = "全部";
     private MarketData.MarketSort marketSort;
     private MarketData.Rankings rankings;
@@ -233,9 +226,6 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
 
-        refresh = ui.button("↻", 24, () -> pull.begin());
-        refresh.setContentDescription(IslandLanguage.text(this, "刷新市场"));
-        heading.addView(refresh);
         ui.add(root, heading, 6);
 
         searchBar = ui.row();
@@ -422,7 +412,6 @@ public final class MainActivity extends Activity {
         settingsTab.setSelected(settings);
         bottomTabs.select(screen.ordinal());
         title.setText(settings ? IslandLanguage.text(this, "设置") : market ? IslandLanguage.text(this, "市场") : IslandLanguage.text(this, "自选"));
-        refresh.setVisibility(market ? View.VISIBLE : View.GONE);
         overlayButton.setVisibility(screen == Screen.WATCHLIST ? View.VISIBLE : View.GONE);
         updateOverlayButton();
         searchBar.setVisibility(market ? View.VISIBLE : View.GONE);
@@ -434,7 +423,6 @@ public final class MainActivity extends Activity {
         pull.setVisibility(settings ? View.GONE : View.VISIBLE);
         settingsPull.setVisibility(settings ? View.VISIBLE : View.GONE);
         styleFilters();
-        updateRefreshButton();
         if (!settings) renderList(false);
     }
 
@@ -449,11 +437,6 @@ public final class MainActivity extends Activity {
         if (settingsPanel != null) settingsPanel.reflectAvailableUpdate();
     }
 
-    private void updateRefreshButton() {
-        refresh.setEnabled(!marketRefreshRequested);
-        refresh.setAlpha(marketRefreshRequested ? .55f : 1f);
-    }
-
     private void renderList(boolean resetScroll) {
         if (gestures.interacting()) return;
         int offset = resetScroll ? 0 : scroll.getScrollY();
@@ -464,9 +447,7 @@ public final class MainActivity extends Activity {
         } else {
             count.setText(IslandLanguage.text(this, "我的自选  ") + watchlist.size() + " / " + BenefitClient.WATCH_LIMIT);
             if (watchlist.isEmpty()) ui.add(list, ui.button(IslandLanguage.text(this, "去市场添加自选"), 16, () -> switchScreen(Screen.MARKET)), 10);
-            for (int index = 0; index < watchlist.size(); index++) {
-                addQuoteCard(watchlist.get(index), index == 0);
-            }
+            for (String id : watchlist) addWatchlistRow(id);
             refreshQuoteViews();
         }
         scroll.post(() -> scroll.scrollTo(0, offset));
@@ -535,7 +516,7 @@ public final class MainActivity extends Activity {
         LinearLayout description = ui.column();
         description.setPadding(ui.dp(9), 0, ui.dp(5), 0);
         description.addView(ui.text(asset.symbol, 18, ui.ink, true));
-        TextView venue = ui.text(showVenue ? asset.label(this) : IslandLanguage.text(this, "永续合约"), 11, ui.secondary, false);
+        TextView venue = ui.text(showVenue ? asset.label(this) : MarketData.source(asset.id), 11, ui.secondary, false);
         venue.setMaxLines(2);
         venue.setEllipsize(TextUtils.TruncateAt.END);
         description.addView(venue);
@@ -569,68 +550,38 @@ public final class MainActivity extends Activity {
         startActivity(TrendActivity.intent(this, id));
     }
 
-    private void addQuoteCard(String id, boolean first) {
+    private void addWatchlistRow(String id) {
         MarketData.Asset asset = new MarketData.Asset(id);
-        LinearLayout card = ui.column();
-        int padding = ui.dp(15);
-        card.setPadding(padding, padding, padding, padding);
-        card.setBackground(ui.interactive(ui.surface, 22, ui.border));
+        LinearLayout card = ui.row();
+        card.setPadding(ui.dp(11), ui.dp(8), ui.dp(11), ui.dp(8));
+        card.setMinimumHeight(ui.dp(58));
+        card.setBackground(ui.interactive(ui.surface, 12, Color.TRANSPARENT));
         card.setOnClickListener(view -> openTrend(id));
+        card.addView(assetIdentity(asset, 32, false), new LinearLayout.LayoutParams(0, -2, 1));
 
-        LinearLayout header = ui.row();
-        header.addView(assetIdentity(asset, 35, false), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView amount = ui.text("—", 20, ui.ink, true);
+        TextView amount = ui.text("—", 17, ui.ink, true);
         amount.setGravity(Gravity.END);
         amount.setMaxWidth(ui.dp(148));
         amount.setMaxLines(2);
-        TextView change = ui.text("", 12, ui.secondary, false);
+        TextView change = ui.text("", 11, ui.secondary, false);
         LinearLayout figures = ui.column();
         figures.setGravity(Gravity.END);
         figures.addView(amount);
         figures.addView(change);
-        header.addView(figures);
-        card.addView(header);
-
-        if (first) {
-            TextView pin = ui.text(IslandLanguage.text(this, "悬浮卡片"), 11, ui.secondary, false);
-            ui.add(card, pin, 9);
-        }
-        LinearLayout plot = ui.column();
-        QuoteSparkline chart = new QuoteSparkline();
-        plot.addView(chart, new LinearLayout.LayoutParams(-1, ui.dp(37)));
-        TextView sampled = ui.text(IslandLanguage.text(this, "本次浏览"), 10, ui.secondary, false);
-        sampled.setGravity(Gravity.END);
-        plot.addView(sampled);
-        plot.setVisibility(View.GONE);
-        ui.add(card, plot, 9);
-
-        ui.add(card, ui.text(MarketData.source(id), 11, ui.secondary, false), 9);
-        quoteCards.put(id, new QuoteCard(amount, change, plot, chart));
+        card.addView(figures);
+        quoteCards.put(id, new QuoteCard(amount, change));
 
         FrameLayout wrapper = new FrameLayout(this);
         TextView delete = ui.text(IslandLanguage.text(this, "删除"), 14, Color.WHITE, true);
         delete.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         delete.setPadding(0, 0, ui.dp(14), 0);
-        delete.setBackground(ui.background(0xffa2403c, 22, Color.TRANSPARENT));
+        delete.setBackground(ui.background(0xffa2403c, 12, Color.TRANSPARENT));
         delete.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         delete.setVisibility(View.INVISIBLE);
         wrapper.addView(delete, new FrameLayout.LayoutParams(-1, -1));
         wrapper.addView(card, new FrameLayout.LayoutParams(-1, -2));
         gestures.attach(wrapper, card, delete, id);
-        ui.add(list, wrapper, 8);
-    }
-
-    private void collectSessionSamples(Set<String> completed) {
-        if (completed.isEmpty()) return;
-        Map<String, MarketData.Quote> quotes = data.cachedQuotes(completed);
-        for (String id : watchlist) {
-            MarketData.Quote quote = quotes.get(id);
-            if (quote == null || quote.receivedAt <= sessionTimes.getOrDefault(id, 0L)) continue;
-            sessionTimes.put(id, quote.receivedAt);
-            List<Double> prices = sessionPrices.computeIfAbsent(id, k -> new ArrayList<>());
-            prices.add(quote.price);
-            if (prices.size() > 90) prices.remove(0);
-        }
+        ui.add(list, wrapper, 3);
     }
 
     private void refreshQuoteViews() {
@@ -646,61 +597,15 @@ public final class MainActivity extends Activity {
             card.change.setTextColor(color);
             card.change.setText(quote == null ? "" : quote.changeLabel());
             card.change.setVisibility(quote != null && quote.change != null ? View.VISIBLE : View.GONE);
-            List<Double> prices = sessionPrices.get(id);
-            if (prices != null && prices.size() > 1) {
-                card.chart.update(prices, quote == null || quote.change == null ? ui.accent : color);
-                if (!gestures.interacting()) card.plot.setVisibility(View.VISIBLE);
-            }
-        }
-    }
-
-    private final class QuoteSparkline extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path line = new Path();
-        private List<Double> values = Collections.emptyList();
-
-        QuoteSparkline() {
-            super(MainActivity.this);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(ui.dp(2));
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-            setContentDescription(IslandLanguage.text(MainActivity.this, "本次浏览期间采集的价格走势"));
-        }
-
-        void update(List<Double> prices, int color) {
-            values = prices;
-            paint.setColor(color);
-            invalidate();
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            if (values.size() < 2) return;
-            double low = Collections.min(values), high = Collections.max(values);
-            float inset = ui.dp(3);
-            line.reset();
-            for (int index = 0; index < values.size(); index++) {
-                float x = inset + (getWidth() - 2 * inset) * index / (values.size() - 1);
-                float fraction = high == low ? .5f : (float) ((values.get(index) - low) / (high - low));
-                float y = inset + (getHeight() - 2 * inset) * (1 - fraction);
-                if (index == 0) line.moveTo(x, y);
-                else line.lineTo(x, y);
-            }
-            canvas.drawPath(line, paint);
         }
     }
 
     private static final class QuoteCard {
         final TextView amount, change;
-        final View plot;
-        final QuoteSparkline chart;
 
-        QuoteCard(TextView amount, TextView change, View plot, QuoteSparkline chart) {
+        QuoteCard(TextView amount, TextView change) {
             this.amount = amount;
             this.change = change;
-            this.plot = plot;
-            this.chart = chart;
         }
     }
 
@@ -761,8 +666,6 @@ public final class MainActivity extends Activity {
     private void saveSelection() {
         data.saveWatchlist(watchlist);
         watchlist = data.watchlist();
-        sessionPrices.keySet().retainAll(watchlist);
-        sessionTimes.keySet().retainAll(watchlist);
         WatchWidget.renderAll(this);
         redraw();
         refreshQuotes();
@@ -772,11 +675,9 @@ public final class MainActivity extends Activity {
         List<String> updated = data.watchlist();
         if (!watchlist.equals(updated)) {
             watchlist = updated;
-            sessionPrices.keySet().retainAll(watchlist);
-            sessionTimes.keySet().retainAll(watchlist);
             clearUndo();
-            WatchWidget.renderAll(this);
         }
+        WatchWidget.renderAll(this);
         redraw();
         if (screen == Screen.WATCHLIST) refreshQuotes();
     }
@@ -792,7 +693,6 @@ public final class MainActivity extends Activity {
     private void requestVisibleRefresh() {
         if (screen == Screen.MARKET) {
             marketRefreshRequested = true;
-            updateRefreshButton();
             refreshDirectory();
             refreshRankings(true);
         } else if (screen == Screen.WATCHLIST) {
@@ -863,7 +763,6 @@ public final class MainActivity extends Activity {
             handler.post(() -> {
                 if (isDestroyed()) return;
                 busyQuotes = false;
-                collectSessionSamples(completed);
                 watchRefreshRunning = false;
                 if (screen == Screen.WATCHLIST) {
                     refreshQuoteViews();

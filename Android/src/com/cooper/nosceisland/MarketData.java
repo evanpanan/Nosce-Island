@@ -453,11 +453,6 @@ final class MarketData {
 
     static String source(String id) { return isBinance(id) ? "Binance Futures" : "Hyperliquid"; }
 
-    void refreshWidgetQuote() {
-        List<String> ids = watchlist();
-        if (!ids.isEmpty()) refreshQuotes(Collections.singletonList(ids.get(0)));
-    }
-
     private void saveQuotes(Map<String, Quote> quotes) throws JSONException {
         synchronized (CACHE_LOCK) {
             JSONObject store = readObject(preferences.getString(QUOTES_KEY, "{}"));
