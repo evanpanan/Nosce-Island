@@ -3,7 +3,7 @@ import Charts
 
 struct MarketTrendView: View {
     let item: Instrument
-    @AppStorage private var range: MarketTrendRange
+    @State private var range: MarketTrendRange
     var plotHeight: CGFloat? = 230
     var redUp = false
     var markQuote: IslandQuote?
@@ -18,7 +18,7 @@ struct MarketTrendView: View {
     #if os(macOS) || os(iOS)
     @AppStorage("mac.candleIndicator") private var legacyIndicator = ""
     @AppStorage("mac.candleIndicators") private var previousIndicatorSelection: String?
-    @AppStorage private var indicatorSelection: String?
+    @State private var indicatorSelection: String?
     @State private var indicatorMenuOpen = false
     @State private var drawing = false
     @AppStorage("mac.candleTrendLines") private var savedTrendLines = Data()
@@ -43,9 +43,11 @@ struct MarketTrendView: View {
         self.redUp = redUp
         self.markQuote = markQuote
         self.onLatestTrade = onLatestTrade
-        _range = AppStorage(wrappedValue: .quarterHour, "chart.period." + item.id)
+        let defaults = UserDefaults.standard
+        let savedPeriod = defaults.string(forKey: "chart.period." + item.id)
+        _range = State(initialValue: savedPeriod.flatMap(MarketTrendRange.init(rawValue:)) ?? .quarterHour)
         #if os(macOS) || os(iOS)
-        _indicatorSelection = AppStorage("chart.indicators." + item.id)
+        _indicatorSelection = State(initialValue: defaults.string(forKey: "chart.indicators." + item.id))
         #endif
         self.onInstrumentInfo = onInstrumentInfo
     }
@@ -61,6 +63,16 @@ struct MarketTrendView: View {
     private var currencySuffix: String {
         let currency = MarketTrendHistory.currency(for: item)
         return currency.isEmpty ? "" : " " + currency
+    }
+
+    private var rangeSelection: Binding<MarketTrendRange> {
+        Binding {
+            range
+        } set: { selected in
+            guard range != selected else { return }
+            range = selected
+            UserDefaults.standard.set(selected.rawValue, forKey: "chart.period." + item.id)
+        }
     }
 
     var body: some View {
@@ -116,7 +128,7 @@ struct MarketTrendView: View {
             if MarketTrendHistory.source(for: item.id) != nil {
                 HStack(spacing: 8) {
                     #if os(macOS)
-                    MacSegmentedPicker(title: tr("时间范围", "Time range"), selection: $range,
+                    MacSegmentedPicker(title: tr("时间范围", "Time range"), selection: rangeSelection,
                                        options: MarketTrendRange.allCases.map { ($0, $0.label) })
                         .frame(maxWidth: 430)
                     if candlesticks {
@@ -124,7 +136,7 @@ struct MarketTrendView: View {
                         drawingMenu
                     }
                     #else
-                    Picker(tr("时间范围", "Time range"), selection: $range) {
+                    Picker(tr("时间范围", "Time range"), selection: rangeSelection) {
                         ForEach(MarketTrendRange.allCases) { option in Text(option.label).tag(option) }
                     }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 430)
                     #endif
@@ -177,7 +189,7 @@ struct MarketTrendView: View {
 
     #if os(iOS)
     private var intervalPicker: some View {
-        Picker(tr("时间范围", "Time range"), selection: $range) {
+        Picker(tr("时间范围", "Time range"), selection: rangeSelection) {
             ForEach(MarketTrendRange.allCases) { option in Text(option.label).tag(option) }
         }
         .pickerStyle(.segmented)
@@ -406,8 +418,10 @@ struct MarketTrendView: View {
                     } set: { selected in
                         var choices = indicators
                         if selected { choices.insert(indicator) } else { choices.remove(indicator) }
-                        indicatorSelection = CandleIndicator.allCases.filter { choices.contains($0) }
+                        let selection = CandleIndicator.allCases.filter { choices.contains($0) }
                             .map(\.rawValue).joined(separator: ",")
+                        indicatorSelection = selection
+                        UserDefaults.standard.set(selection, forKey: "chart.indicators." + item.id)
                     })
                     #if os(macOS)
                     .toggleStyle(.checkbox)

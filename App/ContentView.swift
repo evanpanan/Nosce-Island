@@ -218,8 +218,8 @@ struct ContentView: View {
                 let quote = store.quotes[item.id]
                 Text(quote?.source ?? item.quoteSourceName)
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                TimelineView(.explicit(quote.map { [$0.staleAt] } ?? [])) { context in
-                    let health = QuoteHealth(quote: quote, at: max(context.date, Date()),
+                TimelineView(.explicit([Date.distantPast] + (quote.map { [$0.staleAt] } ?? []))) { _ in
+                    let health = QuoteHealth(quote: quote, at: Date(),
                                              reconnecting: store.errors[item.id] != nil)
                     if health != .current {
                         Text(health.label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
