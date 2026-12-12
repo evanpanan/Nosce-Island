@@ -24,6 +24,14 @@ struct Instrument {
 @main struct TrendChecks {
     @MainActor static func main() async throws {
         let now = Int64(Date().timeIntervalSince1970 * 1_000)
+        let close = Date(timeIntervalSince1970: 2_000_000)
+        let live = MarketTrendPoint(time: close, close: "100", open: "99", high: "101", low: "98")!
+        precondition(live.closeCountdown(at: close.addingTimeInterval(-14.2)) == "00:15")
+        precondition(live.closeCountdown(at: close.addingTimeInterval(-0.05)) == "00:01")
+        precondition(live.closeCountdown(at: close.addingTimeInterval(-3601)) == "01:00:01")
+        precondition(live.closeCountdown(at: close.addingTimeInterval(-604799)) == "167:59:59")
+        precondition(live.closeCountdown(at: close) == nil)
+        precondition(live.closeCountdown(at: close.addingTimeInterval(5)) == nil)
         let first = now - 900_000
         let second = now - 500_000
         let third = now - 100_000

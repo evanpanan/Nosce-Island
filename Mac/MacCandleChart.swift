@@ -277,7 +277,6 @@ struct MacCandleChart: View {
         let points: [MarketTrendPoint]
         let viewport: CandleViewport
         let indicators: Set<CandleIndicator>
-        let markPrice: Double?
         let redUp: Bool
         let locale: Locale
         let colorScheme: ColorScheme
@@ -310,7 +309,7 @@ struct MacCandleChart: View {
         #endif
     }
 
-    private let gutter: CGFloat = 68
+    private let gutter: CGFloat = 76
     private var cursor: Int? {
         #if os(macOS)
         mousePosition.flatMap { viewport.index(at: $0.location.x) }
@@ -460,7 +459,6 @@ struct MacCandleChart: View {
 
     private func surface(_ pane: Pane) -> some View {
         var state = PlotState(pane: pane, points: points, viewport: viewport, indicators: indicators,
-                              markPrice: markQuote?.price,
                               redUp: redUp, locale: locale, colorScheme: colorScheme,
                               lines: trendLines, draftStart: draftStart, draftEnd: draftEnd)
         state.selectedLine = selectedLine
@@ -468,6 +466,9 @@ struct MacCandleChart: View {
         // Keep candles and indicators independent of the pointer's redraws.
         return PlotLayer(state: state) { context, size in drawPlot(context, size: size, pane: pane) }
             .equatable()
+            .overlay {
+                if pane == .price { latestPriceMarker }
+            }
             .overlay {
                 Canvas { context, size in drawCrosshair(context, size: size, pane: pane) }
                     .allowsHitTesting(false)
@@ -593,7 +594,6 @@ struct MacCandleChart: View {
             ? visible.flatMap { [points[$0].candle?.low ?? points[$0].close,
                                  points[$0].candle?.high ?? points[$0].close] }
             : [0]
-        if pane == .price, visible.contains(points.count - 1), let markQuote { extrema.append(markQuote.price) }
         for indicator in indicators {
             for line in studies[indicator] ?? [] { extrema.append(contentsOf: visible.compactMap { line[$0] }) }
         }
@@ -664,14 +664,67 @@ struct MacCandleChart: View {
             }
         }
         if pane == .price {
-            if visible.contains(points.count - 1), let markQuote {
-                let level = y(markQuote.price)
-                stroke(plot, from: CGPoint(x: 0, y: level), to: CGPoint(x: width, y: level),
-                       color: MarketPalette.accent.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            if let tip = latestTradeTip(in: scale) {
+                stroke(plot, from: tip, to: CGPoint(x: width, y: tip.y),
+                       color: MarketPalette.accent.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
             }
             drawTrendLines(plot, scale: scale)
             if !tdCounts.isEmpty { drawTD(plot, scale: scale, visible: visible, x: x) }
         }
+    }
+
+    private func latestTradeTip(in scale: CandlePriceScale) -> CGPoint? {
+        let position = viewport.position(Double(points.count - 1))
+        guard (0...1).contains(position), let latest = points.last else { return nil }
+        return CGPoint(x: position * scale.area.width, y: scale.y(latest.close))
+    }
+
+    private var latestPriceMarker: some View {
+        GeometryReader { geometry in
+            if let latest = points.last, let scale = scale(in: geometry.size, pane: .price),
+               let tip = latestTradeTip(in: scale) {
+                let y = min(max(tip.y, 18), max(18, geometry.size.height - 18))
+                if !cursorCoversPriceMarker(at: y, height: geometry.size.height, scale: scale) {
+                    VStack(spacing: 1) {
+                        Text(price(latest.close))
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .accessibilityLabel(tr("最新成交价", "Last trade price") + " " + price(latest.close))
+                            .accessibilityIdentifier("latestCandlePrice")
+                        if latest.isOpen() {
+                            TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: 1)) { tick in
+                                if let countdown = latest.closeCountdown(at: tick.date) {
+                                    Text(countdown)
+                                        .font(.system(size: 10).monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityLabel(tr("收盘倒计时", "Candle close countdown") + " " + countdown)
+                                        .accessibilityIdentifier("candleCountdown")
+                                }
+                            }
+                        }
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.66)
+                    .frame(width: gutter - 9, height: 30)
+                    .background(chartBackground, in: RoundedRectangle(cornerRadius: 5))
+                    .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(MarketPalette.accent.opacity(0.75)) }
+                    .frame(width: gutter, height: 34)
+                    .background(chartBackground)
+                    .position(x: scale.area.width + gutter / 2, y: y)
+                }
+            }
+        }.allowsHitTesting(false)
+    }
+
+    private func cursorCoversPriceMarker(at y: CGFloat, height: CGFloat, scale: CandlePriceScale) -> Bool {
+        #if os(macOS)
+        guard let mousePosition, mousePosition.pane == .price else { return false }
+        let level = mousePosition.location.y * height
+        #else
+        guard let cursor, viewport.visible.contains(cursor) else { return false }
+        let level = cursorPriceFraction.map { scale.area.minY + $0 * scale.area.height }
+            ?? scale.y(points[cursor].close)
+        #endif
+        return abs(level - y) < 26
     }
 
     private func drawCrosshair(_ context: GraphicsContext, size: CGSize, pane: Pane) {

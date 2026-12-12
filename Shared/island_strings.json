@@ -228,6 +228,8 @@
   "更新状态": {"en": "Update status", "fr": "État de la mise à jour", "ko": "업데이트 상태", "es": "Estado de actualización"},
   "最低 ": {"en": "Low ", "fr": "Min. ", "ko": "저가 ", "es": "Mín. "},
   "最多 8 个轮播": {"en": "Rotate up to 8", "fr": "Faire défiler jusqu’à 8 actifs", "ko": "최대 8개 순환", "es": "Rotar hasta 8 activos"},
+  "收盘倒计时": {"en": "Candle close countdown", "fr": "Temps avant la clôture de la bougie", "ko": "캔들 마감까지 남은 시간", "es": "Cuenta atrás del cierre de la vela"},
+  "最新": {"en": "Latest", "fr": "Dernier", "ko": "최근", "es": "Último"},
   "最新成交价": {"en": "Last trade price", "fr": "Dernier prix traité", "ko": "최근 체결가", "es": "Último precio negociado"},
   "最近成交 ": {"en": "Last trade ", "fr": "Dernier échange : ", "ko": "최근 체결 ", "es": "Última operación: "},
   "最近收到 ": {"en": "Last received ", "fr": "Dernière réception : ", "ko": "최근 수신 ", "es": "Última recepción: "},

@@ -11,6 +11,7 @@ import android.graphics.DashPathEffect;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -24,6 +25,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.view.ScaleGestureDetector;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -35,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.Arrays;
@@ -48,12 +51,14 @@ public final class TrendActivity extends Activity {
     private static final String ASSET = "asset";
     private static final String CHART_THEME = "chart_theme";
     private static final long REFRESH_MS = 3_000;
+    private static final int PRICE_GUTTER = 76;
     private static final int TD_STUDY = 1 << 4;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService quoteWorker = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable candleRefresh = this::refreshCandles;
     private final Runnable quoteRefresh = this::refreshQuote;
+    private final Runnable clockTick = this::refreshCountdown;
     private final SharedPreferences.OnSharedPreferenceChangeListener quoteListener = (preferences, key) -> {
         if (MarketData.QUOTES_KEY.equals(key)) readQuote();
     };
@@ -82,6 +87,9 @@ public final class TrendActivity extends Activity {
     private List<MarketData.TrendPoint> history;
     private ProgressBar progress;
     private View badge;
+    private FrameLayout chartFrame;
+    private LinearLayout latestBadge;
+    private TextView latestPrice, candleCountdown;
     private Plot plot;
 
     static Intent intent(Context context, String id) {
@@ -135,6 +143,7 @@ public final class TrendActivity extends Activity {
         readQuote();
         handler.post(quoteRefresh);
         if (history != null) handler.post(candleRefresh);
+        if (latestBadge.isShown()) refreshCountdown();
         FloatingCardService.restoreFromActivity(this);
     }
 
@@ -142,6 +151,7 @@ public final class TrendActivity extends Activity {
         resumed = false;
         handler.removeCallbacks(quoteRefresh);
         handler.removeCallbacks(candleRefresh);
+        handler.removeCallbacks(clockTick);
         data.stopObserving(quoteListener);
         super.onPause();
     }
@@ -154,7 +164,6 @@ public final class TrendActivity extends Activity {
                         || !Objects.equals(quote.change, fresh.change);
         quote = fresh;
         if (changed && history != null && plot.isShown()) {
-            plot.updateScale();
             plot.select(plot.selected);
         }
     }
@@ -278,9 +287,28 @@ public final class TrendActivity extends Activity {
         retry.setVisibility(View.GONE);
         ui.add(column, retry, 12);
 
+        chartFrame = new FrameLayout(this);
+        chartFrame.setMinimumHeight(ui.dp(180));
         plot = new Plot();
-        plot.setMinimumHeight(ui.dp(180));
-        column.addView(plot, new LinearLayout.LayoutParams(-1, 0, 1));
+        chartFrame.addView(plot, new FrameLayout.LayoutParams(-1, -1));
+        latestBadge = ui.column();
+        latestBadge.setGravity(Gravity.CENTER);
+        latestBadge.setPadding(ui.dp(3), 0, ui.dp(3), 0);
+        latestPrice = ui.text("", 11, ui.ink, true);
+        latestPrice.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        latestPrice.setSingleLine(true);
+        latestPrice.setGravity(Gravity.CENTER);
+        latestPrice.setAutoSizeTextTypeUniformWithConfiguration(8, 11, 1, TypedValue.COMPLEX_UNIT_SP);
+        latestBadge.addView(latestPrice, new LinearLayout.LayoutParams(-1, ui.dp(16)));
+        candleCountdown = ui.text("", 10, ui.secondary, false);
+        candleCountdown.setTypeface(Typeface.MONOSPACE);
+        candleCountdown.setGravity(Gravity.CENTER);
+        latestBadge.addView(candleCountdown);
+        FrameLayout.LayoutParams priceBadge = new FrameLayout.LayoutParams(ui.dp(68), ui.dp(34), Gravity.TOP | Gravity.END);
+        priceBadge.setMarginEnd(ui.dp(2));
+        chartFrame.addView(latestBadge, priceBadge);
+        latestBadge.setVisibility(View.GONE);
+        column.addView(chartFrame, new LinearLayout.LayoutParams(-1, 0, 1));
         datesRow = ui.row();
         startDate = ui.text("", 10, ui.secondary, false);
         endDate = ui.text("", 10, ui.secondary, false);
@@ -307,6 +335,9 @@ public final class TrendActivity extends Activity {
         scroll.setBackgroundColor(ui.dark ? 0xff121416 : Color.WHITE);
         title.setTextColor(ui.ink);
         amount.setTextColor(ui.ink);
+        latestBadge.setBackground(ui.background(ui.paper, 5, ui.accent));
+        latestPrice.setTextColor(ui.ink);
+        candleCountdown.setTextColor(ui.secondary);
         for (TextView label : new TextView[]{source, summary, dailyChange, startDate, endDate}) label.setTextColor(ui.secondary);
         for (TextView label : candleLabels) label.setTextColor(ui.secondary);
         for (TextView value : candleValues) value.setTextColor(ui.ink);
@@ -473,9 +504,11 @@ public final class TrendActivity extends Activity {
 
     private void readPoint(MarketData.TrendPoint point, boolean selected) {
         boolean mark = !selected && quote != null;
+        boolean open = point.time > System.currentTimeMillis();
+        candleLabels[3].setText(open ? IslandLanguage.text(this, "最新") : localized.getString(R.string.trend_close));
         if (mark) {
             summary.setText(IslandLanguage.text(this, "合约标记价"));
-        } else if (point.time > System.currentTimeMillis()) {
+        } else if (open) {
             summary.setText(IslandLanguage.text(this, "最新成交价"));
         } else {
             summary.setText(IslandLanguage.text(this, selected ? "历史收盘" : "最近收盘") + " · " + pointDate(point.time));
@@ -493,11 +526,40 @@ public final class TrendActivity extends Activity {
 
     private void setChartVisible(boolean visible) {
         int state = visible ? View.VISIBLE : View.GONE;
-        plot.setVisibility(state);
+        chartFrame.setVisibility(state);
+        if (visible) {
+            plot.positionLatestBadge();
+        } else {
+            latestBadge.setVisibility(View.GONE);
+            handler.removeCallbacks(clockTick);
+        }
         drawControl.setEnabled(visible);
         if (!visible) plot.clearLineSelection();
         candleReadout.setVisibility(state);
         datesRow.setVisibility(state);
+    }
+
+    static String closeCountdown(long closeTime, long now) {
+        long remaining = closeTime - now;
+        if (remaining <= 0) return null;
+        long seconds = (remaining + 999) / 1000;
+        String clock = String.format(Locale.ROOT, "%02d:%02d", seconds / 60 % 60, seconds % 60);
+        return seconds >= 3600 ? String.format(Locale.ROOT, "%02d:", seconds / 3600) + clock : clock;
+    }
+
+    private void refreshCountdown() {
+        handler.removeCallbacks(clockTick);
+        if (plot.points.isEmpty() || !latestBadge.isShown()) return;
+        long now = System.currentTimeMillis();
+        MarketData.TrendPoint latest = plot.points.get(plot.points.size() - 1);
+        String countdown = closeCountdown(latest.time, now);
+        candleCountdown.setVisibility(countdown == null ? View.GONE : View.VISIBLE);
+        if (countdown == null) return;
+        if (!countdown.contentEquals(candleCountdown.getText())) {
+            candleCountdown.setText(countdown);
+            candleCountdown.setContentDescription(IslandLanguage.text(this, "收盘倒计时") + " " + countdown);
+        }
+        if (resumed) handler.postDelayed(clockTick, 1000 - now % 1000);
     }
 
     private String format(double price) { return new MarketData.Quote(price, null, 0).priceLabel(id); }
@@ -730,10 +792,6 @@ public final class TrendActivity extends Activity {
                 min = latest.low;
                 max = latest.high;
             }
-            if (quote != null && latest.time >= screenStart && latest.time <= screenStart + screenSpan) {
-                min = Math.min(min, quote.price);
-                max = Math.max(max, quote.price);
-            }
             double pad = Math.max(max * .0001, (max - min) * .07);
             floor = Math.max(0, min - pad);
             ceiling = max + pad;
@@ -748,6 +806,7 @@ public final class TrendActivity extends Activity {
             selected = index;
             if (index < 0) cursorLevel = Float.NaN;
             readPoint(points.get(index < 0 ? points.size() - 1 : index), index >= 0);
+            positionLatestBadge();
             invalidate();
         }
 
@@ -796,11 +855,35 @@ public final class TrendActivity extends Activity {
 
         private float left() { return ui.dp(5); }
 
-        private float right() {
-            paint.setTextSize(ui.dp(10));
-            float label = 0;
-            for (String tick : axis) label = Math.max(label, paint.measureText(tick));
-            return Math.max(left() + 1, getWidth() - label - ui.dp(10));
+        private float right() { return Math.max(left() + 1, getWidth() - ui.dp(PRICE_GUTTER)); }
+
+        @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+            super.onSizeChanged(width, height, oldWidth, oldHeight);
+            positionLatestBadge();
+        }
+
+        private void positionLatestBadge() {
+            if (getWidth() == 0 || getHeight() == 0 || points.isEmpty() || !chartFrame.isShown()) return;
+            MarketData.TrendPoint latest = points.get(points.size() - 1);
+            float tip = xAt(latest, left(), right());
+            float top = priceTop(), bottom = priceBottom();
+            float y = Math.max(ui.dp(17), Math.min(pricePaneBottom() - ui.dp(17), yAt(latest.close, top, bottom)));
+            boolean show = tip >= left() && tip <= right();
+            if (selected >= 0) {
+                float cursorY = Float.isNaN(cursorLevel) ? yAt(points.get(selected).close, top, bottom)
+                        : top + cursorLevel * (bottom - top);
+                if (Math.abs(cursorY - y) < ui.dp(25)) show = false;
+            }
+            latestBadge.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (show) {
+                latestBadge.setTranslationY(y - ui.dp(17));
+                String label = new MarketData.Quote(latest.close, null, 0).amountLabel();
+                if (!label.contentEquals(latestPrice.getText())) {
+                    latestPrice.setText(label);
+                    latestPrice.setContentDescription(IslandLanguage.text(TrendActivity.this, "最新成交价") + " " + label);
+                }
+            }
+            refreshCountdown();
         }
 
         private float timeX(long time, float left, float right) {
@@ -837,14 +920,15 @@ public final class TrendActivity extends Activity {
             }
             drawCandles(canvas, left, top, right, bottom);
             drawStudies(canvas, left, top, right, bottom);
-            float tip = xAt(points.get(points.size() - 1), left, right);
-            if (quote != null && tip >= left && tip <= right) {
-                float mark = yAt(quote.price, top, bottom);
+            MarketData.TrendPoint latest = points.get(points.size() - 1);
+            float tip = xAt(latest, left, right);
+            if (tip >= left && tip <= right) {
+                float level = yAt(latest.close, top, bottom);
                 paint.setColor(ui.accent);
-                paint.setAlpha(155);
+                paint.setAlpha(190);
                 paint.setStrokeWidth(ui.dp(1));
                 paint.setPathEffect(markDash);
-                canvas.drawLine(left, mark, right, mark, paint);
+                canvas.drawLine(tip, level, right, level, paint);
                 paint.setPathEffect(null);
             }
             canvas.save();

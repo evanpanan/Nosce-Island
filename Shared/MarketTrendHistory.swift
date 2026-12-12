@@ -52,6 +52,14 @@ struct MarketTrendPoint: Identifiable, Equatable {
     /// Exchanges use the scheduled close time as the stable ID of the current candle.
     func isOpen(at date: Date = Date()) -> Bool { time > date }
 
+    func closeCountdown(at date: Date) -> String? {
+        let remaining = time.timeIntervalSince(date)
+        guard remaining > 0 else { return nil }
+        let seconds = Int(remaining.rounded(.up))
+        let clock = String(format: "%02d:%02d", seconds / 60 % 60, seconds % 60)
+        return seconds >= 3600 ? String(format: "%02d:", seconds / 3600) + clock : clock
+    }
+
     init?(time: Date, close: String, open: String?, high: String?, low: String?, volume: String? = nil) {
         guard let close = Self.price(close) else { return nil }
         self.time = time
