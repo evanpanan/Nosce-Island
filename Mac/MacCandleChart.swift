@@ -240,6 +240,7 @@ struct MacCandleChart: View {
     let currencySuffix: String
     let redUp: Bool
     let markQuote: IslandQuote?
+    private let fillHeight: Bool
     @Environment(\.locale) private var locale
     @Environment(\.colorScheme) private var colorScheme
     let indicators: Set<CandleIndicator>
@@ -321,12 +322,13 @@ struct MacCandleChart: View {
 
     init(points: [MarketTrendPoint], range: MarketTrendRange, currencySuffix: String, redUp: Bool,
          indicators: Set<CandleIndicator>, drawing: Binding<Bool>, trendLines: Binding<[CandleTrendLine]>,
-         markQuote: IslandQuote? = nil) {
+         markQuote: IslandQuote? = nil, fillHeight: Bool = false) {
         self.points = points
         self.range = range
         self.currencySuffix = currencySuffix
         self.redUp = redUp
         self.markQuote = markQuote
+        self.fillHeight = fillHeight
         self.indicators = indicators
         let closes = points.map(\.close)
         studies = Dictionary(uniqueKeysWithValues: indicators.subtracting([.td]).map { indicator in
@@ -342,7 +344,8 @@ struct MacCandleChart: View {
         VStack(alignment: .leading, spacing: 8) {
             readout
             GeometryReader { geometry in
-                let height = min(geometry.size.height, max(220, geometry.size.width * 0.73))
+                let height = fillHeight ? geometry.size.height
+                    : min(geometry.size.height, max(220, geometry.size.width * 0.73))
                 panels(height: max(150, height)).frame(height: max(150, height))
             }
         }

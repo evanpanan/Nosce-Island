@@ -21,6 +21,9 @@ struct MarketTrendView: View {
     @State private var retry = 0
     @State private var phase = Phase.loading
     @State private var receivesLiveCandles = false
+    #if os(iOS)
+    @State private var chartFullScreen = false
+    #endif
 
     private enum Phase {
         case loading, complete([MarketTrendPoint]), failed
@@ -67,6 +70,10 @@ struct MarketTrendView: View {
                 #endif
             }
             if MarketTrendHistory.source(for: item.id) != nil {
+                #if os(iOS)
+                if candlesticks { candleControls(expanded: false) }
+                intervalPicker
+                #else
                 HStack(spacing: 8) {
                     #if os(macOS)
                     MacSegmentedPicker(title: tr("时间范围", "Time range"), selection: $range,
@@ -84,48 +91,30 @@ struct MarketTrendView: View {
                     }
                     #endif
                 }
-                #if os(iOS)
-                if candlesticks {
-                    HStack(spacing: 10) { indicatorMenu; drawingMenu }
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                }
                 #endif
-                switch phase {
-                case .loading:
-                    ProgressView(tr("正在加载走势…", "Loading trend…"))
-                        .frame(maxWidth: .infinity, minHeight: 200)
-                case .complete(let history):
-                    let points = candlesticks ? history.filter { $0.candle != nil } : history
-                    if let first = points.first, let last = points.last, points.count >= (candlesticks ? 1 : 2) {
-                        #if os(macOS) || os(iOS)
-                        if candlesticks {
-                            MacCandleChart(points: points, range: range, currencySuffix: currencySuffix, redUp: redUp,
-                                           indicators: indicators, drawing: $drawing, trendLines: trendLines,
-                                           markQuote: currentMark)
-                                .id(range)
-                                #if os(iOS)
-                                .frame(height: max(340, (plotHeight ?? 230) + 115))
-                                #endif
-                        } else {
-                            linePlot(points: points, first: first, last: last)
-                        }
-                        #else
-                        linePlot(points: points, first: first, last: last)
-                        #endif
-                    } else {
-                        message(candlesticks
-                            ? tr("所选周期内的已收盘 K 线不足", "Not enough completed candles in this period")
-                            : tr("所选时间段内的历史收盘数据不足", "Not enough closed data for this period"))
-                    }
-                case .failed:
-                    message(tr("暂时无法加载走势", "Trend is temporarily unavailable"))
-                }
+                chart()
             } else {
                 Text(tr("该数据源暂未提供历史走势。", "Historical prices are not available for this data source."))
                     .foregroundStyle(.secondary).frame(minHeight: 100)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        #if os(iOS)
+        .fullScreenCover(isPresented: $chartFullScreen, onDismiss: { drawing = false }) {
+            VStack(alignment: .leading, spacing: 8) {
+                candleControls(expanded: true)
+                intervalPicker
+                chart(expanded: true)
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+            .statusBar(hidden: true)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("fullScreenCandles")
+        }
+        #endif
         #if os(macOS) || os(iOS)
         .onChange(of: range) { _ in drawing = false }
         .onChange(of: candlesticks) { _ in drawing = false }
@@ -149,6 +138,73 @@ struct MarketTrendView: View {
             #endif
         }
     }
+
+    @ViewBuilder private func chart(expanded: Bool = false) -> some View {
+        switch phase {
+        case .loading:
+            ProgressView(tr("正在加载走势…", "Loading trend…"))
+                .frame(maxWidth: .infinity, minHeight: 200)
+        case .complete(let history):
+            let points = candlesticks ? history.filter { $0.candle != nil } : history
+            if let first = points.first, let last = points.last, points.count >= (candlesticks ? 1 : 2) {
+                #if os(macOS) || os(iOS)
+                if candlesticks {
+                    MacCandleChart(points: points, range: range, currencySuffix: currencySuffix, redUp: redUp,
+                                   indicators: indicators, drawing: $drawing, trendLines: trendLines,
+                                   markQuote: currentMark, fillHeight: expanded)
+                        .id(range)
+                        #if os(iOS)
+                        .frame(height: expanded ? nil : max(340, (plotHeight ?? 230) + 115))
+                        #endif
+                } else {
+                    linePlot(points: points, first: first, last: last)
+                }
+                #else
+                linePlot(points: points, first: first, last: last)
+                #endif
+            } else {
+                message(candlesticks
+                    ? tr("所选周期内的已收盘 K 线不足", "Not enough completed candles in this period")
+                    : tr("所选时间段内的历史收盘数据不足", "Not enough closed data for this period"))
+            }
+        case .failed:
+            message(tr("暂时无法加载走势", "Trend is temporarily unavailable"))
+        }
+    }
+
+    #if os(iOS)
+    private var intervalPicker: some View {
+        Picker(tr("时间范围", "Time range"), selection: $range) {
+            ForEach(MarketTrendRange.allCases) { option in Text(option.label).tag(option) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(maxWidth: 430)
+    }
+
+    private func candleControls(expanded: Bool) -> some View {
+        HStack(spacing: 8) {
+            if expanded {
+                Text(marketName).font(.headline).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            indicatorMenu
+            drawingMenu
+            Button {
+                drawing = false
+                chartFullScreen = !expanded
+            } label: {
+                Image(systemName: expanded ? "arrow.down.right.and.arrow.up.left"
+                                           : "arrow.up.left.and.arrow.down.right")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(expanded ? tr("退出全屏", "Exit full screen") : tr("全屏", "Full screen"))
+            .accessibilityIdentifier(expanded ? "exitFullScreenCandles" : "showFullScreenCandles")
+        }
+    }
+    #endif
 
     #if os(macOS) || os(iOS)
     private func updateLiveHistory(_ id: String, range: MarketTrendRange) async {

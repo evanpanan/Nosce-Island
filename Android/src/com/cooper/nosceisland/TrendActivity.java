@@ -28,7 +28,11 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.ScaleGestureDetector;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -75,10 +79,14 @@ public final class TrendActivity extends Activity {
     private String id;
     private IslandUi ui;
     private TextView title, source, summary, amount, extrema, startDate, endDate, retry;
-    private LinearLayout column, datesRow, assetHeading, candleReadout;
+    private ScrollView scroll;
+    private LinearLayout column, datesRow, assetHeading, candleReadout, modes, chartCard, chartFigures;
     private TextView lineMode, candleMode, drawControl, deleteLineControl;
+    private TextView backControl, fullScreenAsset;
+    private ImageButton fullScreenControl;
+    private OnBackInvokedCallback exitChartFullScreen;
     private LinearLayout candleTools;
-    private boolean drawing;
+    private boolean drawing, fullScreen;
     private final String[] studyNames = {"MA", "布林带", "量能", "MACD", "TD"};
     private int studiesMask;
     private final TextView[] candleValues = new TextView[4];
@@ -115,6 +123,7 @@ public final class TrendActivity extends Activity {
         setContentView(content());
         showAsset();
         showMode();
+        if (candles && state != null && state.getBoolean("chart_full_screen")) setFullScreen(true);
         load(range);
     }
 
@@ -187,24 +196,23 @@ public final class TrendActivity extends Activity {
     }
 
     private ScrollView content() {
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setBackgroundColor(ui.paper);
         scroll.setVerticalScrollBarEnabled(false);
         column = ui.column();
         scroll.addView(column);
-        column.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(20));
+        applyChartPadding(0, 0, 0, 0);
         if (Build.VERSION.SDK_INT >= 30) {
             column.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                view.setPadding(ui.dp(16) + bars.left, ui.dp(12) + bars.top,
-                        ui.dp(16) + bars.right, ui.dp(20) + bars.bottom);
+                applyChartPadding(bars.left, bars.top, bars.right, bars.bottom);
                 return insets;
             });
         }
 
-        TextView back = ui.button(IslandLanguage.text(this, "‹  返回"), 14, this::finish);
-        back.setContentDescription(IslandLanguage.text(this, "返回"));
-        column.addView(back, new LinearLayout.LayoutParams(-2, -2));
+        backControl = ui.button(IslandLanguage.text(this, "‹  返回"), 14, this::finish);
+        backControl.setContentDescription(IslandLanguage.text(this, "返回"));
+        column.addView(backControl, new LinearLayout.LayoutParams(-2, -2));
         assetHeading = ui.row();
         LinearLayout identity = ui.column();
         identity.setPadding(ui.dp(10), 0, 0, 0);
@@ -228,9 +236,7 @@ public final class TrendActivity extends Activity {
             rangeControls[option.ordinal()] = control;
             controls.addView(control, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        ui.add(column, controls, 13);
-
-        LinearLayout modes = ui.row();
+        modes = ui.row();
         modes.setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3));
         modes.setBackground(ui.background(ui.surface, 17, ui.border));
         lineMode = ui.button(localized.getString(R.string.trend_line), 13, () -> selectMode(false));
@@ -241,6 +247,10 @@ public final class TrendActivity extends Activity {
 
         candleTools = ui.row();
         candleTools.setGravity(Gravity.END);
+        fullScreenAsset = ui.text("", 15, ui.ink, true);
+        fullScreenAsset.setSingleLine(true);
+        fullScreenAsset.setVisibility(View.GONE);
+        candleTools.addView(fullScreenAsset, new LinearLayout.LayoutParams(0, -2, 1));
         candleTools.addView(ui.button(IslandLanguage.text(this, "指标"), 13, this::chooseStudies));
         drawControl = ui.button(IslandLanguage.text(this, "画线"), 13, () -> setDrawing(!drawing));
         candleTools.addView(drawControl);
@@ -248,17 +258,25 @@ public final class TrendActivity extends Activity {
         deleteLineControl.setContentDescription(IslandLanguage.text(this, "删除趋势线"));
         deleteLineControl.setVisibility(View.GONE);
         candleTools.addView(deleteLineControl);
+        fullScreenControl = new ImageButton(this);
+        fullScreenControl.setImageResource(R.drawable.chart_expand);
+        fullScreenControl.setColorFilter(ui.ink);
+        fullScreenControl.setBackground(ui.interactive(ui.tint, 14, Color.TRANSPARENT));
+        fullScreenControl.setContentDescription(IslandLanguage.text(this, "全屏"));
+        fullScreenControl.setOnClickListener(view -> setFullScreen(!fullScreen));
+        candleTools.addView(fullScreenControl, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
         ui.add(column, candleTools, 8);
+        ui.add(column, controls, 8);
 
-        LinearLayout card = ui.column();
-        card.setPadding(ui.dp(13), ui.dp(13), ui.dp(13), ui.dp(13));
-        card.setBackground(ui.background(ui.surface, 22, ui.border));
-        LinearLayout figures = ui.column();
+        chartCard = ui.column();
+        chartCard.setPadding(ui.dp(13), ui.dp(13), ui.dp(13), ui.dp(13));
+        chartCard.setBackground(ui.background(ui.surface, 22, ui.border));
+        chartFigures = ui.column();
         summary = ui.text("", 12, ui.secondary, false);
-        figures.addView(summary);
+        chartFigures.addView(summary);
         amount = ui.text("", 29, ui.ink, true);
-        figures.addView(amount);
-        card.addView(figures);
+        chartFigures.addView(amount);
+        chartCard.addView(chartFigures);
 
         candleReadout = ui.row();
         int[] fields = {R.string.trend_open, R.string.trend_high, R.string.trend_low, R.string.trend_close};
@@ -275,30 +293,91 @@ public final class TrendActivity extends Activity {
             candleReadout.addView(quotes, position);
         }
         candleReadout.setVisibility(View.GONE);
-        ui.add(card, candleReadout, 8);
+        ui.add(chartCard, candleReadout, 8);
         progress = new ProgressBar(this);
         LinearLayout.LayoutParams loading = new LinearLayout.LayoutParams(ui.dp(26), ui.dp(26));
         loading.gravity = Gravity.CENTER_HORIZONTAL;
         loading.topMargin = loading.bottomMargin = ui.dp(24);
-        card.addView(progress, loading);
+        chartCard.addView(progress, loading);
         retry = ui.button(IslandLanguage.text(this, "重试"), 14, () -> load(range));
         retry.setVisibility(View.GONE);
-        ui.add(card, retry, 12);
+        ui.add(chartCard, retry, 12);
 
         plot = new Plot();
-        card.addView(plot, new LinearLayout.LayoutParams(-1, ui.dp(260)));
+        chartCard.addView(plot, new LinearLayout.LayoutParams(-1, ui.dp(260)));
         datesRow = ui.row();
         startDate = ui.text("", 11, ui.secondary, false);
         endDate = ui.text("", 11, ui.secondary, false);
         endDate.setGravity(Gravity.END);
         datesRow.addView(startDate, new LinearLayout.LayoutParams(0, -2, 1));
         datesRow.addView(endDate, new LinearLayout.LayoutParams(0, -2, 1));
-        card.addView(datesRow);
-        ui.add(column, card, 12);
+        chartCard.addView(datesRow);
+        ui.add(column, chartCard, 12);
         extrema = ui.text("", 12, ui.secondary, false);
         extrema.setGravity(Gravity.CENTER);
         ui.add(column, extrema, 12);
         return scroll;
+    }
+
+    private void applyChartPadding(int left, int top, int right, int bottom) {
+        int horizontal = ui.dp(fullScreen ? 8 : 16);
+        column.setPadding(horizontal + left, ui.dp(fullScreen ? 4 : 12) + top,
+                horizontal + right, ui.dp(fullScreen ? 4 : 20) + bottom);
+    }
+
+    private void setFullScreen(boolean enabled) {
+        if (Build.VERSION.SDK_INT >= 33 && fullScreen != enabled) {
+            if (enabled) {
+                exitChartFullScreen = () -> setFullScreen(false);
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                        OnBackInvokedDispatcher.PRIORITY_DEFAULT, exitChartFullScreen);
+            } else {
+                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(exitChartFullScreen);
+                exitChartFullScreen = null;
+            }
+        }
+        fullScreen = enabled;
+        int detailVisibility = enabled ? View.GONE : View.VISIBLE;
+        backControl.setVisibility(detailVisibility);
+        assetHeading.setVisibility(detailVisibility);
+        modes.setVisibility(detailVisibility);
+        chartFigures.setOrientation(enabled ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        chartFigures.setGravity(Gravity.CENTER_VERTICAL);
+        summary.setLayoutParams(new LinearLayout.LayoutParams(enabled ? 0 : -1, -2, enabled ? 1 : 0));
+        amount.setLayoutParams(new LinearLayout.LayoutParams(enabled ? -2 : -1, -2));
+        amount.setTextSize(enabled ? 15 : 29);
+        extrema.setVisibility(!enabled && plot.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
+        fullScreenAsset.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        fullScreenControl.setImageResource(enabled ? R.drawable.chart_collapse : R.drawable.chart_expand);
+        fullScreenControl.setContentDescription(IslandLanguage.text(this, enabled ? "退出全屏" : "全屏"));
+
+        LinearLayout.LayoutParams cardLayout = (LinearLayout.LayoutParams) chartCard.getLayoutParams();
+        cardLayout.height = enabled ? 0 : LinearLayout.LayoutParams.WRAP_CONTENT;
+        cardLayout.weight = enabled ? 1 : 0;
+        cardLayout.topMargin = ui.dp(enabled ? 4 : 12);
+        chartCard.setLayoutParams(cardLayout);
+        int padding = ui.dp(enabled ? 5 : 13);
+        chartCard.setPadding(padding, padding, padding, padding);
+        chartCard.setBackground(ui.background(ui.surface, enabled ? 8 : 22, ui.border));
+        plot.setMinimumHeight(enabled ? ui.dp(160) : 0);
+        plot.setLayoutParams(new LinearLayout.LayoutParams(-1, enabled ? 0 : ui.dp(260), enabled ? 1 : 0));
+        scroll.setFillViewport(enabled);
+        scroll.scrollTo(0, 0);
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                if (enabled) {
+                    controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    controller.hide(WindowInsets.Type.systemBars());
+                } else controller.show(WindowInsets.Type.systemBars());
+            }
+            column.requestApplyInsets();
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(enabled
+                    ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0);
+            applyChartPadding(0, 0, 0, 0);
+        }
     }
 
     private void showAsset() {
@@ -307,6 +386,7 @@ public final class TrendActivity extends Activity {
         badge = ui.coin(asset.symbol, 39);
         assetHeading.addView(badge, 0);
         title.setText(asset.symbol + IslandLanguage.text(this, " 走势"));
+        fullScreenAsset.setText(asset.symbol);
         showSource();
     }
 
@@ -498,7 +578,7 @@ public final class TrendActivity extends Activity {
         drawControl.setEnabled(visible);
         if (!visible) plot.clearLineSelection();
         candleReadout.setVisibility(visible && candles ? View.VISIBLE : View.GONE);
-        extrema.setVisibility(state);
+        extrema.setVisibility(visible && !fullScreen ? View.VISIBLE : View.GONE);
         datesRow.setVisibility(state);
     }
 
@@ -510,7 +590,13 @@ public final class TrendActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putString("range", range.name());
+        out.putBoolean("chart_full_screen", fullScreen);
         super.onSaveInstanceState(out);
+    }
+
+    @Override public void onBackPressed() {
+        if (fullScreen) setFullScreen(false);
+        else super.onBackPressed();
     }
 
     @Override protected void onDestroy() {

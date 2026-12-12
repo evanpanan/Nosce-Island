@@ -445,6 +445,8 @@
   "正在画线": {"en": "Drawing", "fr": "Tracé en cours", "ko": "그리는 중", "es": "Dibujando"},
   "趋势线": {"en": "Trend line", "fr": "Ligne de tendance", "ko": "추세선", "es": "Línea de tendencia"},
   "画趋势线": {"en": "Draw a trend line", "fr": "Tracer une ligne de tendance", "ko": "추세선 그리기", "es": "Dibujar una línea de tendencia"},
+  "全屏": {"en": "Full screen", "fr": "Plein écran", "ko": "전체 화면", "es": "Pantalla completa"},
+  "退出全屏": {"en": "Exit full screen", "fr": "Quitter le plein écran", "ko": "전체 화면 종료", "es": "Salir de pantalla completa"},
   "取消画线": {"en": "Cancel drawing", "fr": "Annuler le tracé", "ko": "그리기 취소", "es": "Cancelar el dibujo"},
   "撤销上一条趋势线": {"en": "Undo last trend line", "fr": "Annuler la dernière ligne", "ko": "마지막 추세선 취소", "es": "Deshacer la última línea"},
   "在图中点击两个点，或拖动画线": {"en": "Click two points or drag to draw", "fr": "Cliquez sur deux points ou faites glisser", "ko": "두 점을 클릭하거나 드래그하여 그리세요", "es": "Haz clic en dos puntos o arrastra para dibujar"},
