@@ -501,6 +501,37 @@ struct MacCandleChart: View {
                              inspect: drawing ? nil : { point, size in inspect(point, size: size, pane: pane) })
                 #endif
             }
+            #if os(macOS)
+            .overlay {
+                if pane == .price, !drawing, lineEdit?.preview == nil, let selectedLine,
+                   trendLines.indices.contains(selectedLine) {
+                    GeometryReader { geometry in
+                        if let scale = scale(in: geometry.size, pane: .price),
+                           let location = deleteButtonPosition(for: trendLines[selectedLine], scale: scale) {
+                            Button {
+                                deleteSelectedLine()
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(Color.primary)
+                                    .frame(width: 30, height: 28)
+                                    .background(chartBackground, in: RoundedRectangle(cornerRadius: 6))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 6)
+                                            .strokeBorder(Color.secondary.opacity(0.28))
+                                            .allowsHitTesting(false)
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .help(tr("删除趋势线", "Delete trend line"))
+                            .accessibilityLabel(tr("删除趋势线", "Delete trend line"))
+                            .accessibilityIdentifier("deleteTrendLine")
+                            .position(location)
+                        }
+                    }
+                }
+            }
+            #endif
     }
 
     #if os(iOS)
@@ -751,6 +782,47 @@ struct MacCandleChart: View {
         lineEdit = nil
     }
 
+    @discardableResult
+    private func deleteSelectedLine() -> Bool {
+        guard let selectedLine, trendLines.indices.contains(selectedLine) else { return false }
+        clearLineSelection()
+        trendLines.remove(at: selectedLine)
+        return true
+    }
+
+    private func deleteButtonPosition(for line: CandleTrendLine, scale: CandlePriceScale) -> CGPoint? {
+        let start = position(line.start, scale: scale)
+        let end = position(line.end, scale: scale)
+        let area = scale.area
+        let dx = end.x - start.x, dy = end.y - start.y
+        var first: CGFloat = 0, last: CGFloat = 1
+
+        // Find the middle of the portion still visible after panning or zooming.
+        for (origin, delta, minimum, maximum) in [(start.x, dx, area.minX, area.maxX),
+                                                  (start.y, dy, area.minY, area.maxY)] {
+            if delta == 0 {
+                guard (minimum...maximum).contains(origin) else { return nil }
+            } else {
+                let a = (minimum - origin) / delta
+                let b = (maximum - origin) / delta
+                first = max(first, min(a, b))
+                last = min(last, max(a, b))
+            }
+        }
+        guard first <= last, area.width >= 34, area.height >= 32 else { return nil }
+        let fraction = (first + last) / 2
+        let midpoint = CGPoint(x: start.x + fraction * dx, y: start.y + fraction * dy)
+        let length = max(hypot(dx, dy), 1)
+        let side: CGFloat = dx < 0 ? -1 : 1
+        let offset = CGPoint(x: side * dy / length * 28, y: -side * dx / length * 28)
+        let inner = area.insetBy(dx: 17, dy: 16)
+        let preferred = CGPoint(x: midpoint.x + offset.x, y: midpoint.y + offset.y)
+        let alternative = CGPoint(x: midpoint.x - offset.x, y: midpoint.y - offset.y)
+        let center = inner.contains(preferred) ? preferred : alternative
+        return CGPoint(x: min(max(center.x, inner.minX), inner.maxX),
+                       y: min(max(center.y, inner.minY), inner.maxY))
+    }
+
     private func lineHit(at mouse: CGPoint, scale: CandlePriceScale) -> (index: Int, part: LineEdit.Part)? {
         guard scale.area.insetBy(dx: -2, dy: -2).contains(mouse) else { return nil }
         var closest: (index: Int, part: LineEdit.Part, distance: CGFloat)?
@@ -812,10 +884,7 @@ struct MacCandleChart: View {
             if lineEdit != nil { lineEdit = nil } else { clearLineSelection() }
             return true
         case .delete:
-            guard let selectedLine, trendLines.indices.contains(selectedLine) else { return false }
-            clearLineSelection()
-            trendLines.remove(at: selectedLine)
-            return true
+            return deleteSelectedLine()
         case .down, .contextMenu:
             guard let scale = scale(in: size, pane: .price), let hit = lineHit(at: location, scale: scale) else {
                 if action == .down { clearLineSelection() }

@@ -278,6 +278,17 @@ struct MarketTrendView: View {
     }
 
     private var drawingMenu: some View {
+        #if os(macOS)
+        Button {
+            drawing.toggle()
+        } label: {
+            drawingLabel
+        }
+        .disabled(!chartReady)
+        .fixedSize()
+        .help(drawing ? tr("在图中点击两个点，或拖动画线", "Click two points or drag to draw")
+              : tr("画趋势线", "Draw a trend line"))
+        #else
         Menu {
             Button(drawing ? tr("取消画线", "Cancel drawing") : tr("趋势线", "Trend line")) {
                 drawing.toggle()
@@ -287,12 +298,17 @@ struct MarketTrendView: View {
                 if !lines.isEmpty { lines.removeLast(); trendLines.wrappedValue = lines }
             }.disabled(trendLines.wrappedValue.isEmpty)
         } label: {
-            Label(drawing ? tr("正在画线", "Drawing") : tr("画线", "Draw"),
-                  systemImage: drawing ? "pencil.circle.fill" : "pencil").labelStyle(.titleAndIcon)
+            drawingLabel
         }
         .fixedSize()
         .help(drawing ? tr("在图中点击两个点，或拖动画线", "Click two points or drag to draw")
               : tr("画趋势线", "Draw a trend line"))
+        #endif
+    }
+
+    private var drawingLabel: some View {
+        Label(drawing ? tr("正在画线", "Drawing") : tr("画线", "Draw"),
+              systemImage: drawing ? "pencil.circle.fill" : "pencil").labelStyle(.titleAndIcon)
     }
 
     #endif
