@@ -57,7 +57,7 @@ public final class TrendActivity extends Activity {
     private static final long CANDLE_REFRESH_MS = 2_000;
     private static final int PRICE_BADGE_WIDTH = 70;
     private static final int TIME_AXIS_HEIGHT = 26;
-    private static final int STUDY_HEIGHT = 46;
+    private static final int VOLUME_HEIGHT = 46;
     private static final int TD_STUDY = 1 << 4;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService quoteWorker = Executors.newSingleThreadExecutor();
@@ -889,7 +889,7 @@ public final class TrendActivity extends Activity {
         private final DecimalFormat legendNumber = new DecimalFormat("0.00####");
         private final String volumeTitle = IslandLanguage.text(TrendActivity.this, "量能");
         private int up, down;
-        private int[] colors, bandColors;
+        private int[] colors, bandColors, macdColors;
         private final int touchSlop = ViewConfiguration.get(TrendActivity.this).getScaledTouchSlop();
         private List<MarketData.TrendPoint> points = Collections.emptyList();
         private double floor, ceiling;
@@ -958,6 +958,8 @@ public final class TrendActivity extends Activity {
             down = DisplayOptions.changeColor(TrendActivity.this, -1d, ui.dark, ui.secondary);
             colors = ui.dark ? new int[]{0xffffbf61, 0xff80b6ff, 0xffca90fa}
                     : new int[]{0xffab6207, 0xff3567c8, 0xff9352ba};
+            macdColors = ui.dark ? new int[]{0xffffc755, 0xffbf9cff, ui.secondary}
+                    : new int[]{0xffb95e00, 0xff7042cc, ui.secondary};
             bandColors = ui.dark ? new int[]{0xffffa36f, 0xff64c9e8, 0xfff897cf}
                     : new int[]{0xffc45c16, 0xff087d9d, 0xffb74088};
         }
@@ -1070,7 +1072,9 @@ public final class TrendActivity extends Activity {
             double[] fast = ema(closes, 12), slow = ema(closes, 26), main = new double[values.size()];
             for (int i = 0; i < main.length; i++) main[i] = fast[i] - slow[i];
             double[] signal = ema(main, 9);
-            macd = new double[][]{main, signal};
+            double[] histogram = new double[main.length];
+            for (int i = 0; i < main.length; i++) histogram[i] = main[i] - signal[i];
+            macd = new double[][]{main, signal, histogram};
             updateScale();
             setContentDescription(new MarketData.Asset(id).symbol + " "
                     + IslandLanguage.text(TrendActivity.this, range.title)
@@ -1171,7 +1175,10 @@ public final class TrendActivity extends Activity {
         }
 
         private int studiesHeight() {
-            return Integer.bitCount(studiesMask & 12) * ui.dp(STUDY_HEIGHT);
+            int volume = (studiesMask & 4) != 0 ? ui.dp(VOLUME_HEIGHT) : 0;
+            if ((studiesMask & 8) == 0) return volume;
+            int macdHeight = Math.round(getHeight() * (volume == 0 ? .28f : .23f));
+            return volume + Math.max(ui.dp(46), Math.min(ui.dp(132), macdHeight));
         }
 
         private int pricePaneBottom() {
@@ -1621,32 +1628,69 @@ public final class TrendActivity extends Activity {
                     }
                 }
                 canvas.restore();
-                next += ui.dp(STUDY_HEIGHT);
+                next += ui.dp(VOLUME_HEIGHT);
             }
-            if ((studiesMask & 8) != 0) {
-                double limit = 0.00000001;
-                for (double[] line : macd) {
-                    for (double value : line) if (Double.isFinite(value)) limit = Math.max(limit, Math.abs(value));
+            if ((studiesMask & 8) != 0) drawMacd(canvas, left, right, next, index);
+        }
+
+        private void drawMacd(Canvas canvas, float left, float right, float top, int index) {
+            double[] histogram = macd[2];
+            macdColors[2] = direction(histogram[index]);
+            drawPaneLabel(canvas, "", left, right, top);
+            drawLegend(canvas, new String[]{"DIF", "DEA", "MACD"}, macd, macdColors, index, top + ui.dp(12));
+
+            // Fit all three series and zero to the visible time window on one scale.
+            double low = 0, high = 0;
+            double start = screenStart - minGap * .5, end = screenStart + screenSpan + minGap * .5;
+            for (int i = 0; i < points.size(); i++) {
+                long time = points.get(i).time;
+                if (time < start || time > end) continue;
+                for (double[] series : macd) {
+                    if (!Double.isFinite(series[i])) continue;
+                    low = Math.min(low, series[i]);
+                    high = Math.max(high, series[i]);
                 }
-                drawPaneLabel(canvas, "", left, right, next);
-                canvas.save();
-                canvas.clipRect(left, next + ui.dp(14), right, next + ui.dp(45));
-                float half = candleHalfWidth(left, right);
-                float base = next + ui.dp(30);
-                for (int i = 0; i < points.size(); i++) {
-                    double delta = macd[0][i] - macd[1][i];
-                    if (!Double.isFinite(delta)) continue;
-                    float x = xAt(points.get(i), left, right), y = base - ui.dp(15) * (float)(delta / (limit * 2));
-                    paint.setColor(direction(delta));
-                    paint.setAlpha(150);
-                    canvas.drawRect(x - half, Math.min(base, y), x + half, Math.max(base, y), paint);
-                }
-                for (int i = 0; i < macd.length; i++) {
-                    drawSeries(canvas, macd[i], colors[i], left, next + ui.dp(14), right, next + ui.dp(45), -limit, limit);
-                }
-                canvas.restore();
-                drawLegend(canvas, new String[]{"MACD", "Signal"}, macd, colors, index, next + ui.dp(12));
             }
+            double margin = high > low ? (high - low) * .08 : 1;
+            low -= margin;
+            high += margin;
+            float chartTop = top + ui.dp(17), bottom = getHeight() - ui.dp(4);
+            float base = bottom - (bottom - chartTop) * (float) (-low / (high - low));
+            float density = getResources().getDisplayMetrics().density;
+            float width = Math.max(1f, Math.min(ui.dp(20), (right - left) * .80f * minGap / (float) screenSpan));
+            canvas.save();
+            canvas.clipRect(left, chartTop, right, bottom);
+            paint.setColor(ui.secondary);
+            paint.setAlpha(150);
+            paint.setStrokeWidth(Math.max(1f, .65f * density));
+            canvas.drawLine(left, base, right, base, paint);
+            for (int i = 0; i < points.size(); i++) {
+                MarketData.TrendPoint point = points.get(i);
+                double value = histogram[i];
+                if (point.time < start || point.time > end || !Double.isFinite(value) || value == 0) continue;
+                float x = xAt(point, left, right);
+                float height = Math.max(.65f * density, (bottom - chartTop) * (float) (Math.abs(value) / (high - low)));
+                float y = value > 0 ? base - height : base;
+                // Use the actual preceding candle even at the left edge of a zoomed chart.
+                boolean hollow = i > 0 && Math.signum(value) == Math.signum(histogram[i - 1])
+                        && Math.abs(value) < Math.abs(histogram[i - 1]);
+                float border = Math.min(1.2f * density, Math.min(width * .22f, height * .25f));
+                paint.setColor(direction(value));
+                if (hollow && border >= .45f * density) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(border);
+                    float inset = border / 2;
+                    canvas.drawRect(x - width / 2 + inset, y + inset, x + width / 2 - inset, y + height - inset, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                } else {
+                    if (hollow) paint.setAlpha(132);
+                    canvas.drawRect(x - width / 2, y, x + width / 2, y + height, paint);
+                }
+            }
+            for (int i = 0; i < 2; i++) {
+                drawSeries(canvas, macd[i], macdColors[i], left, chartTop, right, bottom, low, high);
+            }
+            canvas.restore();
         }
 
         private void drawLegend(Canvas canvas, String[] titles, double[][] series, int[] colors, int index, float y) {

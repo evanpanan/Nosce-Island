@@ -118,6 +118,13 @@ struct ContentView: View {
                 }
             }
         }
+        .refreshable {
+            // Keep healthy quote streams connected while checking for a new build.
+            if !store.loading && store.selected.contains(where: { store.errors[$0] != nil || store.quotes[$0]?.isStale(at: .now) != false }) {
+                store.startRefreshing()
+            }
+            await softwareUpdate.check(force: true)
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) { watchControls }
     }
     private var watchlistBreadth: some View {
@@ -309,6 +316,7 @@ struct ContentView: View {
             if tab == 1 { await refreshRankings() }
         }
         .refreshable {
+            Task { await softwareUpdate.check(force: true) }
             async let refreshedRankings: Void = refreshRankings(force: true)
             await store.refreshCatalog()
             await refreshedRankings

@@ -817,6 +817,8 @@ public final class MainActivity extends Activity {
     }
 
     private void requestVisibleRefresh() {
+        // The quote/catalog spinner belongs to the data request, independent of app updates.
+        AndroidUpdates.refresh(this, null);
         if (screen == Screen.MARKET) {
             marketRefreshRequested = true;
             refreshDirectory();

@@ -172,16 +172,18 @@ final class AndroidUpdates {
             if (completion != null) completion.accept(false);
             return;
         }
+        // Data pulls bypass the auto interval. Only Settings requests a status toast.
+        boolean feedback = manual || completion != null;
         if (checking) {
             manualCheck |= manual;
-            checkFeedback |= explicit;
+            checkFeedback |= feedback;
             if (completion != null) checkCompletions.add(completion);
             return;
         }
         if (!explicit && SystemClock.elapsedRealtime() < nextAutoCheck) return;
         checking = true;
         manualCheck = manual;
-        checkFeedback = explicit;
+        checkFeedback = feedback;
         if (completion != null) checkCompletions.add(completion);
         if (manual) toast(activity, IslandLanguage.text(activity, "正在检查更新"));
         Context context = activity.getApplicationContext();

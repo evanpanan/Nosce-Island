@@ -22,7 +22,7 @@ enum CandleIndicator: String, CaseIterable, Identifiable {
         case .volume: return [label]
         case .ma: return ["MA 5", "MA 10", "MA 20"]
         case .bollinger: return [tr("上轨", "Upper"), "SMA 20", tr("下轨", "Lower")]
-        case .macd: return ["MACD", tr("信号线", "Signal"), tr("柱状图", "Histogram")]
+        case .macd: return ["DIF", "DEA", "MACD"]
         case .td: return []
         }
     }
@@ -89,6 +89,14 @@ enum CandleIndicator: String, CaseIterable, Identifiable {
             }
             return current
         }
+    }
+}
+
+enum MACDHistogram {
+    // Compare adjacent samples in the full series, including the one just off screen.
+    static func hollow(_ value: Double, previous: Double?) -> Bool {
+        guard let previous, previous.isFinite else { return false }
+        return value != 0 && value.sign == previous.sign && abs(value) < abs(previous)
     }
 }
 
@@ -484,7 +492,8 @@ struct MacCandleChart: View {
 
     private func panels(height: CGFloat) -> some View {
         let subplotCount = [.volume, .macd].filter { indicators.contains($0) }.count
-        let subplotHeight = min(95, height * (subplotCount == 2 ? 0.20 : 0.27))
+        let volumeHeight = min(95, height * (subplotCount == 2 ? 0.16 : 0.27))
+        let macdHeight = min(136, height * (subplotCount == 2 ? 0.25 : 0.30))
         return VStack(spacing: 0) {
             surface(.price)
                 .overlay(alignment: .topLeading) {
@@ -499,12 +508,12 @@ struct MacCandleChart: View {
                 }
             if indicators.contains(.volume) {
                 Divider()
-                surface(.volume).frame(height: subplotHeight)
+                surface(.volume).frame(height: volumeHeight)
                     .overlay(alignment: .topLeading) { legend(.volume).padding(6).allowsHitTesting(false) }
             }
             if indicators.contains(.macd) {
                 Divider()
-                surface(.macd).frame(height: subplotHeight)
+                surface(.macd).frame(height: macdHeight)
                     .overlay(alignment: .topLeading) { legend(.macd).padding(6).allowsHitTesting(false) }
             }
         }
@@ -544,10 +553,14 @@ struct MacCandleChart: View {
                          : [Color(red: 0.67, green: 0.34, blue: 0.06),
                             Color(red: 0.07, green: 0.46, blue: 0.59),
                             Color(red: 0.72, green: 0.21, blue: 0.52)])[slot]
-        case .ma, .macd:
+        case .macd:
+            let gold = dark ? Color(red: 1, green: 0.78, blue: 0.33) : Color(red: 0.73, green: 0.37, blue: 0)
+            let violet = dark ? Color(red: 0.75, green: 0.61, blue: 1) : Color(red: 0.44, green: 0.26, blue: 0.8)
+            return [gold, violet, MarketPalette.muted][slot]
+        case .ma:
             let amber = dark ? Color.orange : Color(red: 0.76, green: 0.40, blue: 0.06)
             let blue = dark ? Color(red: 0.44, green: 0.69, blue: 1) : Color(red: 0.20, green: 0.36, blue: 0.80)
-            return (indicator == .ma ? [amber, blue, dark ? .purple : .indigo] : [blue, amber, MarketPalette.muted])[slot]
+            return [amber, blue, dark ? .purple : .indigo][slot]
         default: return indicator.colors[slot]
         }
     }
@@ -556,8 +569,10 @@ struct MacCandleChart: View {
         HStack(spacing: 8) {
             ForEach(Array(indicator.names.enumerated()), id: \.offset) { slot, name in
                 let value = studies[indicator]?[slot][displayedIndex]
-                Text(name + " " + (value.map { price($0) } ?? "—"))
-                    .font(.caption2.monospacedDigit()).foregroundStyle(indicatorColor(indicator, slot: slot))
+                let tint = indicator == .macd && slot == 2 && (value ?? 0) != 0
+                    ? candleColor(gain: (value ?? 0) > 0) : indicatorColor(indicator, slot: slot)
+                Text(name + " " + (value.map { price($0, digits: indicator == .macd ? 5 : 8) } ?? "—"))
+                    .font(.caption2.monospacedDigit()).foregroundStyle(tint)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
         }.padding(.horizontal, 5).padding(.vertical, 3)
@@ -788,12 +803,23 @@ struct MacCandleChart: View {
         let candleWidth = max(1, width / max(viewport.span, 1) * 0.66)
         switch pane {
         case .macd:
-            stroke(plot, from: CGPoint(x: 0, y: y(0)), to: CGPoint(x: width, y: y(0)), color: .secondary.opacity(0.55))
+            let baseline = y(0)
+            stroke(plot, from: CGPoint(x: 0, y: baseline), to: CGPoint(x: width, y: baseline), color: .secondary.opacity(0.6))
             if let histogram = studies[.macd]?[2] {
+                let barWidth = min(20, max(0.65, width / max(viewport.span, 1) * 0.80))
                 for i in visible {
-                    if let value = histogram[i] {
-                        bar(plot, x: x(i), a: y(value), b: y(0), width: candleWidth,
-                            color: candleColor(gain: value >= 0).opacity(0.55))
+                    guard let value = histogram[i], value.isFinite, value != 0 else { continue }
+                    let hollow = MACDHistogram.hollow(value, previous: i > 0 ? histogram[i - 1] : nil)
+                    let height = max(0.65, abs(y(value) - baseline))
+                    let rect = CGRect(x: x(i) - barWidth / 2, y: value > 0 ? baseline - height : baseline,
+                                      width: barWidth, height: height)
+                    let color = candleColor(gain: value > 0)
+                    let border = min(1.2, barWidth * 0.22, height * 0.25)
+                    if hollow && border >= 0.45 {
+                        let outline = rect.insetBy(dx: border / 2, dy: border / 2)
+                        plot.stroke(Path(outline), with: .color(color), lineWidth: border)
+                    } else {
+                        plot.fill(Path(rect), with: .color(color.opacity(hollow ? 0.52 : 1)))
                     }
                 }
             }
@@ -822,7 +848,7 @@ struct MacCandleChart: View {
                     let point = CGPoint(x: x(i), y: y(value))
                     if started { path.addLine(to: point) } else { path.move(to: point); started = true }
                 }
-                plot.stroke(path, with: .color(indicatorColor(indicator, slot: slot).opacity(edgeToEdge ? 0.86 : 1)),
+                plot.stroke(path, with: .color(indicatorColor(indicator, slot: slot).opacity(edgeToEdge && pane != .macd ? 0.86 : 1)),
                             lineWidth: edgeToEdge ? 1.05 : 1.5)
             }
         }
@@ -1267,8 +1293,8 @@ struct MacCandleChart: View {
         context.stroke(path, with: .color(color), style: style)
     }
 
-    private func price(_ value: Double) -> String {
-        value.formatted(.number.precision(.significantDigits(1...8)).locale(locale))
+    private func price(_ value: Double, digits: Int = 8) -> String {
+        value.formatted(.number.precision(.significantDigits(1...digits)).locale(locale))
     }
 }
 
