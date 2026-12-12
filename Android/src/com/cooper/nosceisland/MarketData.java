@@ -209,13 +209,13 @@ final class MarketData {
     }
 
     List<String> watchlist() {
-        List<String> ids = new ArrayList<>();
+        Set<String> ids = new LinkedHashSet<>();
         JSONArray stored = readArray(preferences.getString(WATCHLIST_KEY, "[\"BTC\"]"));
-        for (int i = 0; i < stored.length() && ids.size() < BenefitClient.WATCH_LIMIT; i++) {
+        for (int i = 0; i < stored.length(); i++) {
             String id = stored.optString(i);
-            if (!id.isEmpty() && !ids.contains(id)) ids.add(id);
+            if (!id.isEmpty()) ids.add(id);
         }
-        return ids;
+        return new ArrayList<>(ids);
     }
 
     List<String> floatingWatchlist() {
@@ -225,7 +225,7 @@ final class MarketData {
 
     void saveWatchlist(List<String> ids) {
         preferences.edit().putString(WATCHLIST_KEY,
-                new JSONArray(ids.subList(0, Math.min(ids.size(), BenefitClient.WATCH_LIMIT))).toString()).apply();
+                new JSONArray(ids).toString()).apply();
     }
 
     List<Asset> cachedDirectory() {

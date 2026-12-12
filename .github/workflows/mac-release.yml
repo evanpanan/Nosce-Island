@@ -48,6 +48,8 @@ jobs:
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
           <!-- nosce-macos-minimum: 13.0 -->
 
+          The Mac candlestick chart now matches the mobile chart styling and shows candle time, change and volume on hover. Click an empty area to return to the latest candle.
+
           The candlestick price axis shows the latest trade and a live countdown to the current candle close.
 
           Reduced Mac CPU usage by avoiding repeated layout of the chart and sidebar segmented controls.
@@ -76,7 +78,7 @@ jobs:
 
           Watchlist cards show the quote provider alongside the price and 24-hour change. The price color follows the latest movement. Watchlist, Markets, and Settings share a consistent tab bar. Open Settings from its tab, the menu bar, or Command-comma. Market catalog loading appears in the market pane.
 
-          All users can track up to 8 assets. The floating card follows watchlist order and shows the first asset on Free or up to 8 on Pro. The app saves the main window frame and hides its windows before the updater opens the replacement, then restores them if installation fails.
+          All users can save unlimited watchlist assets. The floating card follows watchlist order and shows the first asset on Free or up to 8 on Pro. The app saves the main window frame and hides its windows before the updater opens the replacement, then restores them if installation fails.
 
           Remove an asset and use Undo to restore its original position. A drop target opens a small gap as you reorder the watchlist. Versions before Beta 14 need a one-time DMG upgrade.
 

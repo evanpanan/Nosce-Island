@@ -25,7 +25,7 @@ public final class WatchWidget extends AppWidgetProvider {
     private static final int MUTED = 0xffb8d2c4;
 
     private enum Size {
-        SMALL(1), MEDIUM(3), LARGE(BenefitClient.WATCH_LIMIT);
+        SMALL(1), MEDIUM(3), LARGE(BenefitClient.DISPLAY_LIMIT);
 
         final int limit;
         Size(int limit) { this.limit = limit; }
@@ -119,7 +119,7 @@ public final class WatchWidget extends AppWidgetProvider {
             MarketData data = new MarketData(context);
             premium = BenefitClient.hasPremiumAccess(context);
             List<String> selected = data.watchlist();
-            ids = selected.subList(0, Math.min(selected.size(), premium ? BenefitClient.WATCH_LIMIT : 1));
+            ids = selected.subList(0, Math.min(selected.size(), premium ? BenefitClient.DISPLAY_LIMIT : 1));
             quotes = data.cachedQuotes(ids);
         }
 

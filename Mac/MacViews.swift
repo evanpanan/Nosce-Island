@@ -219,7 +219,7 @@ struct MacMainView: View {
                     (.settings, tr("设置", "Settings"))
                 ]).frame(maxWidth: 260)
                 Spacer(minLength: 0)
-                Text("\(store.activeIDs.count)/\(MacWatchlist.capacity)")
+                Text("\(store.activeIDs.count)")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     .frame(width: 28, alignment: .trailing)
                     .opacity(rightTab == .watchlist ? 1 : 0)
@@ -620,7 +620,7 @@ struct MacMembershipView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack { Text("Nosce Island Pro").font(.title2.weight(.semibold)); Spacer(); Button(tr("完成", "Done")) { dismiss() } }
-            Text(tr("最多 8 个自选，悬浮卡片同步显示，支持菜单栏轮播。",
+            Text(tr("悬浮卡片和菜单栏轮播最多显示 8 个自选。",
                     "Up to 8 watchlist assets on the floating card, with rotation in the menu bar.")).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 6) {
                 Text(tr("Nosce 会员", "Nosce membership")).font(.headline)

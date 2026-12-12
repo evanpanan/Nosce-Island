@@ -2,13 +2,13 @@
 from fastapi import HTTPException
 from .models import now
 
-PLAN_VERSION = '2026-12-v3'
+PLAN_VERSION = '2026-12-v4'
 
 def plan_catalog(*, nosce_available=False):
     return {'version':PLAN_VERSION,'referenceCurrency':'USD','referenceOnly':True,
         'monthly':None,'yearly':None,'lifetime':False,'standaloneSalesEnabled':False,
-        'free':{'name':'Free','watchlistLimit':8,'islandLimit':1,'widgetFamilies':['small']},
-        'pro':{'name':'Pro','watchlistLimit':8,'islandLimit':8,'widgetFamilies':['small','medium','large']},
+        'free':{'name':'Free','watchlistLimit':None,'islandLimit':1,'widgetFamilies':['small']},
+        'pro':{'name':'Pro','watchlistLimit':None,'islandLimit':8,'widgetFamilies':['small','medium','large']},
         'nosceMembership':{'includesIslandPro':True,'status':'available' if nosce_available else 'planned','claimEnabled':nosce_available},
         'sameRefreshPolicy':True,'ads':False,'paidCountdown':False,
         'excluded':['priceAlerts','portfolioPnL','watchlistSync','publicUSStocks'],
@@ -44,6 +44,6 @@ def installation_access(store, install, timestamp=None):
 def enforce_count(store, install, symbols, capability):
     access=installation_access(store,install)
     limit=access['islandLimit' if capability in {'island','widget'} else 'watchlistLimit']
-    if len(symbols)>limit:
+    if limit is not None and len(symbols)>limit:
         raise HTTPException(403,detail={'code':'pro_required','feature':capability,'limit':limit,'plan':access['plan']})
     return access

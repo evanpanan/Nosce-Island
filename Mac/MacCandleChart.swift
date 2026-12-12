@@ -310,16 +310,16 @@ struct MacCandleChart: View {
     }
 
     private var edgeToEdge: Bool {
-        #if os(iOS)
-        fillHeight
+        #if os(macOS)
+        true
         #else
-        false
+        fillHeight
         #endif
     }
 
     private var gutter: CGFloat { edgeToEdge ? 0 : 76 }
 
-    private var mobileMarkerBackground: Color {
+    private var markerBackground: Color {
         colorScheme == .dark ? Color(red: 0.14, green: 0.18, blue: 0.17).opacity(0.95)
             : Color(red: 0.93, green: 0.97, blue: 0.95).opacity(0.95)
     }
@@ -353,7 +353,7 @@ struct MacCandleChart: View {
         #if os(iOS)
         let trailingFraction = fillHeight ? 0.17 : 0.0
         #else
-        let trailingFraction = 0.0
+        let trailingFraction = 0.12
         #endif
         _viewport = State(initialValue: CandleViewport(count: points.count, trailingFraction: trailingFraction))
     }
@@ -541,7 +541,8 @@ struct MacCandleChart: View {
                     } else if mousePosition?.pane == pane {
                         clearCursor()
                     }
-                }, editing: pane == .price && !drawing ? handleLineEdit : nil)
+                }, tap: { point, size in handleDesktopTap(point, size: size, pane: pane) },
+                   editing: pane == .price && !drawing ? handleLineEdit : nil)
                 #elseif os(iOS)
                 .interacting(tap: { point, size in handleTap(point, size: size, pane: pane) },
                              inspect: drawing ? nil : { point, size in inspect(point, size: size, pane: pane) },
@@ -579,6 +580,25 @@ struct MacCandleChart: View {
             }
     }
 
+    private func candleHit(at point: CGPoint, size: CGSize, pane: Pane) -> Int? {
+        guard pane == .price, let scale = scale(in: size, pane: pane), scale.area.contains(point),
+              let i = viewport.index(at: Double(point.x / scale.area.width)), let candle = points[i].candle else { return nil }
+        let center = viewport.position(Double(i)) * scale.area.width
+        let width = scale.area.width / max(viewport.span, 1)
+        guard abs(point.x - center) <= min(width * 0.50, max(8, width * 0.33)),
+              point.y >= scale.y(candle.high) - 9, point.y <= scale.y(candle.low) + 9 else { return nil }
+        return i
+    }
+
+    #if os(macOS)
+    private func handleDesktopTap(_ point: CGPoint, size: CGSize, pane: Pane) -> Bool {
+        guard !drawing, candleHit(at: point, size: size, pane: pane) == nil else { return false }
+        viewport = CandleViewport(count: points.count, trailingFraction: 0.12)
+        clearCursor()
+        return true
+    }
+    #endif
+
     #if os(iOS)
     private func inspect(_ point: CGPoint, size: CGSize, pane: Pane) {
         if selectedLine != nil { clearLineSelection() }
@@ -600,17 +620,9 @@ struct MacCandleChart: View {
             }
         }
         cursorPriceFraction = nil
-        if pane == .price, let scale = scale(in: size, pane: pane), scale.area.contains(point) {
-            let fraction = Double(point.x / scale.area.width)
-            if let i = viewport.index(at: fraction), let candle = points[i].candle {
-                let center = viewport.position(Double(i)) * scale.area.width
-                let width = scale.area.width / max(viewport.span, 1)
-                if abs(point.x - center) <= min(width * 0.50, max(8, width * 0.33)),
-                   point.y >= scale.y(candle.high) - 9, point.y <= scale.y(candle.low) + 9 {
-                    cursorFraction = i == points.count - 1 ? nil : fraction
-                    return
-                }
-            }
+        if let index = candleHit(at: point, size: size, pane: pane) {
+            cursorFraction = index == points.count - 1 ? nil : viewport.position(Double(index))
+            return
         }
         if drawing { return }
         viewport = CandleViewport(count: points.count, trailingFraction: edgeToEdge ? 0.17 : 0)
@@ -629,7 +641,7 @@ struct MacCandleChart: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: 104, height: 19)
-                .background(mobileMarkerBackground, in: RoundedRectangle(cornerRadius: 4))
+                .background(markerBackground, in: RoundedRectangle(cornerRadius: 4))
                 .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.secondary.opacity(0.25)) }
                 .position(x: min(max(54, x), max(54, width - 54)), y: geometry.size.height / 2)
                 .accessibilityIdentifier("selectedCandleTime")
@@ -792,7 +804,7 @@ struct MacCandleChart: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.66)
                     .frame(width: 67, height: 30)
-                    .background(edgeToEdge ? mobileMarkerBackground : chartBackground, in: RoundedRectangle(cornerRadius: 5))
+                    .background(edgeToEdge ? markerBackground : chartBackground, in: RoundedRectangle(cornerRadius: 5))
                     .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(MarketPalette.accent.opacity(0.65)) }
                     .frame(width: 76, height: 34)
                     .background(edgeToEdge ? Color.clear : chartBackground)
@@ -1135,12 +1147,15 @@ private struct CandlePointer: NSViewRepresentable {
     let zoom: (Double, Double, Double?) -> Void
     let pan: (Double) -> Void
     var hover: ((CandleMousePosition?) -> Void)?
+    var tap: ((CGPoint, CGSize) -> Bool)?
     var editLine: ((CandleLineAction, CGPoint, CGSize) -> Bool)?
 
     func tracking(hover: @escaping (CandleMousePosition?) -> Void,
+                  tap: @escaping (CGPoint, CGSize) -> Bool,
                   editing: ((CandleLineAction, CGPoint, CGSize) -> Bool)?) -> Self {
         var pointer = self
         pointer.hover = hover
+        pointer.tap = tap
         pointer.editLine = editing
         return pointer
     }
@@ -1152,6 +1167,9 @@ private struct CandlePointer: NSViewRepresentable {
         var events: CandlePointer?
         private var tracking: NSTrackingArea?
         private var previousX: CGFloat?
+        private var dragOrigin: CGPoint?
+        private var didPan = false
+        private var previousMagnificationFocus: Double?
         private var editingLine = false
         override var isFlipped: Bool { true }
         override var acceptsFirstResponder: Bool { events?.drawing != nil || events?.editLine != nil }
@@ -1189,6 +1207,9 @@ private struct CandlePointer: NSViewRepresentable {
         }
         override func mouseDown(with event: NSEvent) {
             editingLine = false
+            previousX = nil
+            dragOrigin = nil
+            didPan = false
             if events?.drawing != nil {
                 window?.makeFirstResponder(self)
                 routeDrawing(.down, event: event)
@@ -1196,25 +1217,36 @@ private struct CandlePointer: NSViewRepresentable {
                 window?.makeFirstResponder(self)
                 editingLine = true
             } else {
-                previousX = updateHover(event) == nil ? nil : location(event).x
+                if updateHover(event) != nil {
+                    dragOrigin = location(event)
+                    previousX = dragOrigin?.x
+                }
             }
         }
         override func mouseDragged(with event: NSEvent) {
             updateHover(event)
             if events?.drawing != nil { routeDrawing(.drag, event: event); return }
             if editingLine { routeEdit(.drag, event: event); return }
-            guard let previousX else { return }
-            let current = location(event).x
-            self.previousX = current
-            events?.pan((current - previousX) / plotWidth)
+            guard let previousX, let dragOrigin else { return }
+            let current = location(event)
+            if !didPan {
+                guard abs(current.x - dragOrigin.x) >= 3 else { return }
+                didPan = true
+            }
+            self.previousX = current.x
+            events?.pan((current.x - previousX) / plotWidth)
         }
         override func mouseUp(with event: NSEvent) {
+            let clicked = dragOrigin != nil && !didPan
             previousX = nil
+            dragOrigin = nil
             if editingLine {
                 routeEdit(.up, event: event)
                 editingLine = false
-            } else {
+            } else if events?.drawing != nil {
                 routeDrawing(.up, event: event)
+            } else if clicked, events?.tap?(location(event), bounds.size) == true {
+                return
             }
             mouseMoved(with: event)
         }
@@ -1261,7 +1293,13 @@ private struct CandlePointer: NSViewRepresentable {
             }
         }
         override func magnify(with event: NSEvent) {
-            if !editingLine, let position = updateHover(event) { events?.zoom(exp(-event.magnification), position.x, nil) }
+            if event.phase == .began { previousMagnificationFocus = nil }
+            defer {
+                if event.phase == .ended || event.phase == .cancelled { previousMagnificationFocus = nil }
+            }
+            guard !editingLine, events?.drawing == nil, let position = updateHover(event) else { return }
+            events?.zoom(exp(-event.magnification), previousMagnificationFocus ?? position.x, position.x)
+            previousMagnificationFocus = position.x
         }
     }
 }

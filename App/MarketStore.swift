@@ -42,8 +42,6 @@ import WidgetKit
     }()
     var access: MembershipAccess { MembershipAccess(expiresAt: proExpiresAt) }
     var isPro: Bool { access.isPro }
-    var watchlistLimit: Int { access.watchlistLimit }
-    var activeSelected: [String] { Array(selected.prefix(watchlistLimit)) }
     var activityIDs: [String] { access.displayIDs(in: selected) }
     var savedInstruments: [Instrument] { selected.map { id in catalog.first { $0.id == id } ?? Instrument(id: id) } }
     private func applyMembership(_ profile: AccountProfile?) {
@@ -102,7 +100,7 @@ import WidgetKit
 
     init() {
         if let ids = UserDefaults.standard.stringArray(forKey: "selectedServerV1"), !ids.isEmpty {
-            selected = Array(NSOrderedSet(array:ids).array.compactMap { $0 as? String }.prefix(8))
+            selected = Array(NSOrderedSet(array:ids).array.compactMap { $0 as? String })
         }
         if let data = UserDefaults.standard.data(forKey: "serverCatalogV1"),
            let saved = try? JSONDecoder().decode([Instrument].self, from: data) { catalog = saved }
@@ -114,7 +112,7 @@ import WidgetKit
     private func syncWidgets(force: Bool = false) {
         let date = Date()
         guard force || date.timeIntervalSince(lastWidgetWrite) >= 30 else { return }
-        let widgetIDs = isPro ? activeSelected : activityIDs
+        let widgetIDs = activityIDs
         let items = widgetIDs.map { id -> WidgetWatchItem in
             let item = catalog.first { $0.id == id } ?? Instrument(id: id)
             return WidgetWatchItem(id: item.id, symbol: item.symbol, currency: item.currency)
@@ -142,7 +140,7 @@ import WidgetKit
     }
     private func refreshWidgetAccess() {
         refreshWidgetEntitlement()
-        let ids = (isPro ? activeSelected : activityIDs).filter { $0.hasPrefix("stock:") }.sorted()
+        let ids = activityIDs.filter { $0.hasPrefix("stock:") }.sorted()
         if ids.isEmpty {
             widgetAccessTask?.cancel(); widgetAccessTask = nil; widgetAccessID = UUID()
             WidgetStockAccessStore.clear()
@@ -164,7 +162,7 @@ import WidgetKit
             do {
                 let access = try await self.api.widgetStockAccess(symbols: ids)
                 guard !Task.isCancelled, self.widgetAccessID == job,
-                      (self.isPro ? self.activeSelected : self.activityIDs).filter({ $0.hasPrefix("stock:") }).sorted() == ids else { return }
+                      self.activityIDs.filter({ $0.hasPrefix("stock:") }).sorted() == ids else { return }
                 guard WidgetStockAccessStore.write(access) else {
                     self.widgetStockStatus = tr("小组件共享空间不可用，请检查 App Group 签名配置", "Widget storage unavailable; check App Group signing")
                     return
@@ -178,7 +176,7 @@ import WidgetKit
             }
         }
     }
-    var chosen: [Instrument] { activeSelected.map { id in catalog.first { $0.id == id } ?? Instrument(id: id) } }
+    var chosen: [Instrument] { savedInstruments }
     var islandQuotes: [IslandQuote] { activityIDs.compactMap { quotes[$0] } }
     func livePriceColor(for id: String) -> Color { color(liveMovements[id]) }
     func color(_ change: Double?) -> Color {
@@ -188,20 +186,15 @@ import WidgetKit
         guard !activityStarting else { return }
         var next = selected
         let index = next.firstIndex(of: item.id)
-        let previousCount = next.count
         if let index {
             guard next.count > 1 else { return }
             next.remove(at: index)
         } else {
-            guard next.count < watchlistLimit else {
-                if !isPro { showPro = true } else { message = tr("Pro 最多关注 8 个资产。", "Pro supports up to 8 instruments.") }
-                return
-            }
             next.append(item.id)
         }
         guard applySelection(next) else { return }
         if let index {
-            removal = WatchlistRemoval(id: item.id, symbol: item.symbol, index: index, previousCount: previousCount)
+            removal = WatchlistRemoval(id: item.id, symbol: item.symbol, index: index)
         } else if removal?.id == item.id {
             removal = nil
         }
@@ -209,9 +202,8 @@ import WidgetKit
 
     func undoRemoval() {
         guard !activityStarting, let removal else { return }
-        guard let restored = removal.restoring(to: selected, limit: watchlistLimit) else {
+        guard let restored = removal.restoring(to: selected) else {
             if Date() >= removal.expiresAt { self.removal = nil }
-            else { message = tr("自选已满，请先移除一项", "Your watchlist is full. Remove another asset first.") }
             return
         }
         if applySelection(restored) { self.removal = nil }
@@ -236,14 +228,11 @@ import WidgetKit
         guard !activityStarting else { return }
         let next = WatchlistOrder.moving(selected, from: offsets, to: destination)
         guard next != selected else { return }
-        let before = Set(activeSelected)
-        let after = Set(next.prefix(watchlistLimit))
         guard activitySelectionAllowed(access.displayIDs(in: next)) else { return }
         selected = next
         UserDefaults.standard.set(next, forKey: "selectedServerV1")
         pageOrigin = Date(); initialPage = 0
         syncWidgets(force: true)
-        if before != after, foreground { startRefreshing() }
         Task { await updateActivity() }
     }
     private func activitySelectionAllowed(_ ids: [String]) -> Bool {
@@ -283,7 +272,7 @@ import WidgetKit
             while !Task.isCancelled && self.generation == generation {
                 self.loading = true
                 do {
-                    if self.activeSelected.allSatisfy({ $0.hasPrefix("hl:") || $0.hasPrefix("bn:") }) {
+                    if self.selected.allSatisfy({ $0.hasPrefix("hl:") || $0.hasPrefix("bn:") }) {
                         self.backgroundStatus = self.api.isConfigured ? tr("后台推送将在开启盯盘时检查", "Background push is checked when starting a watch") : tr("后台推送尚未上线", "Background push is not available yet")
                         self.connection = tr("正在直连公开行情…", "Connecting to public market data…")
                         if self.discoveryTask == nil && self.catalog.count <= 1 { self.reloadCatalog() }
@@ -295,7 +284,7 @@ import WidgetKit
                         }
                         throw URLError(.networkConnectionLost)
                     }
-                    let stockIDs = self.activeSelected.filter { $0.hasPrefix("stock:") }
+                    let stockIDs = self.selected.filter { $0.hasPrefix("stock:") }
                     guard !stockIDs.isEmpty else { throw ServiceError.unavailable(422) }
                     let publicItems = self.chosen.filter { $0.id.hasPrefix("hl:") || $0.id.hasPrefix("bn:") }
                     self.mixedPublicTask?.cancel()
@@ -332,7 +321,7 @@ import WidgetKit
                 } catch {
                     guard !Task.isCancelled, self.generation == generation else { return }
                     self.connection = error.localizedDescription
-                    for id in self.activeSelected { self.errors[id] = tr("连接中断，等待重连；旧报价不会刷新时间。", "Disconnected; retrying. Old quote timestamps are preserved.") }
+                    for id in self.selected { self.errors[id] = tr("连接中断，等待重连；旧报价不会刷新时间。", "Disconnected; retrying. Old quote timestamps are preserved.") }
                 }
                 self.mixedPublicTask?.cancel(); self.mixedPublicTask = nil
                 self.heartbeat?.cancel(); self.heartbeat = nil

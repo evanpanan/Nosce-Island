@@ -65,7 +65,7 @@ import ServiceManagement
     var floatingItems: [Instrument] { watchlist.floatingIDs(isPro: isPro).map(instrument) }
     var savedItems: [Instrument] { watchlist.ids.map(instrument) }
     var primary: Instrument {
-        let items = activeItems
+        let items = floatingItems
         let index = isPro && rotate ? Int(now.timeIntervalSince1970 / 6) % max(items.count, 1) : 0
         return items.isEmpty ? Instrument(id: "hl:BTC") : items[index]
     }
@@ -176,17 +176,11 @@ import ServiceManagement
     }
     func toggle(_ item: Instrument) {
         let index = watchlist.ids.firstIndex(of: item.id)
-        let previousCount = watchlist.ids.count
         var next = watchlist
-        guard next.toggle(item.id) else {
-            if index == nil {
-                actionNotice = tr("自选已满，请先移除一项", "Your watchlist is full. Remove another asset first.")
-            }
-            return
-        }
+        guard next.toggle(item.id) else { return }
         watchlist = next; saveSelection()
         if let index {
-            removal = WatchlistRemoval(id: item.id, symbol: item.symbol, index: index, previousCount: previousCount)
+            removal = WatchlistRemoval(id: item.id, symbol: item.symbol, index: index)
         } else if removal?.id == item.id {
             removal = nil
         }
@@ -194,14 +188,12 @@ import ServiceManagement
 
     func undoRemoval() {
         guard let removal else { return }
-        if let restored = removal.restoring(to: watchlist.ids, limit: MacWatchlist.capacity) {
+        if let restored = removal.restoring(to: watchlist.ids) {
             watchlist = MacWatchlist(restored)
             self.removal = nil
             saveSelection()
         } else if Date() >= removal.expiresAt {
             self.removal = nil
-        } else {
-            actionNotice = tr("自选已满，请先移除一项", "Your watchlist is full. Remove another asset first.")
         }
     }
 

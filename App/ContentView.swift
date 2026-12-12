@@ -48,7 +48,7 @@ struct ContentView: View {
         .sheet(isPresented: $store.showPro) { ProMembershipView() }
         .fullScreenCover(item: $detailInstrument) { item in
             MarketTrendView(item: item, range: $trendRange, redUp: store.redUp,
-                            markQuote: store.activeSelected.contains(item.id) ? store.quotes[item.id] : nil,
+                            markQuote: store.selected.contains(item.id) ? store.quotes[item.id] : nil,
                             onInstrumentInfo: { showInstrumentInfo = true })
                 .id(item.id)
                 .sheet(isPresented: $showInstrumentInfo) {
@@ -101,7 +101,7 @@ struct ContentView: View {
                 HStack {
                     Text(tr("我的自选", "Watchlist"))
                     Spacer()
-                    Text("\(store.activeSelected.count)/\(store.watchlistLimit)")
+                    Text("\(store.selected.count)")
                 }.font(.caption).foregroundStyle(.secondary)
                     .padding(.horizontal, 4).textCase(nil)
             }
@@ -187,7 +187,7 @@ struct ContentView: View {
         }
     }
     private func watchlistActions<Row: View>(_ item: Instrument, includeSaved: Bool = false, @ViewBuilder row: () -> Row) -> some View {
-        let ids = includeSaved ? store.selected : store.activeSelected
+        let ids = includeSaved ? store.selected : store.selected
         return row()
             .moveDisabled(store.activityStarting)
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -329,7 +329,7 @@ struct ContentView: View {
                     assetTrendButton(item, saved: true)
                 }.padding(.vertical, 2)
             }.onMove { commitMove(from: $0, to: $1) }
-        } header: { Text(tr("我的自选", "My watchlist") + " · \(store.activeSelected.count)/\(store.watchlistLimit)") }
+        } header: { Text(tr("我的自选", "My watchlist") + " · \(store.selected.count)") }
           footer: { Text(store.isPro ? tr("灵动岛与小组件按此顺序显示。", "The Island and widgets follow this order.") : tr("第一位显示在灵动岛和小号小组件。", "The first asset appears in the Island and small widget.")) }
     }
     private var matchingAssets: [Instrument] {
@@ -376,8 +376,6 @@ struct ContentView: View {
                     if !saved {
                         Text(rankings.label(for: item, by: marketSort))
                             .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                    } else if !store.activeSelected.contains(item.id) {
-                        Text(tr("已保留 · Pro 启用", "Saved · needs Pro")).font(.caption2).foregroundStyle(.secondary)
                     }
                 }
                 Spacer(minLength: 4)
@@ -492,7 +490,7 @@ struct ContentView: View {
                         .frame(width: 44, height: 44).background(MarketPalette.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
                     VStack(alignment: .leading, spacing: 5) {
                         Text(store.isPro ? "Nosce Island Pro" : tr("免费版", "Free")).font(.headline).foregroundStyle(.primary)
-                        Text(store.isPro ? tr("8 个自选 · 全尺寸小组件", "8 assets · all widget sizes") : tr("8 个自选 · 查看 Pro 权益", "8 assets · explore Pro")).font(.caption).foregroundStyle(.secondary)
+                        Text(store.isPro ? tr("全尺寸小组件", "All widget sizes") : tr("查看 Pro 权益", "Explore Pro")).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 4)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
@@ -616,7 +614,7 @@ struct ProMembershipView: View {
                     Text("Pro").font(.caption.bold()).foregroundStyle(MarketPalette.accent).frame(width: 72)
                 }
             }.padding(.bottom, 18)
-            benefitRow(tr("自选资产", "Watchlist"), free: tr("8 个", "8"), pro: tr("8 个", "8"))
+            benefitRow(tr("自选资产", "Watchlist"), free: tr("不限", "Unlimited"), pro: tr("不限", "Unlimited"))
             Divider().padding(.vertical, 14)
             benefitRow(tr("灵动岛 / 锁屏", "Island / Lock Screen"), free: tr("单资产", "Single"), pro: tr("最多 8 个轮播", "Rotate 8"))
             Divider().padding(.vertical, 14)

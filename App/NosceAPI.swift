@@ -147,8 +147,27 @@ enum ServiceError: LocalizedError {
     }
     func stockQuotes(symbols: [String]) async throws -> StreamFrame {
         struct Selection: Encodable { let symbols: [String] }
-        return try JSONDecoder().decode(StreamFrame.self, from: await request("v1/quotes", method: "POST",
-            body: JSONEncoder().encode(Selection(symbols: symbols))))
+        var quotes: [IslandQuote] = []
+        var succeeded = false
+        var delay: Int?
+        var failure: Error?
+        let batchSize = 8
+        for start in stride(from: 0, to: symbols.count, by: batchSize) {
+            try Task.checkCancellation()
+            let batch = Array(symbols[start..<min(start + batchSize, symbols.count)])
+            do {
+                let frame = try JSONDecoder().decode(StreamFrame.self, from: await request("v1/quotes", method: "POST",
+                    body: JSONEncoder().encode(Selection(symbols: batch))))
+                quotes.append(contentsOf: frame.quotes)
+                if let refresh = frame.refreshAfterSeconds { delay = max(delay ?? 0, refresh) }
+                succeeded = true
+            } catch {
+                try Task.checkCancellation()
+                failure = error
+            }
+        }
+        if !succeeded, let failure { throw failure }
+        return StreamFrame(quotes: quotes, refreshAfterSeconds: delay)
     }
     func widgetStockAccess(symbols: [String]) async throws -> WidgetStockAccess {
         struct Selection: Encodable { let symbols: [String] }
@@ -452,7 +471,12 @@ struct MarketRankings: Codable {
         guard hl.count + bn.count == items.count else { throw ServiceError.unavailable(422) }
         try await withThrowingTaskGroup(of:Void.self) { group in
             if !hl.isEmpty { group.addTask { try await hyperliquid(hl,accept:accept) } }
-            if !bn.isEmpty { group.addTask { try await binance(bn,accept:accept) } }
+            // Keep the combined-stream URL bounded independently of the saved watchlist.
+            let batchSize = 60
+            for start in stride(from: 0, to: bn.count, by: batchSize) {
+                let batch = Array(bn[start..<min(start + batchSize, bn.count)])
+                group.addTask { try await binance(batch, accept: accept) }
+            }
             defer { group.cancelAll() }
             try await group.next()
         }
