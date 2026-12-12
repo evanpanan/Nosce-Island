@@ -278,7 +278,6 @@ struct MarketTrendView: View {
     }
 
     private var drawingMenu: some View {
-        #if os(macOS)
         Button {
             drawing.toggle()
         } label: {
@@ -288,22 +287,6 @@ struct MarketTrendView: View {
         .fixedSize()
         .help(drawing ? tr("在图中点击两个点，或拖动画线", "Click two points or drag to draw")
               : tr("画趋势线", "Draw a trend line"))
-        #else
-        Menu {
-            Button(drawing ? tr("取消画线", "Cancel drawing") : tr("趋势线", "Trend line")) {
-                drawing.toggle()
-            }.disabled(!chartReady)
-            Button(tr("撤销上一条趋势线", "Undo last trend line")) {
-                var lines = trendLines.wrappedValue
-                if !lines.isEmpty { lines.removeLast(); trendLines.wrappedValue = lines }
-            }.disabled(trendLines.wrappedValue.isEmpty)
-        } label: {
-            drawingLabel
-        }
-        .fixedSize()
-        .help(drawing ? tr("在图中点击两个点，或拖动画线", "Click two points or drag to draw")
-              : tr("画趋势线", "Draw a trend line"))
-        #endif
     }
 
     private var drawingLabel: some View {

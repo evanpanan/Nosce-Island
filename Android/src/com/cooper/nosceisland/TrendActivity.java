@@ -31,7 +31,6 @@ import android.view.WindowInsets;
 import android.view.ScaleGestureDetector;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -77,7 +76,7 @@ public final class TrendActivity extends Activity {
     private IslandUi ui;
     private TextView title, source, summary, amount, extrema, startDate, endDate, retry;
     private LinearLayout column, datesRow, assetHeading, candleReadout;
-    private TextView lineMode, candleMode, drawControl;
+    private TextView lineMode, candleMode, drawControl, deleteLineControl;
     private LinearLayout candleTools;
     private boolean drawing;
     private final String[] studyNames = {"MA", "布林带", "量能", "MACD", "TD"};
@@ -243,8 +242,12 @@ public final class TrendActivity extends Activity {
         candleTools = ui.row();
         candleTools.setGravity(Gravity.END);
         candleTools.addView(ui.button(IslandLanguage.text(this, "指标"), 13, this::chooseStudies));
-        drawControl = ui.button(IslandLanguage.text(this, "画线"), 13, this::drawingMenu);
+        drawControl = ui.button(IslandLanguage.text(this, "画线"), 13, () -> setDrawing(!drawing));
         candleTools.addView(drawControl);
+        deleteLineControl = ui.button(IslandLanguage.text(this, "删除"), 13, () -> plot.deleteSelectedLine());
+        deleteLineControl.setContentDescription(IslandLanguage.text(this, "删除趋势线"));
+        deleteLineControl.setVisibility(View.GONE);
+        candleTools.addView(deleteLineControl);
         ui.add(column, candleTools, 8);
 
         LinearLayout card = ui.column();
@@ -327,24 +330,6 @@ public final class TrendActivity extends Activity {
                 .setPositiveButton(android.R.string.ok, null).show();
     }
 
-    private void drawingMenu() {
-        PopupMenu menu = new PopupMenu(this, drawControl);
-        menu.getMenu().add(0, 1, 0, IslandLanguage.text(this, drawing ? "取消画线" : "趋势线"))
-                .setEnabled(plot.getVisibility() == View.VISIBLE);
-        menu.getMenu().add(0, 2, 1, IslandLanguage.text(this, "撤销上一条趋势线"))
-                .setEnabled(!plot.lines.isEmpty());
-        menu.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == 1) setDrawing(!drawing);
-            else if (!plot.lines.isEmpty()) {
-                plot.lines.remove(plot.lines.size() - 1);
-                plot.saveLines();
-                plot.invalidate();
-            }
-            return true;
-        });
-        menu.show();
-    }
-
     private void setDrawing(boolean enabled) {
         drawing = enabled;
         drawControl.setText(IslandLanguage.text(this, enabled ? "正在画线" : "画线"));
@@ -353,6 +338,7 @@ public final class TrendActivity extends Activity {
             plot.removeCallbacks(plot.beginInspection);
             plot.startAnchor = null;
             plot.preview = null;
+            plot.clearLineSelection();
             if (enabled) plot.select(-1);
             plot.invalidate();
         }
@@ -509,6 +495,8 @@ public final class TrendActivity extends Activity {
     private void setChartVisible(boolean visible) {
         int state = visible ? View.VISIBLE : View.GONE;
         plot.setVisibility(state);
+        drawControl.setEnabled(visible);
+        if (!visible) plot.clearLineSelection();
         candleReadout.setVisibility(visible && candles ? View.VISIBLE : View.GONE);
         extrema.setVisibility(state);
         datesRow.setVisibility(state);
@@ -543,6 +531,14 @@ public final class TrendActivity extends Activity {
         Segment(Anchor start, Anchor end) { this.start = start; this.end = end; }
     }
 
+    private enum LinePart { START, END, BODY }
+
+    private static final class LineHit {
+        final int index;
+        final LinePart part;
+        LineHit(int index, LinePart part) { this.index = index; this.part = part; }
+    }
+
     private final class Plot extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final DashPathEffect markDash = new DashPathEffect(new float[]{ui.dp(4), ui.dp(3)}, 0);
@@ -559,6 +555,7 @@ public final class TrendActivity extends Activity {
         private float cursorLevel = Float.NaN;
         private final Runnable beginInspection = () -> {
             if (!candles || drawing || dragging || multiTouch || !isShown() || points.size() < 2) return;
+            clearLineSelection();
             scrubbing = true;
             getParent().requestDisallowInterceptTouchEvent(true);
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
@@ -568,6 +565,9 @@ public final class TrendActivity extends Activity {
         private float lastX;
         private Anchor startAnchor, preview;
         private final List<Segment> lines = new ArrayList<>();
+        private int selectedLine = -1;
+        private LineHit pressedLine;
+        private Segment editedLine;
         private double[][] averages, bands, macd;
         private int[] tdCounts;
         private final Path tdBadge = new Path();
@@ -598,6 +598,7 @@ public final class TrendActivity extends Activity {
         private String lineKey() { return "trend_lines/" + id + "/" + range.name(); }
 
         private void loadLines() {
+            clearLineSelection();
             lines.clear();
             try {
                 JSONArray saved = new JSONArray(DisplayOptions.settings(TrendActivity.this).getString(lineKey(), "[]"));
@@ -616,6 +617,25 @@ public final class TrendActivity extends Activity {
                         .put(line.end.time).put(line.end.price));
                 DisplayOptions.settings(TrendActivity.this).edit().putString(lineKey(), saved.toString()).apply();
             } catch (JSONException ignored) { }
+        }
+
+        private void selectLine(int index) {
+            selectedLine = index;
+            deleteLineControl.setVisibility(index >= 0 ? View.VISIBLE : View.GONE);
+            invalidate();
+        }
+
+        private void clearLineSelection() {
+            pressedLine = null;
+            editedLine = null;
+            selectLine(-1);
+        }
+
+        private void deleteSelectedLine() {
+            if (selectedLine < 0 || selectedLine >= lines.size()) return;
+            lines.remove(selectedLine);
+            clearLineSelection();
+            saveLines();
         }
 
         boolean atLatest() { return screenStart == latestStart && screenSpan == latestSpan; }
@@ -820,9 +840,20 @@ public final class TrendActivity extends Activity {
                 canvas.clipRect(left, top, right, bottom);
                 paint.setColor(ui.ink);
                 paint.setStrokeWidth(ui.dp(2));
-                for (Segment line : lines) drawSegment(canvas, line.start, line.end, left, top, right, bottom);
+                for (int i = 0; i < lines.size(); i++) {
+                    if (i == selectedLine) continue;
+                    Segment line = lines.get(i);
+                    drawSegment(canvas, line.start, line.end, left, top, right, bottom);
+                }
                 if (startAnchor != null && preview != null) drawSegment(canvas, startAnchor, preview, left, top, right, bottom);
                 if (startAnchor != null) canvas.drawCircle(timeX(startAnchor.time, left, right), yAt(startAnchor.price, top, bottom), ui.dp(3), paint);
+                if (selectedLine >= 0) {
+                    Segment line = editedLine == null ? lines.get(selectedLine) : editedLine;
+                    paint.setColor(ui.accent);
+                    drawSegment(canvas, line.start, line.end, left, top, right, bottom);
+                    drawHandle(canvas, line.start, left, top, right, bottom);
+                    drawHandle(canvas, line.end, left, top, right, bottom);
+                }
                 canvas.restore();
                 if (tdCounts != null) drawTD(canvas, left, top, right, bottom);
             } else drawLine(canvas, left, top, right, bottom);
@@ -1009,6 +1040,60 @@ public final class TrendActivity extends Activity {
                     timeX(last.time, left, right), yAt(last.price, top, bottom), paint);
         }
 
+        private void drawHandle(Canvas canvas, Anchor point, float left, float top, float right, float bottom) {
+            float x = timeX(point.time, left, right), y = yAt(point.price, top, bottom);
+            paint.setColor(ui.surface);
+            canvas.drawCircle(x, y, ui.dp(5), paint);
+            paint.setColor(ui.accent);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(ui.dp(1) * 1.5f);
+            canvas.drawCircle(x, y, ui.dp(5), paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+
+        private LineHit hitLine(float x, float y) {
+            float left = left(), right = right(), top = priceTop(), bottom = priceBottom();
+            if (x < left || x > right || y < top || y > bottom) return null;
+            double nearest = ui.dp(14);
+            LineHit hit = null;
+            for (int i = lines.size() - 1; i >= 0; i--) {
+                Segment line = lines.get(i);
+                float ax = timeX(line.start.time, left, right), ay = yAt(line.start.price, top, bottom);
+                float bx = timeX(line.end.time, left, right), by = yAt(line.end.price, top, bottom);
+                double first = Math.hypot(x - ax, y - ay), last = Math.hypot(x - bx, y - by);
+                if (i == selectedLine && Math.min(first, last) <= ui.dp(17)) {
+                    return new LineHit(i, first <= last ? LinePart.START : LinePart.END);
+                }
+                double dx = bx - ax, dy = by - ay;
+                double projection = ((x - ax) * dx + (y - ay) * dy) / Math.max(1, dx * dx + dy * dy);
+                double fraction = Math.max(0, Math.min(1, projection));
+                double distance = Math.hypot(x - ax - fraction * dx, y - ay - fraction * dy);
+                if (distance < nearest) {
+                    nearest = distance;
+                    hit = new LineHit(i, LinePart.BODY);
+                }
+            }
+            return hit;
+        }
+
+        private Segment moveLine(LineHit hit, float x, float y) {
+            Segment original = lines.get(hit.index);
+            float left = left(), right = right(), top = priceTop(), bottom = priceBottom();
+            float dx = x - downX, dy = y - downY;
+            if (hit.part == LinePart.START) {
+                return new Segment(anchor(timeX(original.start.time, left, right) + dx,
+                        yAt(original.start.price, top, bottom) + dy), original.end);
+            }
+            if (hit.part == LinePart.END) {
+                return new Segment(original.start, anchor(timeX(original.end.time, left, right) + dx,
+                        yAt(original.end.price, top, bottom) + dy));
+            }
+            long timeShift = Math.round(dx / (right - left) * screenSpan);
+            double priceShift = -dy / (bottom - top) * (ceiling - floor);
+            return new Segment(new Anchor(original.start.time + timeShift, original.start.price + priceShift),
+                    new Anchor(original.end.time + timeShift, original.end.price + priceShift));
+        }
+
         private void drawSeries(Canvas canvas, double[] values, int color, float left, float top,
                                 float right, float bottom, double from, double to) {
             graph.reset();
@@ -1151,6 +1236,7 @@ public final class TrendActivity extends Activity {
                     removeCallbacks(beginInspection);
                     multiTouch = true;
                     scrubbing = false;
+                    clearLineSelection();
                     select(-1);
                 }
                 pinch.onTouchEvent(event);
@@ -1161,6 +1247,7 @@ public final class TrendActivity extends Activity {
                     downY = event.getY();
                     lastX = downX;
                     dragging = scrubbing = multiTouch = false;
+                    pressedLine = candles ? hitLine(downX, downY) : null;
                     if (candles && downX >= left() && downX <= right()
                             && downY >= priceTop() && downY <= priceBottom()) {
                         postDelayed(beginInspection, ViewConfiguration.getLongPressTimeout());
@@ -1180,8 +1267,17 @@ public final class TrendActivity extends Activity {
                     float dx = Math.abs(event.getX() - downX);
                     float dy = Math.abs(event.getY() - downY);
                     if (Math.hypot(dx, dy) > touchSlop) removeCallbacks(beginInspection);
+                    if (pressedLine != null && (editedLine != null || Math.hypot(dx, dy) > touchSlop)) {
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                        editedLine = moveLine(pressedLine, event.getX(), event.getY());
+                        if (selectedLine != pressedLine.index) selectLine(pressedLine.index);
+                        if (selected >= 0) select(-1);
+                        invalidate();
+                        return true;
+                    }
                     if (!dragging && dx > touchSlop && dx > dy) {
                         dragging = true;
+                        clearLineSelection();
                         getParent().requestDisallowInterceptTouchEvent(true);
                     }
                     if (dragging) {
@@ -1194,11 +1290,23 @@ public final class TrendActivity extends Activity {
                     return true;
                 case MotionEvent.ACTION_UP:
                     removeCallbacks(beginInspection);
-                    if (!dragging && !scrubbing && !multiTouch
+                    if (pressedLine != null && editedLine != null) {
+                        lines.set(pressedLine.index, moveLine(pressedLine, event.getX(), event.getY()));
+                        saveLines();
+                    } else if (!dragging && !scrubbing && !multiTouch
                             && Math.hypot(event.getX() - downX, event.getY() - downY) <= touchSlop) {
-                        tapChart(event.getX(), event.getY());
+                        if (pressedLine != null) {
+                            selectLine(pressedLine.index);
+                            select(-1);
+                        } else {
+                            clearLineSelection();
+                            tapChart(event.getX(), event.getY());
+                        }
                         performClick();
                     }
+                    pressedLine = null;
+                    editedLine = null;
+                    invalidate();
                     scrubbing = false;
                     getParent().requestDisallowInterceptTouchEvent(false);
                     return true;
@@ -1206,6 +1314,7 @@ public final class TrendActivity extends Activity {
                     removeCallbacks(beginInspection);
                     if (scrubbing) select(-1);
                     scrubbing = false;
+                    clearLineSelection();
                     getParent().requestDisallowInterceptTouchEvent(false);
                     return true;
                 default: return true;
