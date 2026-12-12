@@ -386,6 +386,7 @@ public final class FloatingCardService extends Service {
     private void render() {
         if (card == null) return;
         Map<String, MarketData.Quote> quotes = data.cachedQuotes(watchlist);
+        boolean offline = !MarketData.isOnline(this);
         for (QuoteRow row : rows) {
             if (row.id == null) {
                 row.amount.setText("—");
@@ -395,15 +396,15 @@ public final class FloatingCardService extends Service {
             }
             MarketData.Quote quote = quotes.get(row.id);
             row.amount.setText(quote == null ? "—" : quote.amountLabel());
-            String delta = quote == null ? "—" : quote.percentageLabel();
-            row.change.setText(delta);
-            boolean stale = quote != null && quote.stale();
+            String status = MarketData.quoteStatus(this, quote, offline);
+            String delta = status != null ? status : quote.percentageLabel();
+            if (!delta.contentEquals(row.change.getText())) row.change.setText(delta);
             Double amountChange = quote == null ? null : quote.movement;
-            row.amount.setTextColor(stale ? PALE : DisplayOptions.changeColor(this, amountChange, true, INK));
-            row.change.setTextColor(stale ? PALE : DisplayOptions.quoteColor(this, quote, true, INK));
+            row.amount.setTextColor(DisplayOptions.changeColor(this, amountChange, true, INK));
+            row.change.setTextColor(status != null ? PALE : DisplayOptions.quoteColor(this, quote, true, INK));
             String price = quote == null ? "—" : quote.priceLabel(row.id);
             row.view.setContentDescription(row.id + "，" + price + "，" + delta
-                    + (stale ? IslandLanguage.text(this, "，数据暂未更新") : "") + IslandLanguage.text(this, "，查看走势"));
+                    + IslandLanguage.text(this, "，查看走势"));
         }
     }
 

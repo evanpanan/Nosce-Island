@@ -19,7 +19,10 @@ struct IslandQuote: Codable, Hashable, Identifiable {
     }
     func isStale(at date: Date) -> Bool { date >= staleAt || updatedAt > date.addingTimeInterval(5) }
     var formattedPrice: String {
-        currency == "USDT" ? price.formatted(.number.precision(.fractionLength(price < 1 ? 4 : 2))) + " USDT" : price.formatted(.currency(code: currency).precision(.fractionLength(price < 1 ? 4 : 2)))
+        if basis == "trade" {
+            return price.formatted(.number.precision(.significantDigits(1...8))) + " " + currency
+        }
+        return currency == "USDT" ? price.formatted(.number.precision(.fractionLength(price < 1 ? 4 : 2))) + " USDT" : price.formatted(.currency(code: currency).precision(.fractionLength(price < 1 ? 4 : 2)))
     }
     /// Tight Dynamic Island price: currency and precision remain available in the expanded view.
     var compactPrice: String {
@@ -39,11 +42,12 @@ struct IslandQuote: Codable, Hashable, Identifiable {
 }
 
 enum QuoteHealth: Equatable {
-    case current, connecting, reconnecting, outdated
+    case current, connecting, reconnecting, outdated, closed
 
     init(quote: IslandQuote?, at date: Date, reconnecting: Bool = false) {
-        if let quote, quote.isStale(at: date) { self = .outdated }
-        else if reconnecting { self = .reconnecting }
+        if reconnecting { self = .reconnecting }
+        else if let quote, quote.isStale(at: date) { self = .outdated }
+        else if quote?.marketState == "closed" { self = .closed }
         else { self = quote == nil ? .connecting : .current }
     }
 
@@ -53,6 +57,7 @@ enum QuoteHealth: Equatable {
         case .connecting: return tr("正在连接", "Connecting")
         case .reconnecting: return tr("正在重连", "Reconnecting")
         case .outdated: return tr("数据暂未更新", "Quote not updated")
+        case .closed: return tr("休市", "Market closed")
         }
     }
 }

@@ -148,6 +148,14 @@ struct Instrument {
         let restored = try JSONDecoder().decode(CandleTrendLine.self, from: JSONEncoder().encode(line))
         precondition(line == restored && timeline.slot(for: restored.end.time) == 4)
 
+        var history = CandleViewport(count: 100, trailingFraction: 0.12)
+        history.pan(by: 0.24)
+        precondition(!history.followsLatest)
+        let timeIndex = 61.0
+        let beforeRollover = history.position(timeIndex)
+        history.updateCount(100, historicalShift: -1)
+        precondition(abs(history.position(timeIndex - 1) - beforeRollover) < 0.000001)
+
         viewport = CandleViewport(count: 100)
         let anchor = viewport.index(at: 0.25)
         viewport.zoom(by: 0.5, around: 0.25)

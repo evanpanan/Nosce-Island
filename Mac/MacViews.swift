@@ -92,13 +92,33 @@ struct MacAssetLogo: View {
     }
 }
 
-struct MacQuoteRow: View {
-    @ObservedObject var store: MacMarketStore
+struct MacQuoteRow: View, Equatable {
     let item: Instrument
-    var compact = false
+    let compact: Bool
+    let quote: IslandQuote?
+    let health: QuoteHealth
+    let priceColor: Color
+    let changeColor: Color
+
+    @MainActor init(store: MacMarketStore, item: Instrument, compact: Bool = false) {
+        self.item = item
+        self.compact = compact
+        quote = store.displayedQuote(for: item.id)
+        health = store.health(for: item.id)
+        priceColor = store.livePriceColor(for: item.id)
+        changeColor = store.color(quote?.change)
+    }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.item == rhs.item && lhs.compact == rhs.compact && lhs.health == rhs.health
+            && lhs.priceColor == rhs.priceColor && lhs.changeColor == rhs.changeColor
+            && lhs.quote?.price == rhs.quote?.price && lhs.quote?.currency == rhs.quote?.currency
+            && lhs.quote?.change == rhs.quote?.change && lhs.quote?.basis == rhs.quote?.basis
+            && lhs.quote?.source == rhs.quote?.source
+            && (!lhs.compact || lhs.quote?.receivedAt == rhs.quote?.receivedAt)
+    }
+
     var body: some View {
-        let quote = store.displayedQuote(for: item.id)
-        let health = store.health(for: item.id)
         HStack(alignment: .center, spacing: 12) {
             MacAssetLogo(item: item, size: compact ? 26 : 34)
             VStack(alignment: .leading, spacing: 5) {
@@ -108,12 +128,12 @@ struct MacQuoteRow: View {
                     if let source = quote?.source ?? MarketTrendHistory.source(for: item.id) {
                         Text(source).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
-                    if store.activeIDs.contains(item.id), health != .current {
+                    if health != .current {
                         Text(health.label).font(.caption2).foregroundStyle(.secondary)
                             .lineLimit(1).minimumScaleFactor(0.8)
                     }
-                } else if store.activeIDs.contains(item.id) {
-                    Label(health.label, systemImage: health == .outdated ? "clock" : "circle.fill")
+                } else {
+                    Label(health.label, systemImage: health == .closed || health == .outdated ? "clock" : "circle.fill")
                         .font(.caption2).foregroundStyle(health == .current ? MarketPalette.accent : Color.secondary)
                         .lineLimit(1)
                     if let quote {
@@ -125,10 +145,10 @@ struct MacQuoteRow: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 5) {
                 Text(quote?.formattedPrice ?? "—").font(compact ? .body.monospacedDigit().weight(.semibold) : .title3.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(store.livePriceColor(for: item.id)).lineLimit(1).minimumScaleFactor(0.65)
+                    .foregroundStyle(priceColor).lineLimit(1).minimumScaleFactor(0.65)
                     .help(quote?.basisLabel ?? "")
-                if let quote, let _ = quote.change {
-                    Text(quote.changeWithPeriod).font(.caption.monospacedDigit()).foregroundStyle(store.color(quote.change))
+                if let quote, quote.change != nil {
+                    Text(quote.changeWithPeriod).font(.caption.monospacedDigit()).foregroundStyle(changeColor)
                 }
             }
         }.padding(.vertical, compact ? 7 : 12).accessibilityElement(children: .combine)
@@ -151,7 +171,6 @@ struct MacMainView: View {
     @State private var dragging: String?
     @State private var dropTarget: String?
     @State private var showMembership = false
-    @State private var trendRange: MarketTrendRange = .quarterHour
     @State private var matches: [Instrument] = []
     @State private var showUpdateReminder = false
     private var displayedTrend: Instrument { store.trendInstrument ?? store.activeItems.first ?? store.primary }
@@ -199,7 +218,7 @@ struct MacMainView: View {
 
     private var trendPane: some View {
         let item = displayedTrend
-        return MarketTrendView(item: item, range: $trendRange, plotHeight: nil, redUp: store.redUp,
+        return MarketTrendView(item: item, plotHeight: nil, redUp: store.redUp,
                                onLatestTrade: { id, point in
                                    guard displayedTrend.id == id else { return }
                                    store.syncChartTrade(id: id, point: point)
@@ -284,13 +303,7 @@ struct MacMainView: View {
         ScrollView {
             LazyVStack(spacing: 8) {
                 ForEach(store.savedItems) { item in
-                    VStack(alignment: .leading, spacing: 6) {
-                        MacQuoteRow(store: store, item: item)
-                        if !store.activeIDs.contains(item.id) {
-                            Text(tr("已保留 · Pro 启用", "Saved · needs Pro"))
-                                .font(.caption2).foregroundStyle(.secondary).padding(.bottom, 8)
-                        }
-                    }
+                    MacQuoteRow(store: store, item: item).equatable()
                     .padding(.horizontal, 12)
                     .background(.background, in: RoundedRectangle(cornerRadius: 14))
                     .overlay {
@@ -298,7 +311,6 @@ struct MacMainView: View {
                             RoundedRectangle(cornerRadius: 14).strokeBorder(MarketPalette.accent.opacity(0.45))
                         }
                     }
-                    .opacity(store.activeIDs.contains(item.id) ? 1 : 0.6)
                     .contentShape(Rectangle())
                     .onTapGesture { store.requestTrend(item) }
                     .accessibilityAction(named: Text(tr("查看走势", "View trend"))) { store.requestTrend(item) }
@@ -459,11 +471,11 @@ struct MacMenuView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack { Text("Nosce Island").font(.headline); Spacer(); if store.isPro { Text("Pro").font(.caption).foregroundStyle(.secondary) } }
             Divider()
-            ScrollView { VStack(spacing: 0) { ForEach(store.activeItems) { item in
+            ScrollView { LazyVStack(spacing: 0) { ForEach(store.activeItems) { item in
                 Button {
                     store.requestTrend(item)
                     showMain(.watchlist)
-                } label: { MacQuoteRow(store: store, item: item, compact: true).contentShape(Rectangle()) }
+                } label: { MacQuoteRow(store: store, item: item, compact: true).equatable().contentShape(Rectangle()) }
                     .buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
             } } }
                 .frame(height: min(CGFloat(store.activeItems.count) * 76, 360))
@@ -542,7 +554,7 @@ struct MacFloatingView: View {
             Text(item.symbol).font(.subheadline.weight(.semibold)).lineLimit(1)
                 .minimumScaleFactor(0.7)
             if health != .current {
-                Image(systemName: health == .outdated ? "clock" : "arrow.clockwise")
+                Image(systemName: health == .closed || health == .outdated ? "clock" : "arrow.clockwise")
                     .font(.caption2).foregroundStyle(.secondary)
             }
             Spacer(minLength: 3)

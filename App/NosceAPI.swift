@@ -482,49 +482,69 @@ struct MarketRankings: Codable {
         }
     }
     private static func hyperliquid(_ items: [Instrument], accept: @escaping @MainActor (IslandQuote) -> Void) async throws {
-        let coins = items.map { String($0.id.dropFirst(3)) }
-        let dexes = Set(coins.map { $0.contains(":") ? String($0.split(separator:":")[0]) : "" })
-        for dex in dexes.sorted() {
-            if let snapshot = try? await info(["type":"metaAndAssetCtxs","dex":dex],as:HLSnapshot.self) {
+        @MainActor final class StreamActivity {
+            var lastFrame = ContinuousClock.now
+            var lastMark: [String: ContinuousClock.Instant] = [:]
+        }
+        let coins = Set(items.map { String($0.id.dropFirst(3)) })
+        func dex(for coin: String) -> String {
+            coin.contains(":") ? String(coin.split(separator: ":")[0]) : ""
+        }
+        func snapshot(for requested: Set<String>) async throws {
+            for (venue, subset) in Dictionary(grouping: requested, by: dex(for:)) {
+                guard let snapshot = try? await info(["type": "metaAndAssetCtxs", "dex": venue], as: HLSnapshot.self)
+                else { continue }
                 try Task.checkCancellation()
-                for (asset,context) in zip(snapshot.meta.universe,snapshot.contexts) where asset.isDelisted != true {
-                    let coin = String(hlInstrument(asset.name,dex:dex).id.dropFirst(3))
-                    if coins.contains(coin), let quote = hlQuote(coin,context:context) { accept(quote) }
+                let expected = Set(subset)
+                for (asset, context) in zip(snapshot.meta.universe, snapshot.contexts) where asset.isDelisted != true {
+                    let coin = String(hlInstrument(asset.name, dex: venue).id.dropFirst(3))
+                    if expected.contains(coin), let quote = hlQuote(coin, context: context) { accept(quote) }
                 }
             }
         }
+        try await snapshot(for: coins)
         try Task.checkCancellation()
-        let ws = URLSession.shared.webSocketTask(with:URL(string:"wss://api.hyperliquid.xyz/ws")!)
+        let ws = URLSession.shared.webSocketTask(with: URL(string: "wss://api.hyperliquid.xyz/ws")!)
         ws.resume()
         try await withTaskCancellationHandler(operation: {
-            defer { ws.cancel(with:.goingAway,reason:nil) }
-            for coin in coins {
-                let body: [String:Any] = ["method":"subscribe","subscription":["type":"activeAssetCtx","coin":coin]]
-                try await ws.send(.string(String(decoding:try JSONSerialization.data(withJSONObject:body),as:UTF8.self)))
+            defer { ws.cancel(with: .goingAway, reason: nil) }
+            for coin in coins.sorted() {
+                let body: [String: Any] = ["method": "subscribe", "subscription": ["type": "activeAssetCtx", "coin": coin]]
+                try await ws.send(.string(String(decoding: try JSONSerialization.data(withJSONObject: body), as: UTF8.self)))
             }
-            var lastQuote = Dictionary(uniqueKeysWithValues:coins.map { ($0,Date()) })
+            let activity = StreamActivity()
+            activity.lastMark = Dictionary(uniqueKeysWithValues: coins.map { ($0, activity.lastFrame) })
             let heartbeat = Task { @MainActor in
                 while !Task.isCancelled {
                     do {
-                        try await Task.sleep(for:.seconds(10))
-                        if lastQuote.values.contains(where:{ Date().timeIntervalSince($0) > 35 }) {
-                            ws.cancel(with:.goingAway,reason:nil); return
+                        try await Task.sleep(for: .seconds(10))
+                        let now = ContinuousClock.now
+                        if now - activity.lastFrame > .seconds(35) {
+                            ws.cancel(with: .goingAway, reason: nil)
+                            return
                         }
-                        try await ws.send(.string("{\"method\":\"ping\"}"))
-                    } catch { ws.cancel(with:.goingAway,reason:nil); return }
+                        try await ws.send(.string(#"{"method":"ping"}"#))
+                        let quiet = Set(activity.lastMark.filter { now - $0.value > .seconds(35) }.keys)
+                        if !quiet.isEmpty { try await snapshot(for: quiet) }
+                    } catch {
+                        ws.cancel(with: .goingAway, reason: nil)
+                        return
+                    }
                 }
             }
             defer { heartbeat.cancel() }
             while !Task.isCancelled {
                 let frame = try await ws.receive()
                 try Task.checkCancellation()
-                let data = bytes(frame)
-                let message = try JSONDecoder().decode(HLMessage.self,from:data)
-                if let payload = message.data, coins.contains(payload.coin),let quote = hlQuote(payload.coin,context:payload.ctx) {
-                    lastQuote[payload.coin] = Date(); accept(quote)
+                activity.lastFrame = .now
+                let message = try JSONDecoder().decode(HLMessage.self, from: bytes(frame))
+                if let payload = message.data, coins.contains(payload.coin),
+                   let quote = hlQuote(payload.coin, context: payload.ctx) {
+                    activity.lastMark[payload.coin] = activity.lastFrame
+                    accept(quote)
                 }
             }
-        },onCancel:{ ws.cancel(with:.goingAway,reason:nil) })
+        }, onCancel: { ws.cancel(with: .goingAway, reason: nil) })
     }
     private static func binance(_ items: [Instrument], accept: @escaping @MainActor (IslandQuote) -> Void) async throws {
         @MainActor final class StreamActivity {

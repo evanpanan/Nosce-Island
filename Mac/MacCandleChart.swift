@@ -152,13 +152,16 @@ struct CandleViewport: Equatable {
         clamp()
     }
 
-    mutating func updateCount(_ newCount: Int) {
-        let followingLatest = first + span >= Double(count) - 0.000001
+    var followsLatest: Bool { first + span >= Double(count) - 0.000001 }
+
+    mutating func updateCount(_ newCount: Int, historicalShift: Double = 0) {
+        let followingLatest = followsLatest
         let trailingSpace = first + span - Double(count)
         let wasShowingAll = span == Double(count) && count < 64
         count = newCount
         span = wasShowingAll ? Double(min(64, count)) : min(span, Double(count))
         if followingLatest { first = Double(count) - span + trailingSpace }
+        else { first += historicalShift }
         clamp()
     }
 
@@ -239,7 +242,6 @@ struct MacCandleChart: View {
     let range: MarketTrendRange
     let currencySuffix: String
     let redUp: Bool
-    let markQuote: IslandQuote?
     private let fillHeight: Bool
     @Environment(\.locale) private var locale
     @Environment(\.colorScheme) private var colorScheme
@@ -251,6 +253,17 @@ struct MacCandleChart: View {
     @State private var pressedAt: CGPoint?
     @State private var beganLine = false
     @State private var viewport: CandleViewport
+    @State private var historicalTimes: [Date]
+
+    private struct HistoryBounds: Equatable {
+        let first: Date?
+        let last: Date?
+        let count: Int
+    }
+
+    private var historyBounds: HistoryBounds {
+        HistoryBounds(first: points.first?.time, last: points.last?.time, count: points.count)
+    }
     #if os(macOS)
     @State private var mousePosition: (pane: Pane, location: CandleMousePosition)?
     #elseif os(iOS)
@@ -330,17 +343,16 @@ struct MacCandleChart: View {
         cursorFraction.flatMap { viewport.index(at: $0) }
         #endif
     }
-    private var displayedIndex: Int { cursor ?? viewport.visible.last ?? points.count - 1 }
+    private var displayedIndex: Int { cursor ?? points.count - 1 }
     private var timeline: CandleTimeline { CandleTimeline(points: points, interval: range.candleDuration) }
 
     init(points: [MarketTrendPoint], range: MarketTrendRange, currencySuffix: String, redUp: Bool,
          indicators: Set<CandleIndicator>, drawing: Binding<Bool>, trendLines: Binding<[CandleTrendLine]>,
-         markQuote: IslandQuote? = nil, fillHeight: Bool = false) {
+         fillHeight: Bool = false) {
         self.points = points
         self.range = range
         self.currencySuffix = currencySuffix
         self.redUp = redUp
-        self.markQuote = markQuote
         self.fillHeight = fillHeight
         self.indicators = indicators
         let closes = points.map(\.close)
@@ -356,6 +368,7 @@ struct MacCandleChart: View {
         let trailingFraction = 0.12
         #endif
         _viewport = State(initialValue: CandleViewport(count: points.count, trailingFraction: trailingFraction))
+        _historicalTimes = State(initialValue: points.map(\.time))
     }
 
     var body: some View {
@@ -367,7 +380,13 @@ struct MacCandleChart: View {
                 panels(height: max(150, height)).frame(height: max(150, height))
             }
         }
-        .onChange(of: points.count) { viewport.updateCount($0) }
+        .onChange(of: historyBounds) { bounds in
+            let firstVisible = Int(viewport.first.rounded(.down))
+            let shift = !viewport.followsLatest && historicalTimes.indices.contains(firstVisible)
+                ? timeline.slot(for: historicalTimes[firstVisible]) - Double(firstVisible) : 0
+            viewport.updateCount(bounds.count, historicalShift: shift)
+            historicalTimes = points.map(\.time)
+        }
         .onChange(of: drawing) { enabled in
             draftStart = nil
             draftEnd = nil
@@ -386,20 +405,12 @@ struct MacCandleChart: View {
     private var readout: some View {
         let point = points[displayedIndex]
         return VStack(alignment: .leading, spacing: 4) {
-            if let markQuote, !fillHeight {
-                HStack(spacing: 8) {
-                    Text(markQuote.formattedPrice).font(.headline.monospacedDigit())
-                    Text(tr("合约标记价", "Perp mark price")).font(.caption2).foregroundStyle(.secondary)
-                }
-            }
             if let candle = point.candle {
                 HStack(spacing: 12) {
                     priceCell(tr("开盘", "Open"), candle.open)
                     priceCell(tr("最高", "High"), candle.high)
                     priceCell(tr("最低", "Low"), candle.low)
-                    priceCell(point.isOpen()
-                              ? (markQuote == nil ? tr("最新", "Latest") : tr("最新成交价", "Last trade price"))
-                              : tr("收盘", "Close"), point.close)
+                    priceCell(point.isOpen() ? tr("最新", "Latest") : tr("收盘", "Close"), point.close)
                 }
             }
             if edgeToEdge, cursor != nil, let candle = point.candle {
@@ -517,8 +528,11 @@ struct MacCandleChart: View {
                 if pane == .price { latestPriceMarker }
             }
             .overlay {
-                Canvas { context, size in drawCrosshair(context, size: size, pane: pane) }
-                    .allowsHitTesting(false)
+                Canvas { context, size in
+                    if pane == .price { drawVisibleExtrema(context, size: size) }
+                    drawCrosshair(context, size: size, pane: pane)
+                }
+                .allowsHitTesting(false)
             }
             .overlay {
                 CandlePointer(gutter: gutter,
@@ -593,7 +607,9 @@ struct MacCandleChart: View {
     #if os(macOS)
     private func handleDesktopTap(_ point: CGPoint, size: CGSize, pane: Pane) -> Bool {
         guard !drawing, candleHit(at: point, size: size, pane: pane) == nil else { return false }
-        viewport = CandleViewport(count: points.count, trailingFraction: 0.12)
+        if !viewport.followsLatest {
+            viewport = CandleViewport(count: points.count, trailingFraction: 0.12)
+        }
         clearCursor()
         return true
     }
@@ -625,7 +641,9 @@ struct MacCandleChart: View {
             return
         }
         if drawing { return }
-        viewport = CandleViewport(count: points.count, trailingFraction: edgeToEdge ? 0.17 : 0)
+        if !viewport.followsLatest {
+            viewport = CandleViewport(count: points.count, trailingFraction: edgeToEdge ? 0.17 : 0)
+        }
         clearCursor()
     }
     #endif
@@ -772,6 +790,60 @@ struct MacCandleChart: View {
         }
     }
 
+    private func drawVisibleExtrema(_ context: GraphicsContext, size: CGSize) {
+        guard let scale = scale(in: size, pane: .price) else { return }
+        let plot = scale.area
+        let right = plot.maxX - (edgeToEdge ? 81 : 4)
+        guard right > 60 else { return }
+
+        var high: (point: CGPoint, value: Double)?
+        var low: (point: CGPoint, value: Double)?
+        for i in viewport.visible {
+            let position = viewport.position(Double(i))
+            guard (0...1).contains(position), let candle = points[i].candle else { continue }
+            let x = position * plot.width
+            if high.map({ candle.high > $0.value }) ?? true { high = (CGPoint(x: x, y: scale.y(candle.high)), candle.high) }
+            if low.map({ candle.low < $0.value }) ?? true { low = (CGPoint(x: x, y: scale.y(candle.low)), candle.low) }
+        }
+
+        let pointer = crosshairLocation(size: size, pane: .price, scale: scale)
+        var occupied: [CGRect] = []
+        if !overlays.isEmpty { occupied.append(CGRect(x: 0, y: 0, width: min(right, 230), height: 17 * CGFloat(overlays.count) + 4)) }
+        if let tip = latestTradeTip(in: scale), edgeToEdge {
+            occupied.append(CGRect(x: plot.maxX - 78, y: tip.y - 18, width: 78, height: 36))
+        }
+        let annotations = [(high, true), (low, false)]
+        for (extremum, isHigh) in annotations {
+            guard let extremum, isHigh || low?.value != high?.value else { continue }
+            let point = extremum.point
+            let label = context.resolve(Text(price(extremum.value)).font(.caption2.monospacedDigit()).foregroundColor(.primary))
+            let width = label.measure(in: size).width + 6
+            guard width < right - 4 else { continue }
+            let center = min(max(point.y + (isHigh ? -9 : 9), plot.minY + 8), plot.maxY - 8)
+            let xs = [point.x + 11, point.x - 11 - width]
+            let offsets: [CGFloat] = [0, isHigh ? -13 : 13, isHigh ? 13 : -13]
+            var chosen: CGRect?
+            for offset in offsets where chosen == nil {
+                for x in xs {
+                    let box = CGRect(x: min(max(x, 4), right - width),
+                                     y: center + offset - 7, width: width, height: 14)
+                    guard box.minY >= plot.minY, box.maxY <= plot.maxY,
+                          !occupied.contains(where: { $0.intersects(box) }),
+                          pointer.map({ !(box.minX - 3...box.maxX + 3).contains($0.x) }) ?? true,
+                          pointer?.level.map({ !(box.minY - 3...box.maxY + 3).contains($0) }) ?? true else { continue }
+                    chosen = box
+                    break
+                }
+            }
+            guard let box = chosen else { continue }
+            occupied.append(box.insetBy(dx: -2, dy: -2))
+            let leader = CGPoint(x: min(max(point.x, box.minX), box.maxX), y: box.midY)
+            stroke(context, from: point, to: leader, color: .secondary.opacity(0.65))
+            context.fill(Path(roundedRect: box, cornerRadius: 2), with: .color(chartBackground.opacity(0.92)))
+            context.draw(label, at: CGPoint(x: box.midX, y: box.midY))
+        }
+    }
+
     private func latestTradeTip(in scale: CandlePriceScale) -> CGPoint? {
         let position = viewport.position(Double(points.count - 1))
         guard (0...1).contains(position), let latest = points.last else { return nil }
@@ -826,23 +898,25 @@ struct MacCandleChart: View {
         return abs(level - y) < 26
     }
 
-    private func drawCrosshair(_ context: GraphicsContext, size: CGSize, pane: Pane) {
-        // Only the crosshair layer changes when the cursor moves across the same candle.
-        #if os(macOS)
-        guard let position = mousePosition else { return }
-        #elseif os(iOS)
-        guard let cursor, viewport.visible.contains(cursor) else { return }
-        #endif
-        guard let scale = scale(in: size, pane: pane) else { return }
+    private func crosshairLocation(size: CGSize, pane: Pane, scale: CandlePriceScale) -> (x: CGFloat, level: CGFloat?)? {
         let width = scale.area.width
-        let crosshair: (x: CGFloat, level: CGFloat?)
         #if os(macOS)
-        crosshair = (position.location.x * width, position.pane == pane ? position.location.y * size.height : nil)
+        guard let position = mousePosition else { return nil }
+        return (position.location.x * width, position.pane == pane ? position.location.y * size.height : nil)
         #elseif os(iOS)
+        guard let cursor, viewport.visible.contains(cursor) else { return nil }
         let level = cursorPriceFraction.map { scale.area.minY + $0 * scale.area.height }
             ?? scale.y(points[cursor].close)
-        crosshair = (viewport.position(Double(cursor)) * width, pane == .price ? level : nil)
+        return (viewport.position(Double(cursor)) * width, pane == .price ? level : nil)
+        #else
+        return nil
         #endif
+    }
+
+    private func drawCrosshair(_ context: GraphicsContext, size: CGSize, pane: Pane) {
+        guard let scale = scale(in: size, pane: pane),
+              let crosshair = crosshairLocation(size: size, pane: pane, scale: scale) else { return }
+        let width = scale.area.width
         let style = StrokeStyle(lineWidth: 1, dash: [4, 3])
         var plot = context
         plot.clip(to: Path(CGRect(x: 0, y: 0, width: width, height: size.height)))

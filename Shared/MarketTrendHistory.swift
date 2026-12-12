@@ -171,18 +171,20 @@ struct MarketTrendPoint: Identifiable, Equatable {
         return isHongKong ? "HKD" : "USDT"
     }
 
-    static func load(_ id: String, range: MarketTrendRange, includeOpen: Bool = false) async throws -> [MarketTrendPoint] {
+    static func load(_ id: String, range: MarketTrendRange, includeOpen: Bool = false,
+                     after lastClose: Date? = nil) async throws -> [MarketTrendPoint] {
         guard source(for: id) != nil else { return [] }
         let instrument = String(id.dropFirst(3))
         let end = Date()
-        let start = end.addingTimeInterval(-range.duration)
+        let fullStart = end.addingTimeInterval(-range.duration)
+        let start = lastClose.map { max(fullStart, $0.addingTimeInterval(-2 * range.candleDuration)) } ?? fullStart
         let from = Int64(start.timeIntervalSince1970 * 1_000)
         let to = Int64(end.timeIntervalSince1970 * 1_000)
-        let lastClose = includeOpen ? to + Int64(range.candleDuration * 1_000) : to
+        let latestAllowedClose = includeOpen ? to + Int64(range.candleDuration * 1_000) : to
         var points: [Int64: MarketTrendPoint] = [:]
 
         func append(_ time: Int64, close: String, open: String?, high: String?, low: String?, volume: String? = nil) {
-            guard (from...lastClose).contains(time),
+            guard (from...latestAllowedClose).contains(time),
                   let point = MarketTrendPoint(time: Date(timeIntervalSince1970: Double(time) / 1_000),
                                                close: close, open: open, high: high, low: low, volume: volume)
             else { return }

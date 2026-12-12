@@ -38,7 +38,13 @@ import Foundation
         precondition(QuoteHealth(quote: nil, at: receipt) == .connecting)
         precondition(QuoteHealth(quote: compact, at: receipt) == .current)
         precondition(QuoteHealth(quote: compact, at: receipt, reconnecting: true) == .reconnecting)
-        precondition(QuoteHealth(quote: compact, at: receipt.addingTimeInterval(90), reconnecting: true) == .outdated)
+        precondition(QuoteHealth(quote: compact, at: receipt.addingTimeInterval(90), reconnecting: true) == .reconnecting)
+        precondition(QuoteHealth(quote: compact, at: receipt.addingTimeInterval(90)) == .outdated)
+        var closed = compact
+        closed.marketState = "closed"
+        precondition(QuoteHealth(quote: closed, at: receipt) == .closed)
+        precondition(QuoteHealth(quote: closed, at: receipt, reconnecting: true) == .reconnecting)
+        precondition(QuoteHealth(quote: closed, at: receipt.addingTimeInterval(90)) == .outdated)
         compact.change = 1.25
         precondition(compact.changeWithPeriod == "24h +1.25%")
 

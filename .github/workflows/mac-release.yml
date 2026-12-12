@@ -48,6 +48,8 @@ jobs:
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
           <!-- nosce-macos-minimum: 13.0 -->
 
+          Large watchlists redraw less. Quotes retain their last value while reconnecting. Candlestick charts remember each asset’s interval and indicators, keep the historical view in place, and label visible highs and lows. The chart readout and price-axis badge use the same current candle.
+
           The Mac candlestick chart now matches the mobile chart styling and shows candle time, change and volume on hover. Click an empty area to return to the latest candle.
 
           The candlestick price axis shows the latest trade and a live countdown to the current candle close.

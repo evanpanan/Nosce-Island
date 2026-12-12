@@ -24,7 +24,6 @@ struct ContentView: View {
     @State private var deleting = false
     @State private var detailInstrument: Instrument?
     @State private var showInstrumentInfo = false
-    @State private var trendRange: MarketTrendRange = .quarterHour
     @StateObject private var softwareUpdate = IOSSoftwareUpdate()
 
     var body: some View {
@@ -47,7 +46,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $store.showPro) { ProMembershipView() }
         .fullScreenCover(item: $detailInstrument) { item in
-            MarketTrendView(item: item, range: $trendRange, redUp: store.redUp,
+            MarketTrendView(item: item, redUp: store.redUp,
                             markQuote: store.selected.contains(item.id) ? store.quotes[item.id] : nil,
                             onInstrumentInfo: { showInstrumentInfo = true })
                 .id(item.id)
@@ -216,8 +215,16 @@ struct ContentView: View {
             AssetLogo(item: item)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.symbol).font(.headline).lineLimit(1)
-                Text(store.quotes[item.id]?.source ?? item.quoteSourceName)
+                let quote = store.quotes[item.id]
+                Text(quote?.source ?? item.quoteSourceName)
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                TimelineView(.explicit(quote.map { [$0.staleAt] } ?? [])) { context in
+                    let health = QuoteHealth(quote: quote, at: max(context.date, Date()),
+                                             reconnecting: store.errors[item.id] != nil)
+                    if health != .current {
+                        Text(health.label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
             }
         }
     }

@@ -5,7 +5,10 @@ import ServiceManagement
 
 
 @MainActor final class MacMarketStore: ObservableObject {
-    @Published private(set) var catalog: [Instrument] = [Instrument(id: "hl:BTC")]
+    @Published private(set) var catalog: [Instrument] = [Instrument(id: "hl:BTC")] {
+        didSet { instrumentsByID = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last }) }
+    }
+    private var instrumentsByID: [String: Instrument] = [:]
     @Published private(set) var watchlist: MacWatchlist
     @Published private(set) var quotes: [String: IslandQuote] = [:]
     private var livePriceChanges: [String: Double] = [:]
@@ -25,7 +28,8 @@ import ServiceManagement
     @Published private(set) var catalogNotice: String?
     @Published private(set) var stockNotice: String?
     @Published private(set) var isPro = false
-    @Published private(set) var now = Date()
+    private var now = Date()
+    @Published private var rotationSlot = 0
     @Published var appearance = UserDefaults.standard.string(forKey: "mac.appearance") ?? "system" { didSet { persistPreferences() } }
     @Published var redUp = UserDefaults.standard.bool(forKey: "mac.redUp") { didSet { persistPreferences() } }
     @Published var rotate = UserDefaults.standard.bool(forKey: "mac.rotate") { didSet { persistPreferences() } }
@@ -50,8 +54,9 @@ import ServiceManagement
     private var accountTask: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
     private let monitor = NWPathMonitor()
-    private var connected = true
-    private var sleeping = false
+    private var lastPath: NWPath?
+    @Published private var connected = true
+    @Published private var sleeping = false
     private var started = false
     private(set) var panel: FloatingPanelController?
     var openWatchlist: (() -> Void)?
@@ -66,18 +71,19 @@ import ServiceManagement
     var savedItems: [Instrument] { watchlist.ids.map(instrument) }
     var primary: Instrument {
         let items = floatingItems
-        let index = isPro && rotate ? Int(now.timeIntervalSince1970 / 6) % max(items.count, 1) : 0
+        let index = isPro && rotate ? rotationSlot % max(items.count, 1) : 0
         return items.isEmpty ? Instrument(id: "hl:BTC") : items[index]
     }
     var colorScheme: ColorScheme? { appearance == "dark" ? .dark : appearance == "light" ? .light : nil }
     init() {
+        rotationSlot = Int(now.timeIntervalSince1970 / 6)
         watchlist = MacWatchlist(UserDefaults.standard.stringArray(forKey: "mac.watchlist") ?? ["hl:BTC"])
         if let data = UserDefaults.standard.data(forKey: "mac.catalog"), let cached = try? JSONDecoder().decode([Instrument].self, from: data) { catalog = cached }
+        instrumentsByID = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
     }
     func health(for id: String) -> QuoteHealth {
-        guard connected, !sleeping else { return .outdated }
-        return QuoteHealth(quote: displayedQuote(for: id), at: now,
-                           reconnecting: currentChartTrade(for: id) == nil && errors[id] != nil)
+        QuoteHealth(quote: displayedQuote(for: id), at: now,
+                    reconnecting: !connected || sleeping || errors[id] != nil)
     }
 
     func syncChartTrade(id: String, point: MarketTrendPoint?) {
@@ -119,7 +125,7 @@ import ServiceManagement
                            updatedAt: chartTradeReceivedAt, receivedAt: chartTradeReceivedAt,
                            source: source, basis: "trade", delaySeconds: 0, marketState: "open")
     }
-    func instrument(_ id: String) -> Instrument { catalog.first { $0.id == id } ?? Instrument(id: id) }
+    func instrument(_ id: String) -> Instrument { instrumentsByID[id] ?? Instrument(id: id) }
     func start() {
         guard !started else { return }; started = true
         panel = FloatingPanelController(store: self); panel?.update()
@@ -129,15 +135,27 @@ import ServiceManagement
         monitor.pathUpdateHandler = { [weak self] path in Task { @MainActor in
             guard let self else { return }
             let online = path.status == .satisfied
-            if self.connected != online { self.connected = online; self.restartFeeds() }
+            let changedPath = self.lastPath.map { $0 != path } ?? false
+            self.lastPath = path
+            if self.connected != online || (online && changedPath) {
+                self.markReconnecting(Set(self.activeIDs))
+                self.connected = online
+                self.restartFeeds()
+            }
         } }
         monitor.start(queue: DispatchQueue(label: "NosceIsland.Network"))
         restartFeeds(); reloadCatalog()
         clockTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                self.now = Date()
-                if self.isPro, self.expiry.map({ $0 <= self.now }) ?? true { self.applyProfile(nil) }
+                let date = Date()
+                let slot = Int(date.timeIntervalSince1970 / 6)
+                let rotationChanged = self.isPro && self.rotate && self.rotationSlot != slot
+                let freshnessChanged = self.quotes.values.contains { $0.isStale(at: self.now) != $0.isStale(at: date) }
+                self.now = date
+                if rotationChanged { self.rotationSlot = slot }
+                else if freshnessChanged { self.objectWillChange.send() }
+                if self.isPro, self.expiry.map({ $0 <= date }) ?? true { self.applyProfile(nil) }
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
         }
@@ -161,7 +179,12 @@ import ServiceManagement
         monitor.cancel()
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }; observers.removeAll()
     }
-    private func setSleeping(_ value: Bool) { sleeping = value; now = Date(); restartFeeds() }
+    private func setSleeping(_ value: Bool) {
+        if value { markReconnecting(Set(activeIDs)) }
+        sleeping = value
+        now = Date()
+        restartFeeds()
+    }
     private func applyProfile(_ profile: AccountProfile?) {
         expiry = profile?.pro == true ? profile?.expiresAt.map(Date.init(timeIntervalSince1970:)) : nil
         let next = expiry.map { $0 > Date() } ?? false
@@ -268,7 +291,7 @@ import ServiceManagement
             pendingQuotes.removeAll(keepingCapacity: true)
             quoteUpdate = nil
             quotes.merge(pending) { _, latest in latest }
-            if pending.keys.contains(where: { errors[$0] != nil }) {
+            if pending.keys.contains(where: { self.errors[$0] != nil }) {
                 errors = errors.filter { pending[$0.key] == nil }
             }
         }
@@ -295,7 +318,7 @@ import ServiceManagement
                         try Task.checkCancellation()
                     } catch {
                         guard !Task.isCancelled else { return }
-                        for id in ids { self?.errors[id] = tr("正在重新连接", "Reconnecting") }
+                        self?.markReconnecting(ids)
                     }
                     attempt = min(attempt + 1, 5)
                     do { try await Task.sleep(for: .seconds(min(pow(2, Double(attempt)), 30))) } catch { return }
@@ -313,19 +336,23 @@ import ServiceManagement
                         try Task.checkCancellation()
                         let allowed = Set(stockIDs)
                         for quote in frame.quotes { self.accept(quote, allowed: allowed) }
-                        for id in allowed.subtracting(frame.quotes.map(\.id)) {
-                            self.errors[id] = tr("美股行情暂不可用", "US stock data unavailable")
-                        }
+                        self.markReconnecting(allowed.subtracting(frame.quotes.map(\.id)))
                         delay = max(15, frame.refreshAfterSeconds ?? 15)
                     } catch {
                         guard !Task.isCancelled else { return }
-                        for id in stockIDs { self.errors[id] = tr("美股行情暂不可用", "US stock data unavailable") }
+                        self.markReconnecting(Set(stockIDs))
                     }
                     do { try await Task.sleep(for: .seconds(delay)) } catch { return }
                 }
             })
         }
     }
+    private func markReconnecting(_ ids: Set<String>) {
+        let new = ids.filter { errors[$0] == nil }
+        guard !new.isEmpty else { return }
+        errors.merge(new.map { ($0, tr("正在重新连接", "Reconnecting")) }) { current, _ in current }
+    }
+
     func livePriceColor(for id: String) -> Color {
         let movement = currentChartTrade(for: id).map(\.change) ?? livePriceChanges[id]
         let tone = IslandQuote.priceTone(change: movement, redUp: redUp)

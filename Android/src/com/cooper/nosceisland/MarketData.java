@@ -2,6 +2,7 @@ package com.cooper.nosceisland;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 
 import org.json.JSONArray;
@@ -49,25 +50,37 @@ final class MarketData {
         }
     }
 
-    private static Double binanceChange(String symbol, long markTime, double price) {
+    private static final java.util.concurrent.ExecutorService REFERENCE_WORKERS =
+            java.util.concurrent.Executors.newFixedThreadPool(4);
+    private static final Set<String> REFERENCE_PENDING = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static Double binanceChange(String symbol, long markTime, double price, boolean bulk) {
         long close = (markTime - 86_400_000L) / 60_000L * 60_000L - 1;
         MarkReference reference = MARK_REFERENCES.get(symbol);
-        if ((reference == null || reference.time != close) && !Long.valueOf(close).equals(MARK_ATTEMPTS.put(symbol, close))) {
-            try {
-                JSONArray rows = new JSONArray(binance("/fapi/v1/markPriceKlines?symbol=" + Uri.encode(symbol)
-                        + "&interval=1m&startTime=" + (close - 59_999) + "&endTime=" + close + "&limit=1"));
-                JSONArray candle = rows.optJSONArray(0);
-                if (candle != null && candle.optLong(6) == close && positive(candle.optDouble(4))) {
-                    reference = new MarkReference(close, candle.getDouble(4));
-                    MARK_REFERENCES.put(symbol, reference);
-                }
-            } catch (IOException | JSONException ignored) {
-                // An unavailable historical candle must not replace the live mark.
-            }
+        if ((reference == null || reference.time != close) && REFERENCE_PENDING.add(symbol)) {
+            if (Long.valueOf(close).equals(MARK_ATTEMPTS.put(symbol, close))) REFERENCE_PENDING.remove(symbol);
+            else if (bulk) REFERENCE_WORKERS.execute(() -> fetchMarkReference(symbol, close));
+            else fetchMarkReference(symbol, close);
+            reference = MARK_REFERENCES.get(symbol);
         }
         if (reference == null || reference.time > close || close - reference.time >= 180_000) return null;
         double change = (price / reference.price - 1) * 100;
         return Double.isFinite(change) ? change : null;
+    }
+
+    private static void fetchMarkReference(String symbol, long close) {
+        try {
+            JSONArray rows = new JSONArray(binance("/fapi/v1/markPriceKlines?symbol=" + Uri.encode(symbol)
+                    + "&interval=1m&startTime=" + (close - 59_999) + "&endTime=" + close + "&limit=1"));
+            JSONArray candle = rows.optJSONArray(0);
+            if (candle != null && candle.optLong(6) == close && positive(candle.optDouble(4))) {
+                MARK_REFERENCES.put(symbol, new MarkReference(close, candle.getDouble(4)));
+            }
+        } catch (IOException | JSONException ignored) {
+            // An unavailable historical candle must not replace the live mark.
+        } finally {
+            REFERENCE_PENDING.remove(symbol);
+            }
     }
 
     private final SharedPreferences preferences;
@@ -165,6 +178,17 @@ final class MarketData {
             preferences.edit().putString("rankings", latest.snapshot.toString()).apply();
             return latest;
         } catch (IOException | JSONException ignored) { return cached; }
+    }
+
+    static boolean isOnline(Context context) {
+        ConnectivityManager network = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        return network == null || network.getActiveNetwork() != null;
+    }
+
+    static String quoteStatus(Context context, Quote quote, boolean reconnecting) {
+        if (reconnecting) return IslandLanguage.text(context, "正在重连");
+        if (quote == null) return IslandLanguage.text(context, "正在连接");
+        return quote.stale() ? IslandLanguage.text(context, "数据暂未更新") : null;
     }
 
     static final class Quote {
@@ -322,6 +346,8 @@ final class MarketData {
     }
 
     Set<String> refreshQuotes(List<String> ids) {
+        if (!isOnline(app)) return Collections.emptySet();
+        Set<String> requested = new LinkedHashSet<>(ids);
         Set<String> venues = new LinkedHashSet<>();
         Set<String> updated = new LinkedHashSet<>();
         for (String id : ids) if (!isBinance(id)) venues.add(new Asset(id).venue);
@@ -336,7 +362,7 @@ final class MarketData {
                 for (int row = 0; row < universe.length(); row++) {
                     JSONObject asset = universe.getJSONObject(row);
                     String id = qualified(asset.getString("name"), venue);
-                    if (!ids.contains(id) || asset.optBoolean("isDelisted")) continue;
+                    if (!requested.contains(id) || asset.optBoolean("isDelisted")) continue;
                     JSONObject market = contexts.getJSONObject(row);
                     double price = market.optDouble("markPx", Double.NaN);
                     double previous = market.optDouble("prevDayPx", Double.NaN);
@@ -350,23 +376,46 @@ final class MarketData {
                 // Preserve each watchlist asset's latest successful snapshot.
             }
         }
-        for (String id : ids) {
-            if (!isBinance(id)) continue;
+        Set<String> symbols = new LinkedHashSet<>();
+        for (String id : requested) if (isBinance(id)) symbols.add(id.substring(3));
+        if (symbols.size() >= 10) {
             try {
-                String symbol = id.substring(3);
-                JSONObject mark = new JSONObject(binance("/fapi/v1/premiumIndex?symbol=" + Uri.encode(symbol)));
-                double price = mark.optDouble("markPrice", Double.NaN);
-                long time = mark.optLong("time");
+                JSONArray marks = new JSONArray(binance("/fapi/v1/premiumIndex"));
                 long received = System.currentTimeMillis();
-                if (!symbol.equals(mark.optString("symbol")) || !positive(price)
-                        || time <= received - STALE_AFTER_MS || time > received + 5_000) continue;
-                saveQuotes(Collections.singletonMap(id, new Quote(price, binanceChange(symbol, time, price), received)));
-                updated.add(id);
+                Map<String, Quote> quotes = new LinkedHashMap<>();
+                for (int i = 0; i < marks.length(); i++) {
+                    JSONObject mark = marks.optJSONObject(i);
+                    if (mark == null || !symbols.contains(mark.optString("symbol"))) continue;
+                    addBinanceQuote(quotes, mark.optString("symbol"), mark, received, true);
+                }
+                saveQuotes(quotes);
+                updated.addAll(quotes.keySet());
             } catch (IOException | JSONException ignored) {
-                // Keep the latest successful Binance mark when the source is unreachable.
+                // The current cache remains usable when the exchange is unreachable.
             }
+        } else {
+            Map<String, Quote> quotes = new LinkedHashMap<>();
+            for (String symbol : symbols) {
+                try {
+                    JSONObject mark = new JSONObject(binance("/fapi/v1/premiumIndex?symbol=" + Uri.encode(symbol)));
+                    addBinanceQuote(quotes, symbol, mark, System.currentTimeMillis(), false);
+                } catch (IOException | JSONException ignored) { }
+            }
+            try {
+                saveQuotes(quotes);
+                updated.addAll(quotes.keySet());
+            } catch (JSONException ignored) { }
         }
         return updated;
+    }
+
+    private void addBinanceQuote(Map<String, Quote> quotes, String symbol, JSONObject mark,
+                                long received, boolean bulk) {
+        double price = mark.optDouble("markPrice", Double.NaN);
+        long time = mark.optLong("time");
+        if (!symbol.equals(mark.optString("symbol")) || !positive(price)
+                || time <= received - STALE_AFTER_MS || time > received + 5_000) return;
+        quotes.put("bn:" + symbol, new Quote(price, binanceChange(symbol, time, price, bulk), received));
     }
 
     enum TrendRange {
@@ -454,6 +503,7 @@ final class MarketData {
     static String source(String id) { return isBinance(id) ? "Binance Futures" : "Hyperliquid"; }
 
     private void saveQuotes(Map<String, Quote> quotes) throws JSONException {
+        if (quotes.isEmpty()) return;
         synchronized (CACHE_LOCK) {
             JSONObject store = readObject(preferences.getString(QUOTES_KEY, "{}"));
             JSONObject bounded = new JSONObject();

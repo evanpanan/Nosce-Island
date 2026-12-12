@@ -80,6 +80,9 @@ public final class MainActivity extends Activity {
     private LinearLayout watchTab, marketTab, settingsTab, filters, searchBar, sorting;
     private TextView title, count, clearSearch, overlayButton, sortSource;
     private final Map<String, QuoteCard> quoteCards = new LinkedHashMap<>();
+    private final Set<String> reconnectingQuotes = new java.util.HashSet<>();
+    private final Runnable refreshVisiblePrices = this::refreshQuoteViews;
+    private boolean online = true;
     private String venueFilter = "全部";
     private MarketData.MarketSort marketSort;
     private MarketData.Rankings rankings;
@@ -300,6 +303,8 @@ public final class MainActivity extends Activity {
                 this::refreshQuoteViews);
         list.setPadding(0, ui.dp(3), 0, ui.dp(12));
         scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
+        scroll.setOnScrollChangeListener((view, x, y, previousX, previousY) -> scheduleVisiblePrices());
+        list.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> scheduleVisiblePrices());
         pull = new PullToRefresh(this, scroll, ui, this::requestVisibleRefresh);
         updatePullPage();
         root.addView(pull, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -448,9 +453,11 @@ public final class MainActivity extends Activity {
             count.setText(IslandLanguage.text(this, "我的自选  ") + watchlist.size());
             if (watchlist.isEmpty()) ui.add(list, ui.button(IslandLanguage.text(this, "去市场添加自选"), 16, () -> switchScreen(Screen.MARKET)), 10);
             for (String id : watchlist) addWatchlistRow(id);
-            refreshQuoteViews();
         }
-        scroll.post(() -> scroll.scrollTo(0, offset));
+        scroll.post(() -> {
+            scroll.scrollTo(0, offset);
+            refreshQuoteViews();
+        });
     }
 
     private void renderMarket() {
@@ -569,7 +576,6 @@ public final class MainActivity extends Activity {
         figures.addView(amount);
         figures.addView(change);
         card.addView(figures);
-        quoteCards.put(id, new QuoteCard(amount, change));
 
         FrameLayout wrapper = new FrameLayout(this);
         TextView delete = ui.text(IslandLanguage.text(this, "删除"), 14, Color.WHITE, true);
@@ -582,28 +588,52 @@ public final class MainActivity extends Activity {
         wrapper.addView(card, new FrameLayout.LayoutParams(-1, -2));
         gestures.attach(wrapper, card, delete, id);
         ui.add(list, wrapper, 3);
+        quoteCards.put(id, new QuoteCard(wrapper, amount, change));
+    }
+
+    private void scheduleVisiblePrices() {
+        scroll.removeCallbacks(refreshVisiblePrices);
+        scroll.postOnAnimation(refreshVisiblePrices);
     }
 
     private void refreshQuoteViews() {
-        if (quoteCards.isEmpty() || gestures.dragging()) return;
-        Map<String, MarketData.Quote> quotes = data.cachedQuotes(watchlist);
+        if (screen != Screen.WATCHLIST || quoteCards.isEmpty() || gestures.dragging()
+                || scroll.getHeight() == 0) return;
+        int top = scroll.getScrollY() - ui.dp(140);
+        int bottom = scroll.getScrollY() + scroll.getHeight() + ui.dp(140);
+        List<String> visible = new ArrayList<>();
         for (Map.Entry<String, QuoteCard> entry : quoteCards.entrySet()) {
-            String id = entry.getKey();
-            QuoteCard card = entry.getValue();
+            View row = entry.getValue().row;
+            if (row.getHeight() > 0 && row.getBottom() >= top && row.getTop() <= bottom) {
+                visible.add(entry.getKey());
+            }
+        }
+        Map<String, MarketData.Quote> quotes = data.cachedQuotes(visible);
+        for (String id : visible) {
+            QuoteCard card = quoteCards.get(id);
             MarketData.Quote quote = quotes.get(id);
-            int color = DisplayOptions.quoteColor(this, quote, ui.dark, ui.ink);
-            card.amount.setText(quote == null ? "—" : quote.priceLabel(id));
-            card.amount.setTextColor(DisplayOptions.changeColor(this, quote == null ? null : quote.movement, ui.dark, ui.ink));
-            card.change.setTextColor(color);
-            card.change.setText(quote == null ? "" : quote.changeLabel());
-            card.change.setVisibility(quote != null && quote.change != null ? View.VISIBLE : View.GONE);
+            String status = MarketData.quoteStatus(this, quote, !online || reconnectingQuotes.contains(id));
+            String price = quote == null ? "—" : quote.priceLabel(id);
+            String change = status != null ? status : quote.change != null ? quote.changeLabel() : "";
+            setQuoteText(card.amount, price, DisplayOptions.changeColor(this,
+                    quote == null ? null : quote.movement, ui.dark, ui.ink));
+            setQuoteText(card.change, change, status == null ? DisplayOptions.quoteColor(this, quote, ui.dark, ui.ink) : ui.secondary);
+            int visibility = change.isEmpty() ? View.GONE : View.VISIBLE;
+            if (card.change.getVisibility() != visibility) card.change.setVisibility(visibility);
         }
     }
 
+    private static void setQuoteText(TextView view, String text, int color) {
+        if (!text.contentEquals(view.getText())) view.setText(text);
+        if (view.getCurrentTextColor() != color) view.setTextColor(color);
+    }
+
     private static final class QuoteCard {
+        final View row;
         final TextView amount, change;
 
-        QuoteCard(TextView amount, TextView change) {
+        QuoteCard(View row, TextView amount, TextView change) {
+            this.row = row;
             this.amount = amount;
             this.change = change;
         }
@@ -749,6 +779,11 @@ public final class MainActivity extends Activity {
         watchRefreshQueued = false;
         watchRefreshRunning = manual;
         List<String> request = new ArrayList<>(watchlist);
+        online = MarketData.isOnline(this);
+        if (!online) {
+            reconnectingQuotes.addAll(request);
+            refreshQuoteViews();
+        }
         quoteWorker.execute(() -> {
             Set<String> completed = data.refreshQuotes(request);
             WatchWidget.renderAll(this);
@@ -756,6 +791,11 @@ public final class MainActivity extends Activity {
                 if (isDestroyed()) return;
                 busyQuotes = false;
                 watchRefreshRunning = false;
+                reconnectingQuotes.retainAll(watchlist);
+                for (String id : request) {
+                    if (completed.contains(id)) reconnectingQuotes.remove(id);
+                    else if (quoteCards.containsKey(id)) reconnectingQuotes.add(id);
+                }
                 if (screen == Screen.WATCHLIST) {
                     refreshQuoteViews();
                     if (manual) pull.finish(request.isEmpty() || !completed.isEmpty());

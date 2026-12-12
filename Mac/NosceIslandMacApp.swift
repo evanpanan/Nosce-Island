@@ -76,12 +76,14 @@ import AppKit
         case .current: marker = ""
         case .connecting: marker = " …"
         case .reconnecting: marker = " ↻"
-        case .outdated: marker = " ◷"
+        case .outdated, .closed: marker = " ◷"
         }
         let item = store.primary
         guard let quote = store.displayedQuote(for: item.id) else { return item.symbol + " —" + marker }
         let price: String
-        if quote.price < 0.0001 {
+        if quote.basis == "trade" {
+            price = quote.formattedPrice
+        } else if quote.price < 0.0001 {
             price = quote.compactPrice + (quote.currency == "USDT" ? " USDT" : "")
         } else {
             let amount = quote.price.formatted(.number.locale(Locale(identifier: "en_US")).precision(.fractionLength(quote.price < 1 ? 4 : 2)))

@@ -5,7 +5,10 @@ import WidgetKit
 
 
 @MainActor final class MarketStore: ObservableObject {
-    @Published var catalog: [Instrument] = [Instrument(id: "hl:BTC")]
+    @Published var catalog: [Instrument] = [Instrument(id: "hl:BTC")] {
+        didSet { instrumentsByID = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last }) }
+    }
+    private var instrumentsByID: [String: Instrument] = [:]
     @Published var selected: [String] = ["hl:BTC"]
     @Published var quotes: [String: IslandQuote] = [:]
     private var liveMovements: [String: Double] = [:]
@@ -43,7 +46,7 @@ import WidgetKit
     var access: MembershipAccess { MembershipAccess(expiresAt: proExpiresAt) }
     var isPro: Bool { access.isPro }
     var activityIDs: [String] { access.displayIDs(in: selected) }
-    var savedInstruments: [Instrument] { selected.map { id in catalog.first { $0.id == id } ?? Instrument(id: id) } }
+    var savedInstruments: [Instrument] { selected.map { instrumentsByID[$0] ?? Instrument(id: $0) } }
     private func applyMembership(_ profile: AccountProfile?) {
         let before = access.isPro
         let next = profile?.pro == true ? profile?.expiresAt.map(Date.init(timeIntervalSince1970:)) : nil
