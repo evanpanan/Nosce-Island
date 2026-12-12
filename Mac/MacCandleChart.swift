@@ -212,6 +212,20 @@ struct CandleTimeline {
     }
 }
 
+struct CandleTimeMarker {
+    static let width: CGFloat = 104
+    let centerX: CGFloat
+
+    init(tipX: CGFloat, axisWidth: CGFloat) {
+        let inset = Self.width / 2 + 2
+        centerX = min(max(inset, tipX), max(inset, axisWidth - inset))
+    }
+
+    func overlapsTick(at x: CGFloat, textWidth: CGFloat) -> Bool {
+        abs(x - centerX) < (Self.width + textWidth) / 2 + 4
+    }
+}
+
 struct CandlePriceMarker {
     let centerY: CGFloat
 
@@ -687,22 +701,26 @@ struct MacCandleChart: View {
         let openedAt = points[index].time.addingTimeInterval(0.001 - range.candleDuration)
         let label = openedAt.formatted(.dateTime.month().day().hour().minute().locale(locale))
         return GeometryReader { geometry in
-            let width = geometry.size.width
-            let x = viewport.position(Double(index)) * width
+            let marker = timeMarker(at: index, width: geometry.size.width)
             Text(label)
                 .font(.caption2.weight(.semibold).monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .frame(width: 104, height: 19)
+                .frame(width: CandleTimeMarker.width, height: 19)
                 .background(markerBackground, in: RoundedRectangle(cornerRadius: 4))
                 .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.secondary.opacity(0.25)) }
-                .position(x: min(max(54, x), max(54, width - 54)), y: geometry.size.height / 2)
+                .position(x: marker.centerX, y: geometry.size.height / 2)
                 .accessibilityIdentifier("selectedCandleTime")
         }.allowsHitTesting(false)
     }
 
+    private func timeMarker(at index: Int, width: CGFloat) -> CandleTimeMarker {
+        CandleTimeMarker(tipX: viewport.position(Double(index)) * width, axisWidth: width)
+    }
+
     private func drawTimeAxis(_ context: GraphicsContext, size: CGSize) {
         let width = max(1, size.width - gutter)
+        let marker = edgeToEdge ? cursor.map { timeMarker(at: $0, width: width) } : nil
         for step in 0...3 {
             let fraction = Double(step) / 3
             let stamp = timeline.time(at: viewport.slot(at: fraction))
@@ -710,7 +728,9 @@ struct MacCandleChart: View {
             let format = range == .week || range == .day ? Date.FormatStyle().month().day() : .dateTime.hour().minute()
             let text = stamp.formatted(format.locale(locale))
             let x = min(max(36, fraction * width), max(width - 30, 36))
-            context.draw(Text(text).font(.caption2).foregroundColor(.secondary), at: CGPoint(x: x, y: 10))
+            let tick = context.resolve(Text(text).font(.caption2).foregroundColor(.secondary))
+            if let marker, marker.overlapsTick(at: x, textWidth: tick.measure(in: size).width) { continue }
+            context.draw(tick, at: CGPoint(x: x, y: 10))
         }
     }
 

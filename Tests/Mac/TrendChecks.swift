@@ -23,6 +23,12 @@ struct Instrument {
 
 @main struct TrendChecks {
     @MainActor static func main() async throws {
+        let time = CandleTimeMarker(tipX: 185, axisWidth: 390)
+        precondition(time.overlapsTick(at: 130, textWidth: 36))
+        precondition(!time.overlapsTick(at: 260, textWidth: 36))
+        precondition(time.overlapsTick(at: 260, textWidth: 56))
+        precondition(CandleTimeMarker(tipX: 3, axisWidth: 390).overlapsTick(at: 110, textWidth: 36))
+        precondition(CandleTimeMarker(tipX: 390, axisWidth: 390).overlapsTick(at: 290, textWidth: 36))
         let marker = CandlePriceMarker(tipY: 88, height: 320)
         precondition(marker.overlapsTick(at: 103) && marker.overlapsTick(at: 65))
         precondition(!marker.overlapsTick(at: 112))
