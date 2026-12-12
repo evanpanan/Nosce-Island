@@ -663,7 +663,9 @@
   inset: 50% auto auto 50%;
   width: min(420px, calc(100% - 46px));
   max-width: none;
-  transform: translate(-50%, -50%) translate(var(--deck-x, 0px), var(--deck-y, 0px))
+  /* Center on the first frame. Only animate the offsets between deck positions. */
+  translate: -50% -50%;
+  transform: translate(var(--deck-x, 0px), var(--deck-y, 0px))
     rotate(var(--deck-turn, 0deg)) scale(var(--deck-scale, 1));
   transform-origin: center;
   transition: transform 840ms cubic-bezier(.2, .72, .24, 1);
