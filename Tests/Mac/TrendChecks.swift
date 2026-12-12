@@ -23,6 +23,11 @@ struct Instrument {
 
 @main struct TrendChecks {
     @MainActor static func main() async throws {
+        let marker = CandlePriceMarker(tipY: 88, height: 320)
+        precondition(marker.overlapsTick(at: 103) && marker.overlapsTick(at: 65))
+        precondition(!marker.overlapsTick(at: 112))
+        precondition(CandlePriceMarker(tipY: 1, height: 320).overlapsTick(at: 40))
+        precondition(CandlePriceMarker(tipY: 319, height: 320).overlapsTick(at: 280))
         let now = Int64(Date().timeIntervalSince1970 * 1_000)
         let close = Date(timeIntervalSince1970: 2_000_000)
         let live = MarketTrendPoint(time: close, close: "100", open: "99", high: "101", low: "98")!

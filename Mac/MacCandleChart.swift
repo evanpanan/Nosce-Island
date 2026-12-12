@@ -212,6 +212,19 @@ struct CandleTimeline {
     }
 }
 
+struct CandlePriceMarker {
+    let centerY: CGFloat
+
+    init(tipY: CGFloat, height: CGFloat) {
+        centerY = min(max(tipY, 18), max(18, height - 18))
+    }
+
+    func overlapsTick(at level: CGFloat) -> Bool {
+        // Include the tick text's half-height and a small gap around the two-line badge.
+        abs(level - centerY) < 24
+    }
+}
+
 private struct CandlePriceScale {
     let area: CGRect
     let limits: ClosedRange<Double>
@@ -730,11 +743,12 @@ struct MacCandleChart: View {
         let y = scale.y
         let ink = MarketPalette.rule.opacity(edgeToEdge ? 0.65 : 0.9)
         let intervals = pane == .price ? 3 : 1
+        let marker = pane == .price ? priceMarker(in: scale, height: size.height) : nil
         for step in 0...intervals {
             let value = limits.lowerBound + (limits.upperBound - limits.lowerBound) * Double(step) / Double(intervals)
             let level = y(value)
             stroke(context, from: CGPoint(x: 0, y: level), to: CGPoint(x: width, y: level), color: ink)
-            if !edgeToEdge {
+            if !edgeToEdge, marker?.overlapsTick(at: level) != true {
                 context.draw(Text(price(value)).font(.caption2.monospacedDigit()).foregroundColor(.secondary),
                              at: CGPoint(x: width + 7, y: level), anchor: .leading)
             }
@@ -806,8 +820,10 @@ struct MacCandleChart: View {
             labels.addFilter(.shadow(color: chartBackground, radius: 1.5))
             for step in 0...intervals {
                 let value = limits.lowerBound + (limits.upperBound - limits.lowerBound) * Double(step) / Double(intervals)
+                let level = y(value)
+                if marker?.overlapsTick(at: level) == true { continue }
                 labels.draw(Text(price(value)).font(.caption2.monospacedDigit()).foregroundColor(.secondary),
-                            at: CGPoint(x: width - 7, y: y(value)), anchor: .trailing)
+                            at: CGPoint(x: width - 7, y: level), anchor: .trailing)
             }
         }
     }
@@ -831,8 +847,8 @@ struct MacCandleChart: View {
         let pointer = crosshairLocation(size: size, pane: .price, scale: scale)
         var occupied: [CGRect] = []
         if !overlays.isEmpty { occupied.append(CGRect(x: 0, y: 0, width: min(right, 230), height: 17 * CGFloat(overlays.count) + 4)) }
-        if let tip = latestTradeTip(in: scale), edgeToEdge {
-            occupied.append(CGRect(x: plot.maxX - 78, y: tip.y - 18, width: 78, height: 36))
+        if edgeToEdge, let marker = priceMarker(in: scale, height: size.height) {
+            occupied.append(CGRect(x: plot.maxX - 78, y: marker.centerY - 18, width: 78, height: 36))
         }
         let annotations = [(high, true), (low, false)]
         for (extremum, isHigh) in annotations {
@@ -872,11 +888,15 @@ struct MacCandleChart: View {
         return CGPoint(x: position * scale.area.width, y: scale.y(latest.close))
     }
 
+    private func priceMarker(in scale: CandlePriceScale, height: CGFloat) -> CandlePriceMarker? {
+        latestTradeTip(in: scale).map { CandlePriceMarker(tipY: $0.y, height: height) }
+    }
+
     private var latestPriceMarker: some View {
         GeometryReader { geometry in
             if let latest = points.last, let scale = scale(in: geometry.size, pane: .price),
-               let tip = latestTradeTip(in: scale) {
-                let y = min(max(tip.y, 18), max(18, geometry.size.height - 18))
+               let marker = priceMarker(in: scale, height: geometry.size.height) {
+                let y = marker.centerY
                 if !cursorCoversPriceMarker(at: y, height: geometry.size.height, scale: scale) {
                     VStack(spacing: 1) {
                         Text(price(latest.close))
