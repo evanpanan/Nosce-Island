@@ -54,6 +54,7 @@ public final class TrendActivity extends Activity {
     private static final String ASSET = "asset";
     private static final String CANDLES = "trend_candles";
     private static final long REFRESH_MS = 3_000;
+    private static final int TD_STUDY = 1 << 4;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService quoteWorker = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -79,7 +80,7 @@ public final class TrendActivity extends Activity {
     private TextView lineMode, candleMode, drawControl;
     private LinearLayout candleTools;
     private boolean drawing;
-    private final String[] studyNames = {"MA", "布林带", "量能", "MACD"};
+    private final String[] studyNames = {"MA", "布林带", "量能", "MACD", "TD"};
     private int studiesMask;
     private final TextView[] candleValues = new TextView[4];
     private Context localized;
@@ -568,6 +569,8 @@ public final class TrendActivity extends Activity {
         private Anchor startAnchor, preview;
         private final List<Segment> lines = new ArrayList<>();
         private double[][] averages, bands, macd;
+        private int[] tdCounts;
+        private final Path tdBadge = new Path();
         private final ScaleGestureDetector pinch;
 
         Plot() {
@@ -663,6 +666,7 @@ public final class TrendActivity extends Activity {
             if (!preserveViewport) loadLines();
             double[] closes = new double[values.size()];
             for (int i = 0; i < values.size(); i++) closes[i] = values.get(i).close;
+            tdCounts = (studiesMask & TD_STUDY) != 0 ? TdSequence.counts(closes) : null;
             averages = new double[][]{average(closes, 5), average(closes, 10), average(closes, 20)};
             bands = new double[][]{new double[values.size()], averages[2], new double[values.size()]};
             Arrays.fill(bands[0], Double.NaN);
@@ -739,10 +743,18 @@ public final class TrendActivity extends Activity {
             return result;
         }
 
-        private float priceBottom() {
+        private float pricePaneBottom() {
             int panels = candles ? Integer.bitCount(studiesMask & 12) : 0;
             return getHeight() - ui.dp(14 + 46 * panels);
         }
+
+        private int tdInset() {
+            return candles && (studiesMask & TD_STUDY) != 0 ? ui.dp(20) : 0;
+        }
+
+        private float priceTop() { return ui.dp(14) + tdInset(); }
+
+        private float priceBottom() { return pricePaneBottom() - tdInset(); }
 
         private float left() { return ui.dp(5); }
 
@@ -769,7 +781,7 @@ public final class TrendActivity extends Activity {
         }
 
         private Anchor anchor(float x, float y) {
-            float top = ui.dp(14), bottom = priceBottom();
+            float top = priceTop(), bottom = priceBottom();
             double fraction = Math.max(0, Math.min(1, (x - left()) / (right() - left())));
             double level = Math.max(0, Math.min(1, (bottom - y) / (bottom - top)));
             return new Anchor(Math.round(screenStart + screenSpan * fraction), floor + level * (ceiling - floor));
@@ -781,7 +793,7 @@ public final class TrendActivity extends Activity {
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             if (points.size() < 2) return;
-            float left = left(), right = right(), top = ui.dp(14), bottom = priceBottom();
+            float left = left(), right = right(), top = priceTop(), bottom = priceBottom();
             paint.setStrokeWidth(ui.dp(1));
             paint.setStyle(Paint.Style.FILL);
             for (int row = 0; row < axis.length; row++) {
@@ -812,6 +824,7 @@ public final class TrendActivity extends Activity {
                 if (startAnchor != null && preview != null) drawSegment(canvas, startAnchor, preview, left, top, right, bottom);
                 if (startAnchor != null) canvas.drawCircle(timeX(startAnchor.time, left, right), yAt(startAnchor.price, top, bottom), ui.dp(3), paint);
                 canvas.restore();
+                if (tdCounts != null) drawTD(canvas, left, top, right, bottom);
             } else drawLine(canvas, left, top, right, bottom);
 
             if (selected < 0) return;
@@ -936,6 +949,61 @@ public final class TrendActivity extends Activity {
             return Math.max(.65f, Math.min(ui.dp(7), (right - left) * .31f * minGap / (float) screenSpan));
         }
 
+        private void drawTD(Canvas canvas, float left, float top, float right, float bottom) {
+            float density = getResources().getDisplayMetrics().density;
+            double spacingDp = (right - left) * range.duration / screenSpan / density;
+            canvas.save();
+            canvas.clipRect(left, ui.dp(14), right, pricePaneBottom());
+            paint.setTextSize(density * 10.5f);
+            paint.setTextAlign(Paint.Align.CENTER);
+            float baseline = -(paint.ascent() + paint.descent()) / 2;
+            paint.setStrokeWidth(density * .9f);
+            for (int i = 0; i < tdCounts.length; i++) {
+                int count = tdCounts[i];
+                if (!TdSequence.shouldShow(count, spacingDp)) continue;
+                MarketData.TrendPoint candle = points.get(i);
+                float x = xAt(candle, left, right);
+                if (x < left || x > right) continue;
+                boolean above = count > 0;
+                boolean milestone = TdSequence.isMilestone(count);
+                int value = Math.abs(count);
+                int color = above ? (ui.dark ? 0xff60cb9e : 0xff23775c)
+                                  : (ui.dark ? 0xffed8187 : 0xffa7474b);
+                int fill = above ? 0xff23775c : 0xffa7474b;
+                float direction = above ? -density : density;
+                float tip = yAt(above ? candle.high : candle.low, top, bottom) + 3 * direction;
+                float half = density * (value < 10 ? 7f : 8.5f);
+                float shoulder = 3 * density;
+                tdBadge.reset();
+                tdBadge.moveTo(x, tip);
+                tdBadge.lineTo(x + shoulder, tip + 3 * direction);
+                tdBadge.lineTo(x + half - density, tip + 3 * direction);
+                tdBadge.lineTo(x + half, tip + 4 * direction);
+                tdBadge.lineTo(x + half, tip + 16 * direction);
+                tdBadge.lineTo(x + half - density, tip + 17 * direction);
+                tdBadge.lineTo(x - half + density, tip + 17 * direction);
+                tdBadge.lineTo(x - half, tip + 16 * direction);
+                tdBadge.lineTo(x - half, tip + 4 * direction);
+                tdBadge.lineTo(x - half + density, tip + 3 * direction);
+                tdBadge.lineTo(x - shoulder, tip + 3 * direction);
+                tdBadge.close();
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(milestone ? fill : ui.surface);
+                canvas.drawPath(tdBadge, paint);
+                if (!milestone) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setColor(color);
+                    canvas.drawPath(tdBadge, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                }
+                paint.setColor(milestone ? Color.WHITE : color);
+                canvas.drawText(Integer.toString(value), x, tip + 10 * direction + baseline, paint);
+            }
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(ui.dp(10));
+            canvas.restore();
+        }
+
         private void drawSegment(Canvas canvas, Anchor first, Anchor last, float left, float top, float right, float bottom) {
             canvas.drawLine(timeX(first.time, left, right), yAt(first.price, top, bottom),
                     timeX(last.time, left, right), yAt(last.price, top, bottom), paint);
@@ -968,7 +1036,7 @@ public final class TrendActivity extends Activity {
                 if ((studiesMask & 2) != 0) drawSeries(canvas, bands[i], colors[i], left, top, right, bottom, floor, ceiling);
             }
             canvas.restore();
-            float next = bottom;
+            float next = pricePaneBottom();
             if ((studiesMask & 4) != 0) {
                 double maximum = 0;
                 for (MarketData.TrendPoint point : points) {
@@ -1034,7 +1102,7 @@ public final class TrendActivity extends Activity {
         }
 
         private void inspectCandle(float x, float y) {
-            float left = left(), right = right(), top = ui.dp(14), bottom = priceBottom();
+            float left = left(), right = right(), top = priceTop(), bottom = priceBottom();
             int nearest = -1;
             float distance = Float.MAX_VALUE;
             for (int i = 0; i < points.size(); i++) {
@@ -1052,7 +1120,7 @@ public final class TrendActivity extends Activity {
 
         private void tapChart(float x, float y) {
             cursorLevel = Float.NaN;
-            float left = left(), right = right(), top = ui.dp(14), bottom = priceBottom();
+            float left = left(), right = right(), top = priceTop(), bottom = priceBottom();
             if (x >= left && x <= right && y >= top && y <= bottom) {
                 int nearest = nearestIndex(x);
                 MarketData.TrendPoint point = points.get(nearest);
@@ -1094,7 +1162,7 @@ public final class TrendActivity extends Activity {
                     lastX = downX;
                     dragging = scrubbing = multiTouch = false;
                     if (candles && downX >= left() && downX <= right()
-                            && downY >= ui.dp(14) && downY <= priceBottom()) {
+                            && downY >= priceTop() && downY <= priceBottom()) {
                         postDelayed(beginInspection, ViewConfiguration.getLongPressTimeout());
                     }
                     return true;
@@ -1153,7 +1221,7 @@ public final class TrendActivity extends Activity {
             float x = event.getX(), y = event.getY();
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    if (x < left() || x > right() || y < ui.dp(14) || y > priceBottom()) return false;
+                    if (x < left() || x > right() || y < priceTop() || y > priceBottom()) return false;
                     getParent().requestDisallowInterceptTouchEvent(true);
                     downX = x;
                     downY = y;

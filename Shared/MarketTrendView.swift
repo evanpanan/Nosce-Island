@@ -12,7 +12,6 @@ struct MarketTrendView: View {
     @AppStorage("mac.trendCandlesticks") private var candlesticks = false
     @AppStorage("mac.candleIndicator") private var legacyIndicator = ""
     @AppStorage("mac.candleIndicators") private var indicatorSelection: String?
-    @AppStorage("candle.tdMilestonesOnly") private var tdMilestonesOnly = true
     @State private var indicatorMenuOpen = false
     @State private var drawing = false
     @AppStorage("mac.candleTrendLines") private var savedTrendLines = Data()
@@ -102,7 +101,7 @@ struct MarketTrendView: View {
                         if candlesticks {
                             MacCandleChart(points: points, range: range, currencySuffix: currencySuffix, redUp: redUp,
                                            indicators: indicators, drawing: $drawing, trendLines: trendLines,
-                                           markQuote: currentMark, tdMilestonesOnly: tdMilestonesOnly)
+                                           markQuote: currentMark)
                                 .id(range)
                                 #if os(iOS)
                                 .frame(height: max(340, (plotHeight ?? 230) + 115))
@@ -252,13 +251,6 @@ struct MarketTrendView: View {
                     #if os(macOS)
                     .toggleStyle(.checkbox)
                     #endif
-                }
-                if indicators.contains(.td) {
-                    Divider()
-                    Toggle(tr("TD 只显示 9 和 13", "Only show TD 9 and 13"), isOn: $tdMilestonesOnly)
-                        #if os(macOS)
-                        .toggleStyle(.checkbox)
-                        #endif
                 }
             }
             .padding(14)

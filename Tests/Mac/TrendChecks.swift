@@ -104,6 +104,9 @@ struct Instrument {
         precondition(CandleTD.counts(Array(rising.prefix(12)) + [13]).last == 9)
         precondition(CandleTD.counts(Array(rising.prefix(12)) + [9]).last == 0)
         precondition(td.filter(CandleTD.isMilestone) == [9, 13])
+        precondition(td.filter { CandleTD.shouldShow($0, spacing: 17.9) } == [9, 13])
+        precondition(td.filter { CandleTD.shouldShow($0, spacing: 18) } == Array(1...13))
+        precondition(CandleTD.shouldShow(-13, spacing: 9))
         precondition(points[1].volume == 4.25 && points[2].volume == nil)
         precondition(binance[0].volume == 18.5 && binance[1].volume == nil)
 

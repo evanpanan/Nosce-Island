@@ -109,6 +109,10 @@ enum CandleTD {
     }
 
     static func isMilestone(_ count: Int) -> Bool { abs(count) == 9 || abs(count) == 13 }
+
+    static func shouldShow(_ count: Int, spacing: CGFloat) -> Bool {
+        count != 0 && (spacing >= 18 || isMilestone(count))
+    }
 }
 
 struct CandleViewport: Equatable {
@@ -239,7 +243,6 @@ struct MacCandleChart: View {
     @Environment(\.locale) private var locale
     @Environment(\.colorScheme) private var colorScheme
     let indicators: Set<CandleIndicator>
-    let tdMilestonesOnly: Bool
     @Binding var drawing: Bool
     @Binding var trendLines: [CandleTrendLine]
     @State private var draftStart: CandleTrendAnchor?
@@ -275,7 +278,6 @@ struct MacCandleChart: View {
         let points: [MarketTrendPoint]
         let viewport: CandleViewport
         let indicators: Set<CandleIndicator>
-        let tdMilestonesOnly: Bool
         let markPrice: Double?
         let redUp: Bool
         let locale: Locale
@@ -321,14 +323,13 @@ struct MacCandleChart: View {
 
     init(points: [MarketTrendPoint], range: MarketTrendRange, currencySuffix: String, redUp: Bool,
          indicators: Set<CandleIndicator>, drawing: Binding<Bool>, trendLines: Binding<[CandleTrendLine]>,
-         markQuote: IslandQuote? = nil, tdMilestonesOnly: Bool = true) {
+         markQuote: IslandQuote? = nil) {
         self.points = points
         self.range = range
         self.currencySuffix = currencySuffix
         self.redUp = redUp
         self.markQuote = markQuote
         self.indicators = indicators
-        self.tdMilestonesOnly = tdMilestonesOnly
         let closes = points.map(\.close)
         studies = Dictionary(uniqueKeysWithValues: indicators.subtracting([.td]).map { indicator in
             (indicator, indicator == .volume ? [points.map(\.volume)] : indicator.series(closes))
@@ -459,7 +460,7 @@ struct MacCandleChart: View {
 
     private func surface(_ pane: Pane) -> some View {
         var state = PlotState(pane: pane, points: points, viewport: viewport, indicators: indicators,
-                              tdMilestonesOnly: tdMilestonesOnly, markPrice: markQuote?.price,
+                              markPrice: markQuote?.price,
                               redUp: redUp, locale: locale, colorScheme: colorScheme,
                               lines: trendLines, draftStart: draftStart, draftEnd: draftEnd)
         #if os(macOS)
@@ -547,7 +548,7 @@ struct MacCandleChart: View {
 
     private func scale(in size: CGSize, pane: Pane) -> CandlePriceScale? {
         let width = max(1, size.width - gutter)
-        let markerInset: CGFloat = pane == .price && indicators.contains(.td) ? 16 : 0
+        let markerInset: CGFloat = pane == .price && indicators.contains(.td) ? 20 : 0
         let paddingTop = (pane == .price ? CGFloat(16 + overlays.count * 12) : 21) + markerInset
         let area = CGRect(x: 0, y: paddingTop, width: width, height: max(1, size.height - paddingTop - 10 - markerInset))
         let visible = viewport.visible
@@ -677,18 +678,33 @@ struct MacCandleChart: View {
         let slotWidth = scale.area.width / max(1, viewport.span)
         for i in visible {
             let count = tdCounts[i]
-            guard count != 0, let candle = points[i].candle else { continue }
-            let milestone = CandleTD.isMilestone(count)
-            guard milestone || !tdMilestonesOnly else { continue }
+            guard CandleTD.shouldShow(count, spacing: slotWidth), let candle = points[i].candle else { continue }
             let above = count > 0
-            let spacing: CGFloat = milestone ? 5 : 2
-            let y = above ? scale.y(candle.high) - spacing : scale.y(candle.low) + spacing
-            let fontSize = milestone ? 11 : min(10, max(7, slotWidth * 0.86))
+            let tip = above ? scale.y(candle.high) - 3 : scale.y(candle.low) + 3
             let color = above ? MarketPalette.accent : MarketPalette.loss
-            let label = Text(String(abs(count)))
-                .font(.system(size: fontSize, weight: milestone ? .bold : .medium).monospacedDigit())
-                .foregroundColor(color)
-            context.draw(label, at: CGPoint(x: x(i), y: y), anchor: above ? .bottom : .top)
+            let value = abs(count)
+            let milestone = CandleTD.isMilestone(count)
+            let center = x(i)
+            let half: CGFloat = value < 10 ? 7 : 8.5
+            let direction: CGFloat = above ? -1 : 1
+            func vertex(_ dx: CGFloat, _ offset: CGFloat) -> CGPoint {
+                CGPoint(x: center + dx, y: tip + offset * direction)
+            }
+            var badge = Path()
+            badge.move(to: vertex(0, 0))
+            let outline: [(CGFloat, CGFloat)] = [(3, 3), (half - 1, 3), (half, 4), (half, 16), (half - 1, 17),
+                                                 (1 - half, 17), (-half, 16), (-half, 4), (1 - half, 3), (-3, 3)]
+            for (dx, offset) in outline {
+                badge.addLine(to: vertex(dx, offset))
+            }
+            badge.closeSubpath()
+            let fill = above ? Color(red: 0.14, green: 0.47, blue: 0.36)
+                             : Color(red: 0.65, green: 0.28, blue: 0.29)
+            context.fill(badge, with: .color(milestone ? fill : chartBackground))
+            if !milestone { context.stroke(badge, with: .color(color), lineWidth: 0.9) }
+            let label = Text(String(value)).font(.system(size: 10.5, weight: milestone ? .semibold : .medium).monospacedDigit())
+                .foregroundColor(milestone ? .white : color)
+            context.draw(label, at: vertex(0, 10))
         }
     }
 
