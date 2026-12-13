@@ -397,7 +397,7 @@ struct MacMainView: View {
         if let metrics = stockPage?.metrics, metrics.value(for: item, by: marketSort) != nil {
             return metrics.label(for: item, by: marketSort)
         }
-        return item.marketStockLabel(unavailable: store.stockNotice != nil)
+        return item.marketStockLabel(unavailable: store.stockUnavailable)
     }
 
     private func loadPage(_ number: Int = 1, force: Bool = false) async {
@@ -658,11 +658,9 @@ struct MacSettingsView: View {
     @ObservedObject var store: MacMarketStore
     let membershipPresented: Bool
     @State private var showFeedback = false
-    @State private var installationNotice: String?
     var body: some View {
         Form {
             IslandBenefitSection(commerce: store.commerce, suspended: membershipPresented)
-            PersonalEquitySettings { store.personalFeedChanged() }
             Section(tr("显示", "Display")) {
                 Picker(tr("语言", "Language"), selection: $language) {
                     Text(tr("跟随系统", "System")).tag("system")
@@ -707,24 +705,6 @@ struct MacSettingsView: View {
                 Toggle(tr("登录 Mac 时启动", "Launch at login"), isOn: Binding(get: { store.loginEnabled }, set: { store.setLogin($0) }))
                 if let notice = store.loginNotice { Text(notice).font(.caption).foregroundStyle(.secondary) }
                 if SMAppService.mainApp.status == .requiresApproval { Button(tr("打开系统设置", "Open System Settings")) { SMAppService.openSystemSettingsLoginItems() } }
-            }
-            Section(tr("美股个人测试", "Personal US stock testing")) {
-                if let userID = store.commerce.profile?.userId {
-                    LabeledContent(tr("用户编号", "User ID")) { Text(userID).font(.caption.monospaced()).textSelection(.enabled) }
-                    Button(tr("复制编号", "Copy ID")) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(userID, forType: .string) }
-                } else { Text(tr("连接服务后显示用户编号。", "The device ID appears after connecting.")).font(.caption).foregroundStyle(.secondary) }
-                Text(tr("后台需授权这台 Mac 的编号。IEX 个人测试资格与 Pro 分开。", "Authorize this Mac's ID in the admin console. Personal IEX testing is separate from Pro.")).font(.caption).foregroundStyle(.secondary)
-                Button(tr("重新检查", "Check again")) {
-                    Task {
-                        do {
-                            installationNotice = nil
-                            try await store.commerce.api.authorizeInstallation()
-                            await store.commerce.refresh()
-                            store.reloadCatalog()
-                        } catch { installationNotice = error.localizedDescription }
-                    }
-                }
-                if let installationNotice { Text(installationNotice).font(.caption).foregroundStyle(.secondary) }
             }
             Section {
                 Button { showFeedback = true } label: { Label(tr("意见反馈", "Feedback"), systemImage: "bubble.left") }

@@ -5,7 +5,12 @@ import Security
 enum PersonalEquities {
     static let preference = "island.personalIEX"
     static let source = "Alpaca · IEX"
+    #if os(macOS)
+    // Older Mac installations can still have the retired IEX preference set.
+    static let enabled = false
+    #else
     static var enabled: Bool { UserDefaults.standard.bool(forKey: preference) }
+    #endif
     enum Failure: Error { case authentication, unavailable, storage }
     struct Keys: Codable {
         let id: String

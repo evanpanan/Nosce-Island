@@ -26,7 +26,7 @@ import ServiceManagement
     @Published private(set) var catalogRevision = 0
     @Published private(set) var loadingCatalog = false
     @Published private(set) var catalogNotice: String?
-    @Published private(set) var stockNotice: String?
+    @Published private(set) var stockUnavailable = false
     @Published private(set) var isPro = false
     private var now = Date()
     @Published private var rotationSlot = 0
@@ -276,14 +276,9 @@ import ServiceManagement
                     merged = merged.filter { !$0.key.hasPrefix("stock:") }
                 }
                 for item in items { merged[item.id] = item }
-                switch self.api.stockStatus {
-                case "restricted": self.stockNotice = tr("这台 Mac 尚未获得美股个人测试权限。请在设置中复制用户编号并在后台授权。", "This Mac is not authorized for personal US testing. Copy its user ID in Settings and authorize it in admin.")
-                case "not_configured": self.stockNotice = tr("美股个人测试尚未配置。", "Personal US stock testing is not configured.")
-                case "unavailable": self.stockNotice = tr("美股目录暂不可用，请在后台检查 Alpaca 连接。", "The US stock catalog is unavailable. Check the Alpaca connection in admin.")
-                default: self.stockNotice = nil
-                }
+                self.stockUnavailable = ["restricted", "not_configured", "unavailable"].contains(self.api.stockStatus)
                 received = true
-            } catch { self.stockNotice = tr("美股个人测试暂不可用，请在设置中查看设备编号。", "Personal US stock testing is unavailable. Check the device ID in Settings.") }
+            } catch { self.stockUnavailable = true }
             guard !Task.isCancelled else { return }
             self.publishCatalog(merged)
             self.catalogNotice = received ? nil : tr("市场列表更新失败，稍后可重试。", "Could not update markets. Please retry later.")
@@ -318,13 +313,6 @@ import ServiceManagement
             }
         }
     }
-    func personalFeedChanged() {
-        quotes = quotes.filter { PersonalEquities.ticker($0.key) == nil }
-        livePriceChanges = livePriceChanges.filter { PersonalEquities.ticker($0.key) == nil }
-        restartFeeds()
-        panel?.update()
-    }
-
     func restartFeeds() {
         quoteUpdate?.cancel()
         quoteUpdate = nil

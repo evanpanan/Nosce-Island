@@ -3,7 +3,11 @@ import Charts
 
 struct MarketTrendView: View {
     let item: Instrument
+    #if os(macOS)
+    private var personalFeed: Bool { PersonalEquities.enabled }
+    #else
     @AppStorage(PersonalEquities.preference) private var personalFeed = false
+    #endif
     private var stock: YahooEquities? { YahooEquities(item.id) }
     private var nativeStock: Bool { stock != nil }
     private var useAlpaca: Bool { personalFeed && item.chartSymbol != nil }
@@ -872,6 +876,7 @@ private struct LiveTrendPoint: View {
 #endif
 
 /// Keys are entered on the device and never sent to the Island service.
+#if !os(macOS)
 struct PersonalEquitySettings: View {
     let changed: () -> Void
     @AppStorage(PersonalEquities.preference) private var enabled = false
@@ -938,3 +943,4 @@ struct PersonalEquitySettings: View {
         }
     }
 }
+#endif
