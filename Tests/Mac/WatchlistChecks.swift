@@ -16,6 +16,10 @@ import Foundation
         precondition(list.toggle("hl:SUI"))
         for index in 0..<20 { precondition(list.toggle("bn:FIXTURE\(index)USDT")) }
         precondition(list.ids.count == 29)
+        let hidden = Set(list.ids.prefix(2))
+        precondition(list.floatingIDs(isPro: true, excluding: hidden) == Array(list.ids[2..<10]))
+        precondition(list.floatingIDs(isPro: true, excluding: Set(list.ids)).isEmpty)
+        precondition(list.floatingIDs(isPro: false, excluding: hidden) == [list.ids[2]])
         precondition(list.floatingIDs(isPro: true) == Array(list.ids.prefix(8)))
         precondition(list.floatingIDs(isPro: false) == ["stock:NASDAQ:AAPL"])
         var single = MacWatchlist([])

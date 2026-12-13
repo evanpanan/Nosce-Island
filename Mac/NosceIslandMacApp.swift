@@ -184,6 +184,7 @@ private struct MainWindowFrame: NSViewRepresentable {
         guard let store else { return }
         if !store.floatingVisible { panel?.orderOut(nil); return }
         let count = store.floatingItems.count
+        guard count > 0 else { panel?.orderOut(nil); return }
         if panel == nil {
             let window = MacFloatingPanel(contentRect: NSRect(x: 160, y: 220, width: MacFloatingView.width,
                                                               height: MacFloatingView.contentHeight(for: count)),

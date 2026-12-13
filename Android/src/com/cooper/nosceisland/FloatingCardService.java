@@ -93,7 +93,7 @@ public final class FloatingCardService extends Service {
     };
 
     private final SharedPreferences.OnSharedPreferenceChangeListener marketChanged = (preferences, key) -> {
-        if (MarketData.WATCHLIST_KEY.equals(key)) updateWatchlist();
+        if (MarketData.WATCHLIST_KEY.equals(key) || MarketData.HIDDEN_FLOATING.equals(key)) updateWatchlist();
         if (MarketData.QUOTES_KEY.equals(key)) render();
     };
 
@@ -228,6 +228,7 @@ public final class FloatingCardService extends Service {
     }
 
     private void fillRows(LinearLayout surface) {
+        surface.setVisibility(watchlist.isEmpty() && !data.watchlist().isEmpty() ? View.GONE : View.VISIBLE);
         rows.clear();
         surface.removeAllViews();
         if (isCapsule()) {

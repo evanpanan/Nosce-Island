@@ -680,6 +680,22 @@ struct MacSettingsView: View {
             }
             Section(tr("悬浮卡片", "Floating card")) {
                 Toggle(tr("显示卡片", "Show card"), isOn: $store.floatingVisible)
+                if store.isPro || !store.hiddenFloating.isEmpty {
+                    DisclosureGroup(tr("悬浮资产", "Floating assets")) {
+                        Text(tr("按自选顺序显示前 8 个勾选资产。", "Shows the first 8 selected assets in watchlist order."))
+                            .font(.caption).foregroundStyle(.secondary)
+                        ForEach(store.savedItems) { item in
+                            Toggle(isOn: Binding(get: { !store.hiddenFloating.contains(item.id) }, set: { visible in
+                                if visible { store.hiddenFloating.remove(item.id) }
+                                else { store.hiddenFloating.insert(item.id) }
+                            })) {
+                                Text(item.symbol)
+                                Text(item.provider + " · " + item.exchange).font(.caption).foregroundStyle(.secondary)
+                            }.toggleStyle(.checkbox)
+                            .disabled(!store.isPro && !store.hiddenFloating.contains(item.id))
+                        }
+                    }
+                }
                 Toggle(tr("始终置顶", "Keep on top"), isOn: $store.floatingPinned)
                 Toggle(tr("固定位置", "Lock position"), isOn: $store.floatingLocked)
                 HStack(spacing: 8) {

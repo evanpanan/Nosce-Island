@@ -74,10 +74,18 @@ import ServiceManagement
         }
     }
     var activeItems: [Instrument] { activeIDs.map(instrument) }
-    var floatingItems: [Instrument] { watchlist.floatingIDs(isPro: isPro).map(instrument) }
+    @Published var hiddenFloating = Set(UserDefaults.standard.stringArray(forKey: "mac.hiddenFloating") ?? []) {
+        didSet {
+            UserDefaults.standard.set(Array(hiddenFloating), forKey: "mac.hiddenFloating")
+            panel?.update()
+        }
+    }
+    var floatingItems: [Instrument] {
+        watchlist.floatingIDs(isPro: isPro, excluding: hiddenFloating).map(instrument)
+    }
     var savedItems: [Instrument] { watchlist.ids.map(instrument) }
     var primary: Instrument {
-        let items = floatingItems
+        let items = watchlist.floatingIDs(isPro: isPro).map(instrument)
         let index = isPro && rotate ? rotationSlot % max(items.count, 1) : 0
         return items.isEmpty ? Instrument(id: "hl:BTC") : items[index]
     }

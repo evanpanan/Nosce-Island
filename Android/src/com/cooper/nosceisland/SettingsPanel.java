@@ -37,6 +37,7 @@ final class SettingsPanel extends ScrollView {
     private final IslandUi ui;
     private final BenefitClient benefits;
     private final LinearLayout benefitRows;
+    private final LinearLayout assetChoices;
     private final TextView updateVersion;
     private boolean benefitBusy;
     private JSONObject benefitStatus;
@@ -75,6 +76,11 @@ final class SettingsPanel extends ScrollView {
             if (visible) enableOverlay();
             else FloatingCardService.disable(activity);
         });
+        assetChoices = ui.column();
+        floating.addView(assetChoices);
+        divider(assetChoices);
+        addAction(assetChoices, tr("悬浮资产"), null, this::chooseFloatingAssets);
+        updateAssetChoices();
         DisplayOptions.OverlayStyle overlayStyle = DisplayOptions.overlayStyle(activity);
         divider(floating);
         TextView styleValue = ui.text(IslandLanguage.text(activity, overlayStyle.label), 13, ui.secondary, false);
@@ -212,6 +218,7 @@ final class SettingsPanel extends ScrollView {
                     pendingLogin = null;
                     switchingAccount = false;
                 }
+                updateAssetChoices();
                 if (redraw) renderBenefits();
                 if (response != null && !response.has("url")) activity.applyBenefitAccess();
                 removeCallbacks(checkBenefitLogin);
@@ -351,10 +358,6 @@ final class SettingsPanel extends ScrollView {
             JSONArray linked = status.optJSONArray("accounts");
             JSONObject first = linked == null ? null : linked.optJSONObject(0);
             if (first == null || !first.optBoolean("active") || switchingAccount) showLoginOptions();
-            else addAction(benefitRows, tr("切换账号"), null, () -> {
-                switchingAccount = true;
-                renderBenefits();
-            });
         } else {
             ui.add(benefitRows, ui.text(tr("Nosce 会员登录尚未开放。"), 13, ui.secondary, false), 8);
         }
@@ -370,24 +373,82 @@ final class SettingsPanel extends ScrollView {
             if (devices == null) continue;
             String name = "nosce".equals(account.optString("kind")) ? tr("Nosce 会员") : tr("独立买断");
             if (!account.optString("planName", "").isEmpty()) name = "Nosce " + account.optString("planName");
-            ui.add(benefitRows, ui.text(name + " · " + devices.length() + "/" + status.optInt("deviceLimit", 4),
-                    16, account.optBoolean("active") ? ui.accent : ui.ink, true), 8);
+            LinearLayout pass = ui.column();
+            pass.setPadding(dp(16), dp(15), dp(16), dp(16));
+            GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    new int[]{0xff0a242b, 0xff144a47});
+            gradient.setCornerRadius(dp(15));
+            gradient.setStroke(dp(1), 0x55f7d99e);
+            pass.setBackground(gradient);
+            TextView brand = ui.bold("NOSCE  ·  ISLAND     ✦", 12, 0xfff7d99e);
+            brand.setLetterSpacing(.12f);
+            ui.add(pass, brand, 0);
+            ui.add(pass, ui.bold(name, 26, Color.WHITE), 10);
             if (account.optBoolean("active") && account.optLong("validUntil") > 0) {
                 String date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,
                         java.text.DateFormat.SHORT).format(new java.util.Date(account.optLong("validUntil") * 1000L));
-                ui.add(benefitRows, ui.text(tr("有效至 ") + date, 13, ui.secondary, false), 4);
+                ui.add(pass, ui.text(tr("有效至 ") + date, 13, 0xffd1e6e2, false), 6);
             }
+            ui.add(benefitRows, pass, 6);
+            LinearLayout heading = ui.row();
+            heading.addView(ui.bold(tr("已激活设备") + "  " + devices.length() + "/" + status.optInt("deviceLimit", 4),
+                    14, ui.ink), new LinearLayout.LayoutParams(0, -2, 1));
+            if (account.optBoolean("active") && !switchingAccount) {
+                TextView change = ui.button(tr("切换账号"), 13, () -> {
+                    switchingAccount = true;
+                    renderBenefits();
+                });
+                change.setTextColor(ui.accent);
+                change.setBackground(ui.interactive(Color.TRANSPARENT, 9, Color.TRANSPARENT));
+                heading.addView(change);
+            }
+            ui.add(benefitRows, heading, 10);
             if (!account.optBoolean("active")) {
                 ui.add(benefitRows, ui.text(tr("权益未生效"), 13, ui.secondary, false), 4);
             }
             for (int j = 0; j < devices.length(); j++) {
                 JSONObject device = devices.optJSONObject(j);
                 if (device == null) continue;
-                String label = device.optBoolean("current") ? tr("本机") : device.optString("label");
+                String label = device.optString("label") + (device.optBoolean("current") ? " · " + tr("本机") : "");
                 addAction(benefitRows, label, ui.text(tr("移除"), 13, ui.secondary, false),
                         () -> benefitRequest(() -> benefits.remove(account.optString("id"), device.optString("id"))));
             }
         }
+    }
+
+    private void updateAssetChoices() {
+        assetChoices.setVisibility(BenefitClient.hasPremiumAccess(activity)
+                || !new MarketData(activity).hiddenFloating().isEmpty() ? VISIBLE : GONE);
+    }
+
+    private void chooseFloatingAssets() {
+        MarketData data = new MarketData(activity);
+        java.util.Set<String> hidden = data.hiddenFloating();
+        java.util.List<String> ids = data.watchlist();
+        if (!BenefitClient.hasPremiumAccess(activity)) ids.retainAll(hidden);
+        String[] labels = new String[ids.size()];
+        boolean[] checked = new boolean[ids.size()];
+        for (int i = 0; i < ids.size(); i++) {
+            String id = ids.get(i);
+            labels[i] = new MarketData.Asset(id).symbol + " · " + MarketData.source(id);
+            checked[i] = !hidden.contains(id);
+        }
+        LinearLayout title = ui.column();
+        title.setBackgroundColor(ui.surface);
+        title.setPadding(dp(22), dp(18), dp(22), dp(12));
+        ui.add(title, ui.bold(tr("悬浮资产"), 18, ui.ink), 0);
+        ui.add(title, ui.text(tr("按自选顺序显示前 8 个勾选资产。"), 13, ui.secondary, false), 6);
+        new AlertDialog.Builder(activity)
+                .setCustomTitle(title)
+                .setMultiChoiceItems(labels, checked, (dialog, index, visible) -> {
+                    if (visible) hidden.remove(ids.get(index));
+                    else hidden.add(ids.get(index));
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    data.saveHiddenFloating(hidden);
+                    updateAssetChoices();
+                }).show();
     }
 
     private void showRedeem() {

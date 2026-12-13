@@ -294,8 +294,18 @@ final class MarketData {
         return new ArrayList<>(ids);
     }
 
+    static final String HIDDEN_FLOATING = "hidden-floating";
+    Set<String> hiddenFloating() {
+        return new LinkedHashSet<>(preferences.getStringSet(HIDDEN_FLOATING, Collections.emptySet()));
+    }
+
+    void saveHiddenFloating(Set<String> hidden) {
+        preferences.edit().putStringSet(HIDDEN_FLOATING, hidden).apply();
+    }
+
     List<String> floatingWatchlist() {
         List<String> ids = watchlist();
+        ids.removeAll(hiddenFloating());
         return new ArrayList<>(ids.subList(0, Math.min(ids.size(), BenefitClient.floatingLimit(app))));
     }
 

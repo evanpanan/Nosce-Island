@@ -9,7 +9,9 @@ struct MacWatchlist: Codable, Equatable {
         ids = saved.filter { !$0.isEmpty && $0.count <= 128 && ($0.hasPrefix("hl:") || $0.hasPrefix("bn:") || $0.hasPrefix("stock:")) && seen.insert($0).inserted }
         if ids.isEmpty { ids = ["hl:BTC"] }
     }
-    func floatingIDs(isPro: Bool) -> [String] { Array(ids.prefix(isPro ? Self.floatingCapacity : 1)) }
+    func floatingIDs(isPro: Bool, excluding hidden: Set<String> = []) -> [String] {
+        Array(ids.lazy.filter { !hidden.contains($0) }.prefix(isPro ? Self.floatingCapacity : 1))
+    }
     mutating func toggle(_ id: String) -> Bool {
         if let index = ids.firstIndex(of: id) {
             guard ids.count > 1 else { return false }

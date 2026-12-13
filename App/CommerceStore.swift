@@ -277,9 +277,7 @@ struct IslandBenefitSection: View {
             if let expires {
                 confirmation(until: expires)
             } else if status?.nosceAvailable == true {
-                if active && !switching {
-                    Button(tr("切换账号", "Switch account")) { switching = true }.buttonStyle(.borderless)
-                } else {
+                if !active || switching {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text(tr("用 Telegram 登录 Nosce", "Sign in to Nosce with Telegram")).font(.headline)
@@ -318,21 +316,37 @@ struct IslandBenefitSection: View {
             #endif
             if let notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
             ForEach(status?.accounts ?? []) { account in
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("NOSCE  ·  ISLAND").font(.caption.weight(.bold)).tracking(1.6)
+                        Spacer()
+                        Image(systemName: "crown.fill").font(.title2)
+                    }.foregroundStyle(Color(red: 0.97, green: 0.85, blue: 0.62))
+                    Text(account.planName.map { "Nosce " + $0 } ?? tr("Nosce 会员", "Nosce membership"))
+                        .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    if account.active, let until = account.validUntil {
+                        Text(tr("有效至 ", "Active through ") + Date(timeIntervalSince1970: until).formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption).foregroundStyle(.white.opacity(0.8))
+                    }
+                }.padding(16).foregroundStyle(.white)
+                    .background(LinearGradient(colors: [Color(red: 0.04, green: 0.14, blue: 0.17),
+                        Color(red: 0.08, green: 0.29, blue: 0.28)], startPoint: .leading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 15))
+                    .overlay(RoundedRectangle(cornerRadius: 15).stroke(.yellow.opacity(0.22)))
                 HStack {
-                    if account.active { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
-                    Text((account.planName.map { "Nosce " + $0 } ?? tr("Nosce 会员", "Nosce membership"))
-                     + " · \(account.devices.count)/\(status?.deviceLimit ?? 4)").font(.headline)
-                }
-                if account.active, let until = account.validUntil {
-                    Text(tr("有效至 ", "Active through ") + Date(timeIntervalSince1970: until).formatted(date: .abbreviated, time: .shortened))
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text(tr("已激活设备", "Active devices") + "  \(account.devices.count)/\(status?.deviceLimit ?? 4)")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    if account.active && !switching && expires == nil {
+                        Button(tr("切换账号", "Switch account")) { switching = true }.buttonStyle(.borderless)
+                    }
                 }
                 if !account.active {
                     Text(tr("权益未生效", "Access is inactive")).font(.caption)
                 }
                 ForEach(account.devices) { device in
                     HStack {
-                        Text(device.current ? tr("本机", "This device") : device.label)
+                        Text(device.label + (device.current ? " · " + tr("本机", "This device") : ""))
                         Spacer()
                         Button(tr("移除", "Remove")) {
                             Task {
