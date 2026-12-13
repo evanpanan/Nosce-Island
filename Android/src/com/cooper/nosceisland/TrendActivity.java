@@ -252,9 +252,9 @@ public final class TrendActivity extends Activity {
         return true;
     }
 
-    private List<MarketData.TrendPoint> loadStock(String asset, MarketData.TrendRange interval, int request)
+    private List<MarketData.TrendPoint> loadStock(String asset, MarketData.TrendRange interval, int request, long yahooClose)
             throws java.io.IOException, JSONException {
-        return YahooEquities.history(this, asset, interval, incoming -> {
+        return YahooEquities.history(this, asset, interval, yahooClose, incoming -> {
             try { data.acceptStockQuote(asset, incoming); } catch (JSONException ignored) { }
             runOnUiThread(() -> {
                 if (!current(request) || (quote != null && !incoming.supersedes(quote))) return;
@@ -731,7 +731,7 @@ public final class TrendActivity extends Activity {
         job = worker.submit(() -> {
             try {
                 List<MarketData.TrendPoint> points = StockFeed.isStock(asset)
-                        ? loadStock(asset, next, request) : MarketData.trend(asset, next);
+                        ? loadStock(asset, next, request, 0) : MarketData.trend(asset, next);
                 runOnUiThread(() -> { if (current(request)) render(points); });
             } catch (Exception failure) {
                 runOnUiThread(() -> { if (current(request)) showError(IslandLanguage.text(this,
@@ -760,10 +760,11 @@ public final class TrendActivity extends Activity {
         MarketData.TrendRange requestedRange = range;
         int request = generation;
         long latestClose = history.isEmpty() ? 0 : history.get(history.size() - 1).time;
+        long yahooClose = YahooEquities.SOURCE.equals(chartSource) ? latestClose : 0;
         job = worker.submit(() -> {
             List<MarketData.TrendPoint> recent;
             try {
-                recent = StockFeed.isStock(asset) ? loadStock(asset, requestedRange, request)
+                recent = StockFeed.isStock(asset) ? loadStock(asset, requestedRange, request, yahooClose)
                         : MarketData.trend(asset, requestedRange, latestClose);
             } catch (Exception failure) {
                 recent = Collections.emptyList();
@@ -788,7 +789,7 @@ public final class TrendActivity extends Activity {
                         }
                     }
                     long oldest = StockFeed.isStock(asset) ? 0 : System.currentTimeMillis() - requestedRange.window;
-                    while (!merged.isEmpty() && (merged.firstKey() < oldest || (StockFeed.isStock(asset) && merged.size() > 512))) {
+                    while (!merged.isEmpty() && (merged.firstKey() < oldest || (StockFeed.isStock(asset) && merged.size() > requestedRange.stockLimit()))) {
                         merged.pollFirstEntry();
                         updated = true;
                     }

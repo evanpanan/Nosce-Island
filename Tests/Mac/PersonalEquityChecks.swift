@@ -57,6 +57,16 @@ struct PersonalEquityChecks {
         let bars = stock.points(chart, range: .fourHours, now: now)
         precondition(bars.count == 2 && bars[0].volume == 310 && bars[0].candle?.low == 6.37)
         precondition(bars[1].volume == 70 && bars[1].close == 6.69 && bars[1].time == snapshot.updatedAt)
+        // A regular refresh should replace the overlapping bar while retaining
+        // earlier sessions, even after more than 512 four-hour bars.
+        let history = (0...600).map { offset in
+            MarketTrendPoint(time: now.addingTimeInterval(Double(offset - 600) * 14400),
+                             close: "10", open: "10", high: "10", low: "10", volume: "1")!
+        }
+        let changed = MarketTrendPoint(time: now, close: "11", open: "10", high: "11", low: "10", volume: "2")!
+        let refreshed = YahooEquities.refreshFourHours(history, with: [changed])
+        precondition(refreshed.count == history.count && refreshed.first == history.first && refreshed.last == changed)
+        precondition(YahooEquities.refreshFourHours(history, with: [history[40]]).isEmpty)
         let other = YahooEquities("stock:NASDAQ:MSFT")!
         precondition((try? other.decode(data)) == nil)
         precondition(stock.quote(chart, now: now.addingTimeInterval(-400)) == nil)

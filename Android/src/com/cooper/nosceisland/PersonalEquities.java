@@ -158,9 +158,10 @@ final class PersonalEquities {
             case WEEK: frame = "1Week"; break;
             default: throw new IllegalArgumentException();
         }
-        long start = System.currentTimeMillis() - Math.max(range.window * 5, 14 * DAY);
+        long lookback = range == MarketData.TrendRange.FOUR_HOURS ? 730 * DAY : Math.max(range.window * 5, 14 * DAY);
+        long start = System.currentTimeMillis() - lookback;
         JSONObject response = get("bars?symbols=" + Uri.encode(symbol) + "&timeframe=" + frame
-                + "&limit=512&sort=desc&adjustment=raw&start=" + Uri.encode(Instant.ofEpochMilli(start).toString()), keys);
+                + "&limit=" + range.stockLimit() + "&sort=desc&adjustment=raw&start=" + Uri.encode(Instant.ofEpochMilli(start).toString()), keys);
         JSONObject all = response.optJSONObject("bars");
         return parseBars(all == null ? null : all.optJSONArray(symbol), range, System.currentTimeMillis());
     }

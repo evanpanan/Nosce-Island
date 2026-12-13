@@ -150,6 +150,7 @@ struct MarketTrendView: View {
         if latest == nil || displayedRange == requested { phase = .loading }
         candleConnectionLost = false
         var loaded = false
+        var yahooHistory: [MarketTrendPoint] = []
         chartQuote = nil
         while !Task.isCancelled {
             do {
@@ -157,8 +158,9 @@ struct MarketTrendView: View {
                 if useAlpaca {
                     points = try await PersonalEquities.history(item.id, range: requested)
                 } else {
-                    let result = try await stock.history(requested)
+                    let result = try await stock.history(requested, existing: yahooHistory)
                     guard !Task.isCancelled, range == requested, !useAlpaca else { return }
+                    if requested == .fourHours && !result.bars.isEmpty { yahooHistory = result.bars }
                     if let quote = result.quote, chartQuote.map({ quote.supersedes($0) }) ?? true {
                         chartQuote = quote
                         onStockQuote?(quote)

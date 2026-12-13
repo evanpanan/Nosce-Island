@@ -75,12 +75,13 @@ struct YahooEquities {
         return URLSession(configuration: config)
     }()
 
-    func fetch(_ range: MarketTrendRange? = nil) async throws -> Chart {
+    func fetch(_ range: MarketTrendRange? = nil, refreshing: Bool = false) async throws -> Chart {
         let parameters: String
         switch range {
         case nil: parameters = "interval=1d&range=5d"
         case .quarterHour: parameters = "interval=15m&range=1mo"
-        case .hour, .fourHours: parameters = "interval=60m&range=3mo"
+        case .hour: parameters = "interval=60m&range=3mo"
+        case .fourHours: parameters = "interval=60m&range=" + (refreshing ? "5d" : "2y")
         case .day: parameters = "interval=1d&range=2y"
         case .week: parameters = "interval=1d&range=5y"
         }
@@ -127,9 +128,22 @@ struct YahooEquities {
                            marketState: closed ? "closed" : "unknown")
     }
 
-    func history(_ range: MarketTrendRange) async throws -> (bars: [MarketTrendPoint], quote: IslandQuote?) {
-        let chart = try await fetch(range)
-        return (points(chart, range: range), quote(chart))
+    func history(_ range: MarketTrendRange, existing: [MarketTrendPoint] = []) async throws
+        -> (bars: [MarketTrendPoint], quote: IslandQuote?) {
+        // The first request covers the full period. Re-fetch only the recent
+        // sessions on a regular refresh, never on a symbol or interval change.
+        let recent = range == .fourHours && (existing.last?.time.timeIntervalSinceNow ?? -.infinity) > -4 * 86400
+        let chart = try await fetch(range, refreshing: recent)
+        let snapshot = points(chart, range: range)
+        guard recent else { return (snapshot, quote(chart)) }
+        return (Self.refreshFourHours(existing, with: snapshot), quote(chart))
+    }
+
+    static func refreshFourHours(_ existing: [MarketTrendPoint], with snapshot: [MarketTrendPoint]) -> [MarketTrendPoint] {
+        guard let latest = snapshot.last, let last = existing.last, latest.time >= last.time else { return [] }
+        var bars = Dictionary(uniqueKeysWithValues: existing.map { ($0.time, $0) })
+        for bar in snapshot { bars[bar.time] = bar }
+        return Array(bars.values.sorted { $0.time < $1.time }.suffix(MarketTrendRange.fourHours.stockLimit))
     }
 
     /// Only change the candle containing the trade. Never invent a new session or a volume.
@@ -191,7 +205,7 @@ struct YahooEquities {
             if buckets[end] == nil { buckets[end] = bar }
             else if range == .week || range == .fourHours { buckets[end]?.append(bar) }
         }
-        let points: [MarketTrendPoint] = buckets.keys.sorted().suffix(512).compactMap { end in
+        let points: [MarketTrendPoint] = buckets.keys.sorted().suffix(range.stockLimit).compactMap { end in
             guard let bar = buckets[end] else { return nil }
             return MarketTrendPoint(time: end, close: String(bar.close), open: String(bar.open),
                                     high: String(bar.high), low: String(bar.low), volume: String(bar.volume))

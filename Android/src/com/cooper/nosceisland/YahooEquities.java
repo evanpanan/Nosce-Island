@@ -162,6 +162,7 @@ final class YahooEquities {
     }
 
     static List<MarketData.TrendPoint> history(Context context, String id, MarketData.TrendRange range,
+            long previousClose,
             java.util.function.Consumer<MarketData.Quote> onQuote,
             java.util.function.Consumer<String> onSource) throws IOException, JSONException {
         if (PersonalEquities.supports(context, id)) return PersonalEquities.history(context, id, range);
@@ -169,7 +170,12 @@ final class YahooEquities {
         String parameters;
         switch (range) {
             case QUARTER_HOUR: parameters = "interval=15m&range=1mo"; break;
-            case HOUR: case FOUR_HOURS: parameters = "interval=60m&range=3mo"; break;
+            case HOUR: parameters = "interval=60m&range=3mo"; break;
+            case FOUR_HOURS:
+                // Periodic refresh merges into an existing series from this same provider.
+                boolean recent = previousClose > System.currentTimeMillis() - 4 * 86_400_000L;
+                parameters = "interval=60m&range=" + (recent ? "5d" : "2y");
+                break;
             case DAY: parameters = "interval=1d&range=2y"; break;
             case WEEK: parameters = "interval=1d&range=5y"; break;
             default: return Collections.emptyList();
@@ -235,7 +241,7 @@ final class YahooEquities {
             }
             points.put(end, bar);
         }
-        while (points.size() > 512) points.pollFirstEntry();
+        while (points.size() > range.stockLimit()) points.pollFirstEntry();
         if (!points.isEmpty()) {
             MarketData.TrendPoint last = points.lastEntry().getValue();
             points.put(last.time, applying(last, quote(row, false), range));

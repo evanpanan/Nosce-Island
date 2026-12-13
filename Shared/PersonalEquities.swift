@@ -144,8 +144,9 @@ enum PersonalEquities {
         case .day: frame = "1Day"
         case .week: frame = "1Week"
         }
-        let start = Date().addingTimeInterval(-max(range.duration * 5, 14 * 86400))
-        let data = try await get("bars", ["symbols":symbol, "timeframe":frame, "limit":"512",
+        let lookback = range == .fourHours ? 730 * 86400 : max(range.duration * 5, 14 * 86400)
+        let start = Date().addingTimeInterval(-lookback)
+        let data = try await get("bars", ["symbols":symbol, "timeframe":frame, "limit":String(range.stockLimit),
                                           "sort":"desc", "adjustment":"raw",
                                           "start":ISO8601DateFormatter().string(from: start)], keys: credentials())
         return try decodeBars(data, ticker: symbol, range: range)

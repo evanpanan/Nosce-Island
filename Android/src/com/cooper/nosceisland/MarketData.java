@@ -531,6 +531,9 @@ final class MarketData {
         final long window;
         final long duration;
 
+        // Two regular-session bars per day, for up to two trading years.
+        int stockLimit() { return this == FOUR_HOURS ? 1024 : 512; }
+
         TrendRange(String title, String interval, int minutes, int days) {
             this.title = title;
             this.interval = interval;

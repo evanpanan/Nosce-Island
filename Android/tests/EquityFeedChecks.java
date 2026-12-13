@@ -37,10 +37,28 @@ public final class EquityFeedChecks {
         JSONArray minutes = new JSONArray().put("2025-01-06 11:45,10,11,12,9,50")
                 .put("2025-01-06 12:00,11,13,14,11,70").put("2025-01-06 12:00,11,13,14,11,70")
                 .put("2025-01-06 13:15,13,12,14,10,15");
-        List<TrendPoint> hours = hk.intraday(minutes, TrendRange.HOUR);
+        List<TrendPoint> hours = hk.intraday(minutes, TrendRange.HOUR, 15);
         check(hours.size() == 2 && hours.get(0).volume == 120 && hours.get(0).close == 13);
         check(hours.get(0).time == Instant.parse("2025-01-06T04:00:00Z").toEpochMilli());
         check(hours.get(1).time == Instant.parse("2025-01-06T06:00:00Z").toEpochMilli());
-        System.out.println("Equity quotes, identity, timestamps, OHLC, duplicates and lunch break passed");
+        check(us.sourceMinutes(TrendRange.FOUR_HOURS) == 240 && hk.sourceMinutes(TrendRange.FOUR_HOURS) == 30);
+        check(us.sourceMinutes(TrendRange.QUARTER_HOUR) == 15);
+        JSONArray nativeBars = new JSONArray();
+        for (int i = 0; i < 300; i++) {
+            java.time.LocalDate day = java.time.LocalDate.of(2023, 1, 2).plusWeeks(i / 5).plusDays(i % 5);
+            for (String end : new String[]{"13:30:00", "16:00:00"}) {
+                nativeBars.put(new JSONObject().put("d", day + " " + end).put("o", 10)
+                        .put("h", 12).put("l", 9).put("c", 11).put("v", 30));
+            }
+        }
+        List<TrendPoint> deep = us.intraday(nativeBars, TrendRange.FOUR_HOURS, 240);
+        check(deep.size() == 600 && deep.get(0).volume == 30);
+        check(deep.get(0).time == Instant.parse("2023-01-02T18:30:00Z").toEpochMilli());
+        check(deep.get(1).time == Instant.parse("2023-01-02T21:00:00Z").toEpochMilli());
+        JSONArray halves = new JSONArray().put("2025-01-06 12:00,11,13,14,11,70")
+                .put("2025-01-06 14:30,13,12,14,10,15").put("2025-01-06 15:00,12,10,13,10,8");
+        List<TrendPoint> split = hk.intraday(halves, TrendRange.FOUR_HOURS, 30);
+        check(split.size() == 2 && split.get(0).volume == 85 && split.get(1).volume == 8);
+        System.out.println("Equity quotes, long four-hour history, identity, timestamps, OHLC and lunch break passed");
     }
 }

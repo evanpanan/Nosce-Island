@@ -22,7 +22,7 @@ import com.cooper.nosceisland.MarketData.TrendRange;
 /** Native stock feeds for networks where Yahoo Finance is unavailable. */
 final class AlternateEquities {
     static final String SOURCE = "Tencent Finance";
-    // Adjacent period switches use the same exchange 15-minute series.
+    // Cache each provider interval separately so a short 15-minute series cannot replace deep history.
     private static final android.util.LruCache<String, MinuteSeries> minuteCache = new android.util.LruCache<>(4);
     private static final class MinuteSeries {
         final long fetched = android.os.SystemClock.elapsedRealtime();
@@ -95,25 +95,45 @@ final class AlternateEquities {
         } catch (IOException | JSONException unavailable) {
             if (Thread.currentThread().isInterrupted()) throw unavailable;
         }
-        MinuteSeries saved = minuteCache.get(key);
-        boolean reuse = saved != null && android.os.SystemClock.elapsedRealtime() - saved.fetched < 25_000;
-        JSONArray rows = reuse ? saved.rows : fetchMinutes();
-        List<TrendPoint> points = intraday(rows, range);
-        if (!reuse) minuteCache.put(key, new MinuteSeries(rows));
+        int interval = sourceMinutes(range);
+        List<TrendPoint> points;
+        try {
+            points = minuteHistory(range, interval);
+        } catch (IOException | JSONException unavailable) {
+            if (interval == 15 || Thread.currentThread().isInterrupted()) throw unavailable;
+            // Keep the shorter legacy view usable when the longer feed is down.
+            points = minuteHistory(range, 15);
+        }
         onSource.accept(hk ? "Eastmoney" : "Sina Finance");
         return points;
     }
 
-    private JSONArray fetchMinutes() throws IOException, JSONException {
+    int sourceMinutes(TrendRange range) {
+        // US has native 4h bars. HK needs half-hour boundaries across the lunch break.
+        return range != TrendRange.FOUR_HOURS ? 15 : hk ? 30 : 240;
+    }
+
+    private List<TrendPoint> minuteHistory(TrendRange range, int interval) throws IOException, JSONException {
+        String cacheKey = key + ":" + interval;
+        MinuteSeries saved = minuteCache.get(cacheKey);
+        boolean reuse = saved != null && android.os.SystemClock.elapsedRealtime() - saved.fetched < 25_000;
+        JSONArray rows = reuse ? saved.rows : fetchMinutes(interval);
+        List<TrendPoint> points = intraday(rows, range, interval);
+        if (!reuse) minuteCache.put(cacheKey, new MinuteSeries(rows));
+        return points;
+    }
+
+    private JSONArray fetchMinutes(int interval) throws IOException, JSONException {
         if (hk) {
             String url = "https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=116." + symbol
-                    + "&klt=15&fqt=1&lmt=1024&end=20500101&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57";
+                    + "&klt=" + interval + "&fqt=1&lmt=" + (interval == 30 ? 5632 : 1024)
+                    + "&end=20500101&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57";
             JSONObject data = new JSONObject(YahooEquities.download(url)).getJSONObject("data");
             if (!symbol.equals(data.optString("code")) || data.optInt("market") != 116) throw new IOException("Wrong instrument");
             return data.getJSONArray("klines");
         } else {
             String url = "https://stock.finance.sina.com.cn/usstock/api/json_v2.php/US_MinKService.getMinK?symbol="
-                    + symbol + "&type=15";
+                    + symbol + "&type=" + interval;
             return new JSONArray(YahooEquities.download(url));
         }
     }
@@ -136,11 +156,11 @@ final class AlternateEquities {
                 if (valid(bar)) bars.put(end, bar);
             } catch (DateTimeException invalid) { /* Skip malformed sessions. */ }
         }
-        return checked(bars);
+        return checked(bars, 512);
     }
 
-    // Both feeds timestamp the END of each 15-minute bar in exchange local time.
-    List<TrendPoint> intraday(JSONArray rows, TrendRange range) throws JSONException {
+    // Both feeds timestamp the END of each bar in exchange local time.
+    List<TrendPoint> intraday(JSONArray rows, TrendRange range, int interval) throws JSONException {
         TreeMap<Long, TrendPoint> bars = new TreeMap<>();
         long now = System.currentTimeMillis(), prior = 0;
         for (int i = 0; i < rows.length(); i++) {
@@ -152,7 +172,7 @@ final class AlternateEquities {
                 long end = time.atZone(exchange).toInstant().toEpochMilli();
                 long open = time.toLocalDate().atTime(9, 30).atZone(exchange).toInstant().toEpochMilli();
                 long close = time.toLocalDate().atTime(16, 0).atZone(exchange).toInstant().toEpochMilli();
-                if (end <= prior || end <= open || end > close || end - TrendRange.QUARTER_HOUR.duration > now) continue;
+                if (end <= prior || end <= open || end > close || end - interval * 60_000L > now) continue;
                 // HKEX breaks at noon. No candle should end in that gap.
                 long noon = open + 150 * 60_000L, afternoon = noon + 60 * 60_000L;
                 if (hk && end > noon && end <= afternoon) continue;
@@ -162,6 +182,11 @@ final class AlternateEquities {
                 }
                 long duration = hk && range == TrendRange.FOUR_HOURS ? range.duration + 3_600_000L : range.duration;
                 long bucket = Math.min(close, open + ((end - open - 1) / duration + 1) * duration);
+                if (interval == 240) {
+                    // The closing US bar is only 2.5 hours. Reject unrelated intervals
+                    // and do not show this bar before the first four hours have elapsed.
+                    if (end != bucket || now < (end == close ? open + duration : open)) continue;
+                }
                 TrendPoint bar = hk ? new TrendPoint(bucket, Double.parseDouble(fields[1]), Double.parseDouble(fields[3]),
                         Double.parseDouble(fields[4]), Double.parseDouble(fields[2]), Double.parseDouble(fields[5]))
                         : new TrendPoint(bucket, us.optDouble("o"), us.optDouble("h"), us.optDouble("l"),
@@ -174,16 +199,16 @@ final class AlternateEquities {
                 bars.put(bucket, bar);
             } catch (DateTimeException | NumberFormatException invalid) { /* Skip malformed rows. */ }
         }
-        return checked(bars);
+        return checked(bars, range.stockLimit());
     }
 
     private static boolean valid(TrendPoint bar) {
         return bar.hasCandle() && Double.isFinite(bar.volume) && bar.volume >= 0;
     }
 
-    private static List<TrendPoint> checked(TreeMap<Long, TrendPoint> bars) throws JSONException {
+    private static List<TrendPoint> checked(TreeMap<Long, TrendPoint> bars, int limit) throws JSONException {
         if (bars.size() < 2) throw new JSONException("Insufficient stock history");
-        while (bars.size() > 512) bars.pollFirstEntry();
+        while (bars.size() > limit) bars.pollFirstEntry();
         return new ArrayList<>(bars.values());
     }
 }

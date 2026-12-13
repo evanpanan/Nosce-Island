@@ -14,6 +14,8 @@ enum MarketTrendRange: String, CaseIterable, Identifiable {
         }
     }
     var interval: String { rawValue }
+    // Four-hour equities typically have two bars per trading day.
+    var stockLimit: Int { self == .fourHours ? 1024 : 512 }
     var candleDuration: TimeInterval {
         switch self {
         case .quarterHour: return 15 * 60
