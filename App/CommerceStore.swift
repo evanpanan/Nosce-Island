@@ -16,8 +16,24 @@ struct AccountProfile: Decodable {
 }
 
 @MainActor final class CommerceStore: ObservableObject {
-    var onProfileChange: ((AccountProfile?) -> Void)?
-    @Published var profile: AccountProfile? { didSet { onProfileChange?(profile) } }
+    var onAccessChange: ((Date?) -> Void)?
+    @Published var profile: AccountProfile? { didSet { onAccessChange?(accessExpiry) } }
+    @Published private(set) var deviceAccess: IslandBenefitStatus? {
+        didSet { onAccessChange?(accessExpiry) }
+    }
+    var accessExpiry: Date? {
+        let original = profile?.pro == true ? profile?.expiresAt : nil
+        return [original, deviceAccess?.accessUntil].compactMap { $0 }.max().map(Date.init(timeIntervalSince1970:))
+    }
+    func applyDeviceAccess(_ status: IslandBenefitStatus) {
+        deviceAccess = status
+    }
+    func refreshDeviceAccess() async throws {
+        let previous = deviceAccess
+        let result = try await api.benefits()
+        // An explicit link or removal may have completed during this read.
+        if previous == deviceAccess { applyDeviceAccess(result) }
+    }
     @Published var products: [Product] = []
     @Published var busy = false
     @Published var notice: String?
@@ -44,6 +60,7 @@ struct AccountProfile: Decodable {
         if let refreshTask { await refreshTask.value; return }
         let task=Task { @MainActor in
             do {
+                try? await self.refreshDeviceAccess()
                 self.profile = try await self.api.profile()
                 if self.profile?.verificationEnabled == true { try await self.linkStore() }
                 if let profile=self.profile, profile.purchaseEnabled, profile.storeLinked {
@@ -120,7 +137,13 @@ struct AccountProfile: Decodable {
         }
         catch { notice = error.localizedDescription }
     }
-    func clearLocalProfile() { profile = nil; products = []; notice = nil }
+    func clearLocalProfile() {
+        UserDefaults.standard.removeObject(forKey: "islandDeviceLoginUntilV2")
+        deviceAccess = nil
+        profile = nil
+        products = []
+        notice = nil
+    }
 }
 
 struct IslandBenefitLogin: Decodable {
@@ -128,15 +151,17 @@ struct IslandBenefitLogin: Decodable {
     let expiresAt: Double
 }
 
-struct IslandBenefitStatus: Decodable {
-    struct Account: Decodable, Identifiable {
-        struct Device: Decodable, Identifiable {
+struct IslandBenefitStatus: Decodable, Equatable {
+    struct Account: Decodable, Identifiable, Equatable {
+        struct Device: Decodable, Identifiable, Equatable {
             let id: String
             let label: String
             let current: Bool
         }
         let id: String
         let kind: String
+        let planName: String?
+        let validUntil: Double?
         let active: Bool
         let devices: [Device]
     }
@@ -144,12 +169,13 @@ struct IslandBenefitStatus: Decodable {
     let redeemAvailable: Bool
     let deviceLimit: Int
     let accounts: [Account]
+    let accessUntil: Double?
 }
 
 enum IslandBenefitCopy {
     static var eligibility: String {
-        tr("Nosce Pro 会员可免费激活高级权益，最多用于 4 台设备。Nosce Plus 的验证尚未开放。",
-           "Nosce Pro members can activate premium access at no extra cost on up to 4 devices. Nosce Plus verification is not available yet.")
+        tr("Nosce Plus 和 Pro 会员可免费激活高级权益，最多用于 4 台设备。",
+           "Nosce Plus and Pro members can activate premium access on up to 4 devices at no extra cost.")
     }
 
     static var settingsGuide: String {
@@ -165,9 +191,13 @@ enum IslandBenefitCopy {
 struct IslandBenefitSection: View {
     @ObservedObject var commerce: CommerceStore
     @Environment(\.openURL) private var openURL
-    @State private var status: IslandBenefitStatus?
+    private var status: IslandBenefitStatus? { commerce.deviceAccess }
     @State private var notice: String?
-    @State private var expires: Date?
+    @AppStorage("islandDeviceLoginUntilV2") private var deadlineSeconds: Double = 0
+    private var expires: Date? {
+        get { deadlineSeconds > 0 ? Date(timeIntervalSince1970: deadlineSeconds) : nil }
+        nonmutating set { deadlineSeconds = newValue?.timeIntervalSince1970 ?? 0 }
+    }
     @State private var code = ""
     @State private var busy = false
 
@@ -214,8 +244,12 @@ struct IslandBenefitSection: View {
             #endif
             if let notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
             ForEach(status?.accounts ?? []) { account in
-                Text((account.kind == "nosce" ? tr("Nosce 会员", "Nosce membership") : tr("独立买断", "One-time purchase"))
+                Text((account.planName.map { "Nosce " + $0 } ?? tr("Nosce 会员", "Nosce membership"))
                      + " · \(account.devices.count)/\(status?.deviceLimit ?? 4)")
+                if account.active, let until = account.validUntil {
+                    Text(tr("有效至 ", "Active through ") + Date(timeIntervalSince1970: until).formatted(date: .abbreviated, time: .shortened))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 if !account.active {
                     Text(tr("权益未生效", "Access is inactive")).font(.caption)
                 }
@@ -243,7 +277,7 @@ struct IslandBenefitSection: View {
         busy = true
         notice = nil
         defer { busy = false }
-        do { status = try await commerce.api.benefits() }
+        do { try await commerce.refreshDeviceAccess() }
         catch { if !Task.isCancelled { notice = IslandBenefitCopy.serviceUnavailable } }
     }
 
@@ -253,7 +287,7 @@ struct IslandBenefitSection: View {
         notice = nil
         do {
             let login = try await commerce.api.startNosceLink(label: label)
-            guard login.url.scheme == "https" else { throw ServiceError.configuration }
+            guard login.url.scheme == "https", login.url.host == "www.nosce.xyz" else { throw ServiceError.configuration }
             expires = Date(timeIntervalSince1970: login.expiresAt)
             openURL(login.url) { accepted in
                 if !accepted {
@@ -268,15 +302,16 @@ struct IslandBenefitSection: View {
         guard let deadline = expires else { return }
         while !Task.isCancelled && Date() < deadline {
             do {
-                status = try await commerce.api.finishNosceLink()
+                let result = try await commerce.api.finishNosceLink()
+                guard expires == deadline else { return }
+                commerce.applyDeviceAccess(result)
                 notice = nil
-                await commerce.refresh()
                 expires = nil
                 return
             } catch ServiceError.unavailable(404) {
                 notice = nil
             } catch ServiceError.unavailable(403) {
-                notice = tr("尚未检测到有效的 Nosce Pro 会员。", "No active Nosce Pro membership was found.")
+                notice = tr("尚未检测到有效的 Nosce Pro 或 Plus 会员。", "No active Nosce Pro or Plus membership was found.")
                 expires = nil
                 return
             } catch ServiceError.unavailable(409) {
@@ -289,7 +324,7 @@ struct IslandBenefitSection: View {
             }
             do { try await Task.sleep(for: .seconds(5)) } catch { return }
         }
-        if !Task.isCancelled {
+        if !Task.isCancelled && expires == deadline {
             expires = nil
             notice = tr("登录已过期，请重新登录。", "Sign-in expired. Please sign in again.")
         }
@@ -300,8 +335,7 @@ struct IslandBenefitSection: View {
         defer { busy = false }
         notice = nil
         do {
-            status = try await action()
-            await commerce.refresh()
+            commerce.applyDeviceAccess(try await action())
         } catch { show(error) }
     }
 

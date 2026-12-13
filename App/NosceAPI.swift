@@ -52,8 +52,9 @@ enum ServiceError: LocalizedError {
                     kSecAttrAccount as String: "installation"]
         }
     }
-    private func readToken() throws -> String? {
+    private func readToken(account: String = "installation") throws -> String? {
         var query = try keychainQuery
+        query[kSecAttrAccount as String] = account
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
@@ -62,8 +63,9 @@ enum ServiceError: LocalizedError {
         guard status == errSecSuccess, let data = result as? Data else { throw ServiceError.credentials }
         return String(data: data, encoding: .utf8)
     }
-    private func saveToken(_ value: String) throws {
-        let query = try keychainQuery
+    private func saveToken(_ value: String, account: String = "installation") throws {
+        var query = try keychainQuery
+        query[kSecAttrAccount as String] = account
         let values: [String: Any] = [kSecValueData as String: Data(value.utf8),
                                     kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
         var status = SecItemUpdate(query as CFDictionary, values as CFDictionary)
@@ -71,7 +73,7 @@ enum ServiceError: LocalizedError {
             status = SecItemAdd(query.merging(values) { _, new in new } as CFDictionary, nil)
         }
         guard status == errSecSuccess else { throw ServiceError.credentials }
-        token = value
+        if account == "installation" { token = value }
     }
     private func forgetToken() throws {
         SecItemDelete(try keychainQuery as CFDictionary)
@@ -226,6 +228,18 @@ enum ServiceError: LocalizedError {
         _ = try await request("v1/sessions/" + activityID, method: "DELETE")
     }
     func deleteInstallation() async throws {
+        if try readToken(account: deviceAccount) != nil {
+            let status = try await benefits()
+            for account in status.accounts {
+                if let device = account.devices.first(where: { $0.current }) {
+                    _ = try await removeBenefitDevice(account: account.id, device: device.id)
+                }
+            }
+            var query = try keychainQuery
+            query[kSecAttrAccount as String] = deviceAccount
+            let code = SecItemDelete(query as CFDictionary)
+            guard code == errSecSuccess || code == errSecItemNotFound else { throw ServiceError.credentials }
+        }
         _ = try await request("v1/installation", method: "DELETE")
         try forgetToken()
     }
@@ -238,16 +252,45 @@ enum ServiceError: LocalizedError {
     func profile() async throws -> AccountProfile {
         try JSONDecoder().decode(AccountProfile.self,from:await request("v1/me"))
     }
+    // Dedicated device key. Never send the Island installation token or a web cookie to Nosce.
+    private let deviceAccount = "nosce-device-v2"
+    private func deviceRequest(_ suffix: String = "", method: String = "GET", body: Data? = nil) async throws -> Data {
+        var key = try readToken(account: deviceAccount)
+        if key == nil && suffix == "/start" {
+            let secret = SymmetricKey(size: .bits256).withUnsafeBytes { bytes in
+                bytes.map { String(format: "%02x", $0) }.joined()
+            }
+            try saveToken(secret, account: deviceAccount)
+            key = secret
+        }
+        guard let key else { throw ServiceError.credentials }
+        guard let url = URL(string: "https://www.nosce.xyz/api/island/device" + suffix) else {
+            throw ServiceError.configuration
+        }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+        req.httpShouldHandleCookies = false
+        req.httpMethod = method
+        req.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        if let body { req.httpBody = body; req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        let (data, response) = try await URLSession.shared.data(for: req)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else { throw ServiceError.unavailable(code) }
+        return data
+    }
     func benefits() async throws -> IslandBenefitStatus {
-        try JSONDecoder().decode(IslandBenefitStatus.self, from: await request("v1/benefits"))
+        if try readToken(account: deviceAccount) == nil {
+            return IslandBenefitStatus(nosceAvailable: true, redeemAvailable: false, deviceLimit: 4,
+                                       accounts: [], accessUntil: nil)
+        }
+        return try JSONDecoder().decode(IslandBenefitStatus.self, from: await deviceRequest())
     }
     func startNosceLink(label: String) async throws -> IslandBenefitLogin {
         let body = try JSONEncoder().encode(["label": label])
-        let data = try await request("v1/benefits/nosce/start", method: "POST", body: body)
+        let data = try await deviceRequest("/start", method: "POST", body: body)
         return try JSONDecoder().decode(IslandBenefitLogin.self, from: data)
     }
     func finishNosceLink() async throws -> IslandBenefitStatus {
-        let data = try await request("v1/benefits/nosce/finish", method: "POST")
+        let data = try await deviceRequest("/finish", method: "POST")
         return try JSONDecoder().decode(IslandBenefitStatus.self, from: data)
     }
     func redeemBenefit(code: String, label: String) async throws -> IslandBenefitStatus {
@@ -256,7 +299,7 @@ enum ServiceError: LocalizedError {
         return try JSONDecoder().decode(IslandBenefitStatus.self, from: data)
     }
     func removeBenefitDevice(account: String, device: String) async throws -> IslandBenefitStatus {
-        let data = try await request("v1/benefits/\(account)/devices/\(device)", method: "DELETE")
+        let data = try await deviceRequest("/\(account)/\(device)", method: "DELETE")
         return try JSONDecoder().decode(IslandBenefitStatus.self, from: data)
     }
     func linkAppStore(_ signed: String) async throws -> AccountProfile {

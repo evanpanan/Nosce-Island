@@ -729,7 +729,7 @@ struct MacMembershipView: View {
                 Text(IslandBenefitCopy.eligibility).font(.callout).foregroundStyle(.secondary)
                 Text(IslandBenefitCopy.settingsGuide).font(.callout).foregroundStyle(.secondary)
             }
-            if commerce.profile?.pro == true { Label(tr("Pro 已启用", "Pro is active"), systemImage: "checkmark.seal") }
+            if let expiry = commerce.accessExpiry, expiry > Date() { Label(tr("Pro 已启用", "Pro is active"), systemImage: "checkmark.seal") }
             Button(tr("恢复购买", "Restore purchases")) { Task { await commerce.restore() } }.disabled(commerce.busy)
             if let notice = commerce.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
             HStack {

@@ -40,16 +40,15 @@ import WidgetKit
     private let api = NosceAPI()
     lazy var commerce: CommerceStore = {
         let value = CommerceStore(api: api)
-        value.onProfileChange = { [weak self] profile in self?.applyMembership(profile) }
+        value.onAccessChange = { [weak self] date in self?.applyMembership(date) }
         return value
     }()
     var access: MembershipAccess { MembershipAccess(expiresAt: proExpiresAt) }
     var isPro: Bool { access.isPro }
     var activityIDs: [String] { access.displayIDs(in: selected) }
     var savedInstruments: [Instrument] { selected.map { instrumentsByID[$0] ?? Instrument(id: $0) } }
-    private func applyMembership(_ profile: AccountProfile?) {
+    private func applyMembership(_ next: Date?) {
         let before = access.isPro
-        let next = profile?.pro == true ? profile?.expiresAt.map(Date.init(timeIntervalSince1970:)) : nil
         proExpiresAt = next
         UserDefaults.standard.set(next, forKey: "verifiedProExpiryV1")
         scheduleMembershipExpiry()

@@ -11,7 +11,8 @@ from test_commerce import cfg
 
 
 @pytest.mark.parametrize("use_postgres", [False, True])
-def test_verified_membership_purchase_and_shared_device_limit(tmp_path, use_postgres):
+@pytest.mark.parametrize("tier", ["pro", "plus"])
+def test_verified_membership_purchase_and_shared_device_limit(tmp_path, use_postgres, tier):
     db = os.getenv("NOSCE_TEST_POSTGRES") if use_postgres else str(tmp_path / "state.sqlite")
     if not db:
         pytest.skip("Set NOSCE_TEST_POSTGRES for persistent integration tests")
@@ -35,7 +36,7 @@ def test_verified_membership_purchase_and_shared_device_limit(tmp_path, use_post
     }
     subject = "known-nosce-user-" + uuid4().hex
     expired = {"subject": subject, "tier": None, "revision": 2}
-    valid = {"subject": subject, "tier": "plus", "valid_until": int(now()) + 3600, "revision": 1}
+    valid = {"subject": subject, "tier": tier, "valid_until": int(now()) + 3600, "revision": 1}
     from urllib.parse import parse_qs, urlsplit
 
     for index, (_, headers) in enumerate(devices):

@@ -44,7 +44,7 @@ import ServiceManagement
     private let api = NosceAPI()
     lazy var commerce: CommerceStore = {
         let commerce = CommerceStore(api: api)
-        commerce.onProfileChange = { [weak self] profile in self?.applyProfile(profile) }
+        commerce.onAccessChange = { [weak self] date in self?.applyExpiry(date) }
         return commerce
     }()
     private var expiry: Date?
@@ -162,7 +162,7 @@ import ServiceManagement
                 self.now = date
                 if rotationChanged { self.rotationSlot = slot }
                 else if freshnessChanged { self.objectWillChange.send() }
-                if self.isPro, self.expiry.map({ $0 <= date }) ?? true { self.applyProfile(nil) }
+                if self.isPro, self.expiry.map({ $0 <= date }) ?? true { self.applyExpiry(nil) }
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
         }
@@ -192,8 +192,8 @@ import ServiceManagement
         now = Date()
         restartFeeds()
     }
-    private func applyProfile(_ profile: AccountProfile?) {
-        expiry = profile?.pro == true ? profile?.expiresAt.map(Date.init(timeIntervalSince1970:)) : nil
+    private func applyExpiry(_ date: Date?) {
+        expiry = date
         let next = expiry.map { $0 > Date() } ?? false
         if next != isPro { isPro = next; restartFeeds(); panel?.update() }
     }

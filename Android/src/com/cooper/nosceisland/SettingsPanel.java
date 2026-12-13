@@ -169,7 +169,7 @@ final class SettingsPanel extends ScrollView {
                 if (response != null && response.has("loginUrl")) {
                     Uri url = Uri.parse(response.optString("loginUrl"));
                     try {
-                        if (!"https".equals(url.getScheme()) || url.getHost() == null) {
+                        if (!"https".equals(url.getScheme()) || !"www.nosce.xyz".equals(url.getHost())) {
                             throw new ActivityNotFoundException();
                         }
                         activity.startActivity(new Intent(Intent.ACTION_VIEW, url));
@@ -184,7 +184,7 @@ final class SettingsPanel extends ScrollView {
                     benefitNotice = "权益服务暂不可用，请稍后重试。";
                     if (failure instanceof BenefitClient.Failure) {
                         int code = ((BenefitClient.Failure) failure).status;
-                        if (code == 403) benefitNotice = "尚未检测到有效的 Nosce Pro 会员。";
+                        if (code == 403) benefitNotice = "尚未检测到有效的 Nosce Pro 或 Plus 会员。";
                         if (code == 409) benefitNotice = "已达设备上限，请先在已激活的设备上移除一台。";
                         if (code == 404) benefitNotice = "兑换码无效或权益已失效。";
                     }
@@ -220,7 +220,7 @@ final class SettingsPanel extends ScrollView {
 
     private void renderBenefits() {
         benefitRows.removeAllViews();
-        ui.add(benefitRows, ui.text(tr("Nosce Pro 会员可免费激活高级权益，最多用于 4 台设备。Nosce Plus 的验证尚未开放。"),
+        ui.add(benefitRows, ui.text(tr("Nosce Plus 和 Pro 会员可免费激活高级权益，最多用于 4 台设备。"),
                 13, ui.secondary, false), 8);
         boolean pending = benefits.linkDeadline() > System.currentTimeMillis();
         if (pending) {
@@ -255,6 +255,7 @@ final class SettingsPanel extends ScrollView {
             JSONArray devices = account.optJSONArray("devices");
             if (devices == null) continue;
             String name = "nosce".equals(account.optString("kind")) ? tr("Nosce 会员") : tr("独立买断");
+            if (!account.optString("planName", "").isEmpty()) name = "Nosce " + account.optString("planName");
             ui.add(benefitRows, ui.text(name + " · " + devices.length() + "/" + status.optInt("deviceLimit", 4),
                     13, ui.secondary, false), 8);
             if (!account.optBoolean("active")) {

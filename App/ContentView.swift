@@ -795,7 +795,7 @@ struct ProMembershipView: View {
             Text("Nosce Island Pro").font(.largeTitle.bold())
             Text(tr("多资产轮播，全尺寸小组件。", "Multi-asset rotation. Every widget size."))
                 .font(.subheadline).foregroundStyle(.secondary)
-            if store.isPro, let expiry = store.proExpiresAt {
+            if store.isPro, let expiry = commerce.deviceAccess?.accounts.first?.validUntil.map(Date.init(timeIntervalSince1970:)) ?? store.proExpiresAt {
                 Label(tr("有效至 ", "Active through ") + expiry.formatted(date: .abbreviated, time: .omitted), systemImage: "checkmark.seal")
                     .font(.caption).foregroundStyle(.secondary)
             }

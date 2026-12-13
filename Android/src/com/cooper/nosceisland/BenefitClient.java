@@ -18,10 +18,13 @@ import java.util.concurrent.Executors;
 final class BenefitClient {
     static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private static final String ORIGIN = "https://nosce-island.vercel.app";
+    private static final String DEVICE = "https://www.nosce.xyz/api/island/device";
+    private static final String DEVICE_KEY = "nosce-device-v2";
+    private static final String DEVICE_UNTIL = "nosce-access-v2";
     private static final String PREFS = "island-benefits";
     private static final String TOKEN = "installation-token";
     private static final String ACCESS_UNTIL = "access-until";
-    private static final String LINK_UNTIL = "link-until";
+    private static final String LINK_UNTIL = "nosce-link-until-v2";
     private final SharedPreferences preferences;
 
     static final class Failure extends IOException {
@@ -39,28 +42,47 @@ final class BenefitClient {
 
     static boolean hasPremiumAccess(Context context) {
         long expiry = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(ACCESS_UNTIL, 0);
-        return expiry > System.currentTimeMillis();
+        long member = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(DEVICE_UNTIL, 0);
+        return Math.max(expiry, member) > System.currentTimeMillis();
     }
 
     long linkDeadline() { return preferences.getLong(LINK_UNTIL, 0); }
     void clearLink() { preferences.edit().remove(LINK_UNTIL).apply(); }
 
     JSONObject refresh() throws IOException, JSONException {
-        if (!preferences.contains(TOKEN)) {
-            JSONObject options = request("/api/public/benefits", "GET", null, null);
-            if (!options.optBoolean("nosceAvailable") && !options.optBoolean("redeemAvailable")) return options;
+        String key = preferences.getString(DEVICE_KEY, null);
+        if (key == null) {
+            return new JSONObject().put("nosceAvailable", true).put("deviceLimit", 4);
         }
-        return remember(call("/v1/benefits", "GET", null));
+        return rememberDevice(deviceRequest("", "GET", null));
+    }
+
+    private JSONObject deviceRequest(String suffix, String method, JSONObject payload) throws IOException, JSONException {
+        String key = preferences.getString(DEVICE_KEY, null);
+        if (key == null) throw new Failure(401);
+        return send(DEVICE + suffix, method, payload, key);
+    }
+
+    private JSONObject rememberDevice(JSONObject result) {
+        long expiry = (long) (result.optDouble("accessUntil", 0) * 1000);
+        preferences.edit().putLong(DEVICE_UNTIL, expiry).apply();
+        return result;
     }
 
     String startLogin() throws IOException, JSONException {
-        JSONObject result = call("/v1/benefits/nosce/start", "POST", new JSONObject().put("label", "Android"));
+        if (!preferences.contains(DEVICE_KEY)) {
+            byte[] bytes = new byte[32];
+            new java.security.SecureRandom().nextBytes(bytes);
+            String key = String.format(java.util.Locale.ROOT, "%064x", new java.math.BigInteger(1, bytes));
+            if (!preferences.edit().putString(DEVICE_KEY, key).commit()) throw new IOException("Device key unavailable");
+        }
+        JSONObject result = deviceRequest("/start", "POST", new JSONObject().put("label", "Android"));
         preferences.edit().putLong(LINK_UNTIL, (long) (result.getDouble("expiresAt") * 1000)).apply();
         return result.getString("url");
     }
 
     JSONObject finishLogin() throws IOException, JSONException {
-        JSONObject result = remember(call("/v1/benefits/nosce/finish", "POST", null));
+        JSONObject result = rememberDevice(deviceRequest("/finish", "POST", null));
         clearLink();
         return result;
     }
@@ -70,7 +92,7 @@ final class BenefitClient {
     }
 
     JSONObject remove(String account, String device) throws IOException, JSONException {
-        return remember(call("/v1/benefits/" + account + "/devices/" + device, "DELETE", null));
+        return rememberDevice(deviceRequest("/" + account + "/" + device, "DELETE", null));
     }
 
     private JSONObject remember(JSONObject result) {
@@ -87,14 +109,19 @@ final class BenefitClient {
         try {
             return request(path, method, body, token);
         } catch (Failure error) {
-            if (error.status == 401) preferences.edit().remove(TOKEN).remove(ACCESS_UNTIL).remove(LINK_UNTIL).apply();
+            if (error.status == 401) preferences.edit().remove(TOKEN).remove(ACCESS_UNTIL).apply();
             throw error;
         }
     }
 
     private static JSONObject request(String path, String method, JSONObject payload, String token)
             throws IOException, JSONException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(ORIGIN + path).openConnection();
+        return send(ORIGIN + path, method, payload, token);
+    }
+
+    private static JSONObject send(String url, String method, JSONObject payload, String token)
+            throws IOException, JSONException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(6000);
         connection.setReadTimeout(8000);
