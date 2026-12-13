@@ -2,10 +2,10 @@ import Foundation
 
 @main enum MacChecks {
     static func main() {
-        var list = MacWatchlist(["hl:BTC", "stock:NASDAQ:XMAX", "hl:ETH", "hl:SOL", "hl:BTC", "", "bad"])
-        precondition(list.ids == ["hl:BTC", "stock:NASDAQ:XMAX", "hl:ETH", "hl:SOL"])
-        list.move("stock:NASDAQ:XMAX", before: "hl:BTC")
-        precondition(list.floatingIDs(isPro: false) == ["stock:NASDAQ:XMAX"])
+        var list = MacWatchlist(["hl:BTC", "stock:NASDAQ:AAPL", "hl:ETH", "hl:SOL", "hl:BTC", "", "bad"])
+        precondition(list.ids == ["hl:BTC", "stock:NASDAQ:AAPL", "hl:ETH", "hl:SOL"])
+        list.move("stock:NASDAQ:AAPL", before: "hl:BTC")
+        precondition(list.floatingIDs(isPro: false) == ["stock:NASDAQ:AAPL"])
         precondition(list.floatingIDs(isPro: true) == list.ids)
         let before = list
         list.move("invalid", before: "hl:BTC"); precondition(list == before)
@@ -17,7 +17,7 @@ import Foundation
         for index in 0..<20 { precondition(list.toggle("bn:FIXTURE\(index)USDT")) }
         precondition(list.ids.count == 29)
         precondition(list.floatingIDs(isPro: true) == Array(list.ids.prefix(8)))
-        precondition(list.floatingIDs(isPro: false) == ["stock:NASDAQ:XMAX"])
+        precondition(list.floatingIDs(isPro: false) == ["stock:NASDAQ:AAPL"])
         var single = MacWatchlist([])
         precondition(!single.toggle("hl:BTC"))
         precondition(!single.toggle("not-an-instrument"))

@@ -656,7 +656,8 @@ public final class MainActivity extends Activity {
         return symbol.startsWith(query) ? 1 : 2;
     }
 
-    private LinearLayout assetIdentity(MarketData.Asset asset, int coinSize, boolean showVenue) {
+    private LinearLayout assetIdentity(MarketData.Asset asset, int coinSize, TextView quoteSource) {
+        boolean showVenue = quoteSource == null;
         LinearLayout identity = ui.row();
         identity.addView(ui.coin(asset, coinSize));
         LinearLayout description = ui.column();
@@ -667,9 +668,10 @@ public final class MainActivity extends Activity {
         description.addView(ticker);
         String descriptionText = showVenue ? asset.label(this)
                 : PersonalEquities.supports(this, asset.id) ? PersonalEquities.SOURCE
-                : YahooEquities.supports(asset.id) ? YahooEquities.SOURCE : MarketData.source(asset.id);
+                : MarketData.source(asset.id);
         if (showVenue && companyNames.containsKey(asset.id)) descriptionText = companyNames.get(asset.id) + " · " + descriptionText;
-        TextView venue = ui.text(descriptionText, 11, ui.secondary, false);
+        TextView venue = showVenue ? ui.text("", 11, ui.secondary, false) : quoteSource;
+        venue.setText(descriptionText);
         venue.setMaxLines(2);
         venue.setEllipsize(TextUtils.TruncateAt.END);
         description.addView(venue);
@@ -682,7 +684,7 @@ public final class MainActivity extends Activity {
         card.setPadding(ui.dp(12), ui.dp(8), ui.dp(8), ui.dp(8));
         card.setBackground(ui.interactive(ui.surface, 0, Color.TRANSPARENT));
         card.setOnClickListener(view -> openTrend(asset.id));
-        LinearLayout identity = assetIdentity(asset, 34, true);
+        LinearLayout identity = assetIdentity(asset, 34, null);
         card.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
         boolean unavailable = companyNames.containsKey(asset.id) && !quotedStocks.contains(asset.id);
         TextView rankValue = unavailable ? ui.text(IslandLanguage.text(this, YahooEquities.supports(asset.id) ? "查看行情" : "暂无报价"), 12, ui.secondary, false)
@@ -714,7 +716,9 @@ public final class MainActivity extends Activity {
         card.setMinimumHeight(ui.dp(70));
         card.setBackground(ui.interactive(ui.surface, 0, Color.TRANSPARENT));
         card.setOnClickListener(view -> openTrend(id));
-        card.addView(assetIdentity(asset, 36, false), new LinearLayout.LayoutParams(0, -2, .47f));
+        TextView quoteSource = ui.text("", 11, ui.secondary, false);
+        LinearLayout identity = assetIdentity(asset, 36, quoteSource);
+        card.addView(identity, new LinearLayout.LayoutParams(0, -2, .47f));
 
         TextView amount = ui.numeric("—", 18, ui.ink, true);
         amount.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
@@ -746,7 +750,7 @@ public final class MainActivity extends Activity {
         wrapper.addView(card, new FrameLayout.LayoutParams(-1, -2));
         gestures.attach(wrapper, card, delete, id);
         ui.add(list, wrapper, 0);
-        QuoteCard binding = new QuoteCard(wrapper, amount, change);
+        QuoteCard binding = new QuoteCard(wrapper, amount, change, quoteSource);
         quoteCards.put(id, binding);
     }
 
@@ -800,6 +804,9 @@ public final class MainActivity extends Activity {
             if (card.bound && card.quote == quote && card.reconnecting == reconnecting && card.stale == stale) continue;
             card.bound = true;
             card.quote = quote;
+            if (YahooEquities.supports(id) && !PersonalEquities.supports(this, id)) {
+                setQuoteText(card.venue, quote == null ? MarketData.source(id) : quote.stockSource, ui.secondary);
+            }
             card.reconnecting = reconnecting;
             card.stale = stale;
             String status = quote == null && StockFeed.isStock(id) ? IslandLanguage.text(this, "暂无报价") : MarketData.quoteStatus(this, quote, reconnecting);
@@ -826,12 +833,13 @@ public final class MainActivity extends Activity {
 
     private static final class QuoteCard {
         final View row;
-        final TextView amount, change;
+        final TextView amount, change, venue;
         MarketData.Quote quote;
         boolean bound, reconnecting, stale;
         int chipColor;
 
-        QuoteCard(View row, TextView amount, TextView change) {
+        QuoteCard(View row, TextView amount, TextView change, TextView venue) {
+            this.venue = venue;
             this.row = row;
             this.amount = amount;
             this.change = change;

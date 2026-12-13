@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import zlib
 
 source = json.loads(Path(sys.argv[1]).read_text())
 venues = {"Nasdaq": "NASDAQ", "NYSE": "NYSE"}
@@ -23,6 +24,9 @@ for values in source["data"]:
     rows[symbol, exchange] = name
 if len(rows) < 5000:
     raise ValueError("Incomplete US directory")
-output = Path(__file__).resolve().parents[1] / "Shared/us_listings.tsv"
-output.write_text("".join(f"{symbol}\t{venue}\t{rows[symbol, venue]}\n" for symbol, venue in sorted(rows)))
+output = Path(__file__).resolve().parents[1] / "Shared/us_listings.deflate"
+tsv = "".join(f"{symbol}\t{venue}\t{rows[symbol, venue]}\n" for symbol, venue in sorted(rows))
+# Raw DEFLATE matches Foundation's NSData compression and Android's nowrap inflater.
+encoder = zlib.compressobj(level=9, wbits=-15)
+output.write_bytes(encoder.compress(tsv.encode("utf-8")) + encoder.flush())
 print(f"{len(rows)} SEC listings")

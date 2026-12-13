@@ -166,7 +166,6 @@ final class IslandUi {
             case "TSLA": return R.drawable.asset_tsla;
             case "USDC": return R.drawable.asset_usdc;
             case "USDT": return R.drawable.asset_usdt;
-            case "XMAX": return R.drawable.asset_xmax;
             case "XRP": return R.drawable.asset_xrp;
             default: return 0;
         }

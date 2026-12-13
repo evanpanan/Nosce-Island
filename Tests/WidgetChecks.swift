@@ -51,8 +51,8 @@ final class WidgetFixtureProtocol: URLProtocol {
         precondition(MembershipAccess(expiresAt: now, at: now).islandLimit == 1)
         let freeAccess = MembershipAccess(expiresAt: nil, at: now)
         let proAccess = MembershipAccess(expiresAt: now.addingTimeInterval(60), at: now)
-        let stockFirst = ["stock:NASDAQ:XMAX", "hl:BTC", "bn:SOLUSDT"]
-        precondition(freeAccess.displayIDs(in: stockFirst) == ["stock:NASDAQ:XMAX"])
+        let stockFirst = ["stock:NASDAQ:AAPL", "hl:BTC", "bn:SOLUSDT"]
+        precondition(freeAccess.displayIDs(in: stockFirst) == ["stock:NASDAQ:AAPL"])
         precondition(proAccess.displayIDs(in: stockFirst) == stockFirst)
         let btcFirst = WatchlistOrder.moving(stockFirst, from: IndexSet(integer: 1), to: 0)
         precondition(freeAccess.displayIDs(in: btcFirst) == ["hl:BTC"])

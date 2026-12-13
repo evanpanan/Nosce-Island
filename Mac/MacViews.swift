@@ -60,7 +60,7 @@ struct MacAssetLogo: View {
             symbol = String(symbol.dropLast(4))
         }
         if item.id.hasPrefix("stock:") || item.market == "US" {
-            let stocks = ["XMAX":"XMAX", "AAPL":"AAPL", "TSLA":"TSLA", "NVDA":"NVDA", "MSFT":"MSFT", "GOOG":"GOOGL", "GOOGL":"GOOGL", "AMZN":"AMZN", "META":"META"]
+            let stocks = ["AAPL":"AAPL", "TSLA":"TSLA", "NVDA":"NVDA", "MSFT":"MSFT", "GOOG":"GOOGL", "GOOGL":"GOOGL", "AMZN":"AMZN", "META":"META"]
             return stocks[symbol].map { "Asset-" + $0 }
         }
         guard item.market == "Crypto", !item.id.hasPrefix("stock:") else { return nil }

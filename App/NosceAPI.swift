@@ -731,9 +731,16 @@ struct MarketRankings: Codable {
 /// SEC issuer directory. Keep metadata out of quote caches and never infer a price from a listing.
 struct USStockDirectory {
     static let bundled: Self = {
-        let url = Bundle.main.url(forResource: "us_listings", withExtension: "tsv")
-        return Self(tsv: url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "")
+        guard let url = Bundle.main.url(forResource: "us_listings", withExtension: "deflate"),
+              let directory = try? Self(archive: url) else { return Self(tsv: "") }
+        return directory
     }()
+
+    init(archive: URL) throws {
+        let compressed = try NSData(contentsOf: archive, options: [])
+        let data = try compressed.decompressed(using: .zlib)
+        self.init(tsv: String(decoding: data as Data, as: UTF8.self))
+    }
 
     let byID: [String: Instrument]
     private let index: [(item: Instrument, text: String)]

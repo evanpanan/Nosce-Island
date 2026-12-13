@@ -9,5 +9,3 @@ Unknown assets retain a neutral ticker placeholder. US stocks are resolved separ
 
 Bundled crypto: BTC, ETH, SOL, BNB, XRP, DOGE, ADA, AVAX, LINK, USDT, USDC.
 Bundled stocks: AAPL, TSLA, NVDA, MSFT, GOOGL/GOOG, AMZN, META.
-
-XMAX: unmodified official favicon downloaded from https://xmax.com/themes/simpleboot3/public/assets/images/favicon.png on 2026-11-07, with issuer identity confirmed on https://xmax.com/. The source PNG is bundled without recoloring.

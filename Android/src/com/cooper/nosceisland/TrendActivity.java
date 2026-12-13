@@ -82,6 +82,8 @@ public final class TrendActivity extends Activity {
     private int generation;
     private String id;
     private IslandUi ui;
+    private String chartSource;
+    private boolean replaceHistory;
     private TextView title, source, summary, amount, dailyChange, startDate, endDate, retry;
     private ScrollView scroll;
     private LinearLayout column, assetHeading, candleReadout, periods;
@@ -225,7 +227,7 @@ public final class TrendActivity extends Activity {
 
     private void readQuote() {
         MarketData.Quote latest = data.cachedQuotes(Collections.singletonList(id)).get(id);
-        if (quote != null && YahooEquities.SOURCE.equals(quote.stockSource)
+        if (quote != null && YahooEquities.publicSource(quote.stockSource)
                 && (latest == null || !latest.supersedes(quote))) latest = quote;
         boolean stale = latest != null && latest.stale();
         boolean priceChanged = quote == null || latest == null
@@ -241,7 +243,7 @@ public final class TrendActivity extends Activity {
     }
 
     private boolean syncTrade() {
-        if (history.isEmpty() || quoteStale || quote == null || !YahooEquities.SOURCE.equals(quote.stockSource)) return false;
+        if (history.isEmpty() || quoteStale || quote == null || !quote.stockSource.equals(chartSource)) return false;
         int index = history.size() - 1;
         MarketData.TrendPoint last = history.get(index);
         MarketData.TrendPoint next = YahooEquities.applying(last, quote, range);
@@ -260,7 +262,12 @@ public final class TrendActivity extends Activity {
                 quoteStale = incoming.stale();
                 if (history != null && plot.isShown()) plot.select(plot.selected);
             });
-        });
+        }, provider -> runOnUiThread(() -> {
+            if (!current(request)) return;
+            if (history != null && !provider.equals(chartSource)) replaceHistory = true;
+            chartSource = provider;
+            updateSource();
+        }));
     }
 
     private void refreshQuote() {
@@ -553,8 +560,12 @@ public final class TrendActivity extends Activity {
         badge = ui.coin(asset, 32);
         assetHeading.addView(badge, 0);
         title.setText(asset.symbol);
+        updateSource();
+    }
+
+    private void updateSource() {
         source.setText(PersonalEquities.supports(this, id) ? PersonalEquities.SOURCE + " · USD · ET"
-                : YahooEquities.supports(id) ? YahooEquities.SOURCE + (StockFeed.isHK(id) ? " · HKD · HKT" : " · USD · ET")
+                : YahooEquities.supports(id) ? (chartSource == null ? MarketData.source(id) : chartSource) + (StockFeed.isHK(id) ? " · HKD · HKT" : " · USD · ET")
                         + " · " + IslandLanguage.text(this, "可能延迟")
                 : MarketData.isBinance(id) ? "Binance Futures" : "Hyperliquid");
     }
@@ -695,6 +706,9 @@ public final class TrendActivity extends Activity {
 
     private void load(MarketData.TrendRange next) {
         range = next;
+        chartSource = null;
+        replaceHistory = false;
+        updateSource();
         reconnectingCandles = false;
         setDrawing(false);
         history = null;
@@ -761,8 +775,9 @@ public final class TrendActivity extends Activity {
                 reconnectingCandles = received.isEmpty();
                 if (!received.isEmpty()) {
                     TreeMap<Long, MarketData.TrendPoint> merged = new TreeMap<>();
-                    for (MarketData.TrendPoint point : history) merged.put(point.time, point);
-                    boolean updated = false;
+                    if (!replaceHistory) for (MarketData.TrendPoint point : history) merged.put(point.time, point);
+                    boolean updated = replaceHistory;
+                    replaceHistory = false;
                     for (MarketData.TrendPoint point : received) {
                         MarketData.TrendPoint previous = merged.get(point.time);
                         if (previous == null || previous.close != point.close || previous.open != point.open

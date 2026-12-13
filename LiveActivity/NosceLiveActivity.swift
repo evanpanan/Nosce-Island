@@ -131,7 +131,7 @@ private struct IslandAssetLogo: View {
     private var assetName: String? {
         let symbol = quote.symbol.uppercased()
         if quote.id.hasPrefix("stock:") {
-            let stocks = ["XMAX", "AAPL", "TSLA", "NVDA", "MSFT", "GOOG", "GOOGL", "AMZN", "META"]
+            let stocks = ["AAPL", "TSLA", "NVDA", "MSFT", "GOOG", "GOOGL", "AMZN", "META"]
             return stocks.contains(symbol) ? "Asset-" + (symbol == "GOOG" ? "GOOGL" : symbol) : nil
         }
         var base = symbol

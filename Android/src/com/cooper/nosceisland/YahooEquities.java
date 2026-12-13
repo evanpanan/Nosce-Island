@@ -58,27 +58,56 @@ final class YahooEquities {
         zone = ZoneId.of(hk ? "Asia/Hong_Kong" : "America/New_York");
     }
 
-    private JSONObject fetch(String parameters) throws IOException, JSONException {
-        HttpsURLConnection conn = (HttpsURLConnection) new URL("https://query1.finance.yahoo.com/v8/finance/chart/"
-                + ticker + "?" + parameters + "&includePrePost=false").openConnection();
-        conn.setConnectTimeout(5000);
-        conn.setReadTimeout(8000);
+    // A network may reject the entire Yahoo host. Avoid repeating that wait for
+    // every symbol and every refresh, but probe it again after the cooldown.
+    private static volatile long retryYahooAt;
+
+    static boolean publicSource(String source) {
+        return SOURCE.equals(source) || AlternateEquities.SOURCE.equals(source);
+    }
+
+    static String download(String url) throws IOException {
+        boolean yahoo = url.startsWith("https://query1.finance.yahoo.com/");
+        HttpsURLConnection conn = (HttpsURLConnection) new URL(url).openConnection();
+        conn.setConnectTimeout(3500);
+        conn.setReadTimeout(5000);
         conn.setUseCaches(false);
         conn.setInstanceFollowRedirects(false);
         conn.setRequestProperty("User-Agent", "NosceIsland/1.0");
         try {
-            if (conn.getResponseCode() != 200) throw new IOException("Quote unavailable");
+            int status = conn.getResponseCode();
+            if (status != 200) {
+                if (yahoo && (status == 403 || status == 429)) {
+                    retryYahooAt = android.os.SystemClock.elapsedRealtime() + 300_000;
+                }
+                throw new IOException("Quote HTTP " + status);
+            }
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                 StringBuilder body = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) body.append(line);
-                JSONObject row = new JSONObject(body.toString()).getJSONObject("chart").getJSONArray("result").getJSONObject(0);
-                JSONObject meta = row.getJSONObject("meta");
-                if (!ticker.equals(meta.optString("symbol")) || !currency.equals(meta.optString("currency"))
-                        || !zone.getId().equals(meta.optString("exchangeTimezoneName"))) throw new IOException("Wrong instrument");
-                return row;
+                char[] buffer = new char[8192];
+                int n;
+                while ((n = reader.read(buffer)) != -1) {
+                    if (body.length() + n > 2_000_000) throw new IOException("Oversized stock response");
+                    if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
+                    body.append(buffer, 0, n);
+                }
+                return body.toString();
             }
+        } catch (java.net.UnknownHostException | java.net.SocketTimeoutException failure) {
+            if (yahoo && !Thread.currentThread().isInterrupted()) retryYahooAt = android.os.SystemClock.elapsedRealtime() + 60_000;
+            throw failure;
         } finally { conn.disconnect(); }
+    }
+
+    private JSONObject fetch(String parameters) throws IOException, JSONException {
+        if (android.os.SystemClock.elapsedRealtime() < retryYahooAt) throw new IOException("Yahoo cooling down");
+        String body = download("https://query1.finance.yahoo.com/v8/finance/chart/"
+                + ticker + "?" + parameters + "&includePrePost=false");
+        JSONObject row = new JSONObject(body).getJSONObject("chart").getJSONArray("result").getJSONObject(0);
+        JSONObject meta = row.getJSONObject("meta");
+        if (!ticker.equals(meta.optString("symbol")) || !currency.equals(meta.optString("currency"))
+                || !zone.getId().equals(meta.optString("exchangeTimezoneName"))) throw new IOException("Wrong instrument");
+        return row;
     }
 
     private static JSONObject regular(JSONObject meta) {
@@ -109,7 +138,13 @@ final class YahooEquities {
         for (String id : ids) {
             pending.put(id, requests.submit(() -> {
                 YahooEquities stock = new YahooEquities(id);
-                return stock.quote(stock.fetch("interval=1d&range=5d"), true);
+                try {
+                    MarketData.Quote quote = stock.quote(stock.fetch("interval=1d&range=5d"), true);
+                    if (quote != null) return quote;
+                } catch (IOException | JSONException unavailable) {
+                    if (Thread.currentThread().isInterrupted()) throw unavailable;
+                }
+                return new AlternateEquities(id).snapshot();
             }));
         }
         Map<String, MarketData.Quote> result = new LinkedHashMap<>();
@@ -127,7 +162,8 @@ final class YahooEquities {
     }
 
     static List<MarketData.TrendPoint> history(Context context, String id, MarketData.TrendRange range,
-            java.util.function.Consumer<MarketData.Quote> onQuote) throws IOException, JSONException {
+            java.util.function.Consumer<MarketData.Quote> onQuote,
+            java.util.function.Consumer<String> onSource) throws IOException, JSONException {
         if (PersonalEquities.supports(context, id)) return PersonalEquities.history(context, id, range);
         YahooEquities stock = new YahooEquities(id);
         String parameters;
@@ -138,14 +174,23 @@ final class YahooEquities {
             case WEEK: parameters = "interval=1d&range=5y"; break;
             default: return Collections.emptyList();
         }
-        JSONObject row = stock.fetch(parameters);
-        MarketData.Quote latest = stock.quote(row, range == MarketData.TrendRange.DAY || range == MarketData.TrendRange.WEEK);
-        if (latest != null && !Thread.currentThread().isInterrupted()) onQuote.accept(latest);
-        return stock.points(row, range);
+        try {
+            JSONObject row = stock.fetch(parameters);
+            MarketData.Quote latest = stock.quote(row, range == MarketData.TrendRange.DAY || range == MarketData.TrendRange.WEEK);
+            List<MarketData.TrendPoint> bars = stock.points(row, range);
+            if (bars.size() >= 2) {
+                if (latest != null && !Thread.currentThread().isInterrupted()) onQuote.accept(latest);
+                onSource.accept(SOURCE);
+                return bars;
+            }
+        } catch (IOException | JSONException unavailable) {
+            if (Thread.currentThread().isInterrupted()) throw unavailable;
+        }
+        return new AlternateEquities(id).history(range, onQuote, onSource);
     }
 
     static MarketData.TrendPoint applying(MarketData.TrendPoint last, MarketData.Quote quote, MarketData.TrendRange range) {
-        if (quote == null || !SOURCE.equals(quote.stockSource) || quote.tradedAt > last.time
+        if (quote == null || !publicSource(quote.stockSource) || quote.tradedAt > last.time
                 || last.time - quote.tradedAt >= range.duration || quote.price == last.close) return last;
         return new MarketData.TrendPoint(last.time, last.open, Math.max(last.high, quote.price),
                 Math.min(last.low, quote.price), quote.price, last.volume);

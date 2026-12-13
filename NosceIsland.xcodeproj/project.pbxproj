@@ -24,7 +24,7 @@
         "C4186BA01A4000DA70000002" = { "isa" = "PBXBuildFile"; "fileRef" = "C4186BA01A4000DA70000001"; };
         "C4186BA01A4000DA70000003" = { "isa" = "PBXBuildFile"; "fileRef" = "C4186BA01A4000DA70000001"; };
 		"A170CA100000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "Shared/IslandLanguage.swift"; "sourceTree" = "<group>"; };
-		"A170CA100000000000000009" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "text"; "path" = "Shared/us_listings.tsv"; "sourceTree" = "<group>"; };
+		"A170CA100000000000000009" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "file"; "path" = "Shared/us_listings.deflate"; "sourceTree" = "<group>"; };
 		"A170CA10000000000000000A" = { "isa" = "PBXBuildFile"; "fileRef" = "A170CA100000000000000009"; };
 		"A170CA10000000000000000B" = { "isa" = "PBXBuildFile"; "fileRef" = "A170CA100000000000000009"; };
 		"A170CA10000000000000000C" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "text.html"; "path" = "public/stock.html"; "sourceTree" = "<group>"; };

@@ -223,7 +223,10 @@ final class MarketData {
         }
 
         long freshnessRemainingMs() {
-            long reference = closed ? receivedAt : Math.min(receivedAt, tradedAt + delay * 1000L);
+            // Tencent flags delayed data without an exact lag. Allow a bounded
+            // trade lag, but still expire failed polls after the normal 90 s.
+            long allowance = AlternateEquities.SOURCE.equals(stockSource) ? 20 * 60_000L : delay * 1000L;
+            long reference = closed ? receivedAt : Math.min(receivedAt, tradedAt + allowance);
             return reference + STALE_AFTER_MS - System.currentTimeMillis();
         }
 
@@ -232,6 +235,9 @@ final class MarketData {
         }
 
         boolean supersedes(long received, long traded, String source, int priorDelay) {
+            if (YahooEquities.publicSource(stockSource) && YahooEquities.publicSource(source)) {
+                return tradedAt > traded || (tradedAt == traded && receivedAt >= received);
+            }
             if (!stockSource.equals(source) || delay != priorDelay) return receivedAt > received;
             return receivedAt >= received && tradedAt >= traded;
         }
@@ -241,7 +247,8 @@ final class MarketData {
                 String duration = delay % 60 == 0 ? delay / 60 + "m" : delay + "s";
                 return IslandLanguage.text(context, "延迟 ") + duration;
             }
-            return closed ? IslandLanguage.text(context, "休市") : "";
+            if (closed) return IslandLanguage.text(context, "休市");
+            return AlternateEquities.SOURCE.equals(stockSource) ? IslandLanguage.text(context, "可能延迟") : "";
         }
 
         String stockChange(Context context) {
@@ -383,7 +390,7 @@ final class MarketData {
             double change = entry.optDouble("change", Double.NaN);
             long receivedAt = entry.optLong("receivedAt", 0);
             if (YahooEquities.supports(id) && !entry.optBoolean("personalIEX")
-                    && !YahooEquities.SOURCE.equals(entry.optString("stockSource"))) continue;
+                    && !YahooEquities.publicSource(entry.optString("stockSource"))) continue;
             if (positive(price) && receivedAt > 0) {
                 double movement = entry.optDouble("movement", Double.NaN);
                 result.put(id, new Quote(price, Double.isFinite(change) ? change : null,
@@ -597,7 +604,7 @@ final class MarketData {
     static String source(String id) { return StockFeed.isStock(id) ? StockFeed.exchange(id) : isBinance(id) ? "Binance Futures" : "Hyperliquid"; }
 
     void acceptStockQuote(String id, Quote quote) throws JSONException {
-        if (YahooEquities.SOURCE.equals(quote.stockSource) && watchlist().contains(id)) {
+        if (YahooEquities.publicSource(quote.stockSource) && watchlist().contains(id)) {
             saveQuotes(Collections.singletonMap(id, quote));
         }
     }

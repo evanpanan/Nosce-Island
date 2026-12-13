@@ -19,15 +19,22 @@ final class StockFeed {
     // SEC metadata is independent of installation registration and quote availability.
     static Map<String, String> directory(android.content.Context context) {
         Map<String, String> names = new LinkedHashMap<>();
-        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
-                context.getResources().openRawResource(R.raw.us_listings), java.nio.charset.StandardCharsets.UTF_8))) {
+        java.util.zip.Inflater inflater = new java.util.zip.Inflater(true);
+        try (java.io.InputStream input = context.getResources().openRawResource(R.raw.us_listings);
+             java.util.zip.InflaterInputStream stream = new java.util.zip.InflaterInputStream(input, inflater);
+             java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
+                     stream, java.nio.charset.StandardCharsets.UTF_8))) {
             String row;
             while ((row = reader.readLine()) != null) {
                 String[] fields = row.split("\t", 3);
                 if (fields.length == 3 && ("NASDAQ".equals(fields[1]) || "NYSE".equals(fields[1])))
                     names.put("stock:" + fields[1] + ":" + fields[0], fields[2]);
             }
-        } catch (IOException ignored) { }
+        } catch (IOException ignored) {
+            names.clear();
+        } finally {
+            inflater.end();
+        }
         return names;
     }
 

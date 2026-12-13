@@ -176,7 +176,8 @@ public final class WatchWidget extends AppWidgetProvider {
                     detailed ? R.layout.watch_widget_detail : R.layout.watch_widget);
             bindQuote(view, id, detailed);
             if (detailed) {
-                String source = id == null ? "" : size == Size.LARGE
+                String source = id == null ? "" : quote != null && YahooEquities.publicSource(quote.stockSource)
+                        ? quote.stockSource : size == Size.LARGE
                         ? new MarketData.Asset(id).label(context) : MarketData.source(id);
                 view.setTextViewText(R.id.widget_source, source);
                 view.setViewVisibility(R.id.widget_source, id == null ? View.GONE : View.VISIBLE);
