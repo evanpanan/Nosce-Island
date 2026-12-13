@@ -75,3 +75,28 @@ def test_market_permission_is_independent(tmp_path):
         h={'Authorization':'Bearer '+token}
         page=c.get('/v1/catalog',headers=h).json();assert all(x['market']=='US' for x in page['instruments'])
         assert c.post('/v1/quotes',headers=h,json={'symbols':['stock:HKEX:0700']}).status_code==422
+
+
+def test_mobile_stock_pages_and_delayed_widget(tmp_path):
+    app,store,hub,token,calls=setup(tmp_path)
+    with TestClient(app,base_url='https://api.test') as c:
+        h={'Authorization':'Bearer '+token}
+        path='/v1/catalog?stock_ids=true&limit=2'
+        assert c.get(path).status_code==401
+        first=c.get(path,headers=h).json()
+        assert first['stocksEnabled'] and first['nextOffset']==2
+        second=c.get(path+'&offset=2',headers=h).json()
+        assert first['stockIds']+second['stockIds']==['stock:HKEX:0700','stock:NASDAQ:AAPL','stock:NYSE:IBM']
+        assert second['nextOffset'] is None
+        for key, currency, delay in [('stock:NASDAQ:AAPL','USD',0),('stock:HKEX:0700','HKD',900)]:
+            ids={'symbols':[key]}
+            grant=c.post('/v1/widget-access',headers=h,json=ids).json()
+            widget={'Authorization':'Bearer '+grant['token']}
+            snapshot=c.post('/v1/widget/quotes',headers=widget,json=ids).json()['quotes'][0]
+            assert snapshot==c.post('/v1/quotes',headers=h,json=ids).json()['quotes'][0]
+            assert snapshot['currency']==currency and snapshot['delaySeconds']==delay
+            assert c.post('/v1/widget/quotes',headers=widget,json={'symbols':['stock:NYSE:IBM']}).status_code==403
+        app.state.runtime.base=replace(hub.settings,td_display_rights=False)
+        assert c.post('/v1/widget/quotes',headers=widget,json=ids).status_code==403
+        assert c.post('/v1/widget-access',headers=h,json=ids).status_code==503
+        assert c.get(path,headers=h).json()['stockIds']==[]

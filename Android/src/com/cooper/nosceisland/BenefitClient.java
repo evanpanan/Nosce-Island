@@ -78,7 +78,7 @@ final class BenefitClient {
         return result;
     }
 
-    private JSONObject call(String path, String method, JSONObject body) throws IOException, JSONException {
+    JSONObject call(String path, String method, JSONObject body) throws IOException, JSONException {
         String token = preferences.getString(TOKEN, null);
         if (token == null) {
             token = request("/v1/installations", "POST", null, null).getString("token");

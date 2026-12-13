@@ -106,6 +106,11 @@ final class MarketData {
 
         Asset(String id) {
             this.id = id;
+            if (StockFeed.isStock(id)) {
+                symbol = id.substring(id.lastIndexOf(':') + 1);
+                venue = StockFeed.exchange(id);
+                return;
+            }
             int colon = id.indexOf(':');
             String ticker = colon < 0 ? id : id.substring(colon + 1);
             symbol = isBinance(id) && ticker.endsWith("USDT") ? ticker.substring(0, ticker.length() - 4) : ticker;
@@ -113,6 +118,7 @@ final class MarketData {
         }
 
         String label(Context context) {
+            if (StockFeed.isStock(id)) return venue + (StockFeed.isHK(id) ? " · HKD" : " · USD");
             if (isBinance(id)) return "Binance Futures · " + id.substring(3);
             return venue.isEmpty() ? IslandLanguage.text(context, "Hyperliquid · 永续合约") : id + IslandLanguage.text(context, " · HIP-3 合约");
         }
@@ -194,18 +200,43 @@ final class MarketData {
     static final class Quote {
         final double price;
         final Double change, movement;
-        final long receivedAt;
+        final long receivedAt, tradedAt;
+        final int delay;
+        final boolean closed;
 
         Quote(double price, Double change, long receivedAt) { this(price, change, null, receivedAt); }
 
         Quote(double price, Double change, Double movement, long receivedAt) {
+            this(price, change, movement, receivedAt, receivedAt, 0, false);
+        }
+
+        Quote(double price, Double change, Double movement, long receivedAt, long tradedAt, int delay, boolean closed) {
+            this.tradedAt = tradedAt;
+            this.delay = delay;
+            this.closed = closed;
             this.price = price;
             this.movement = movement;
             this.change = change;
             this.receivedAt = receivedAt;
         }
 
-        long freshnessRemainingMs() { return receivedAt + STALE_AFTER_MS - System.currentTimeMillis(); }
+        long freshnessRemainingMs() {
+            long reference = closed ? receivedAt : Math.min(receivedAt, tradedAt + delay * 1000L);
+            return reference + STALE_AFTER_MS - System.currentTimeMillis();
+        }
+
+        String stockNote(Context context) {
+            if (delay > 0) {
+                String duration = delay % 60 == 0 ? delay / 60 + "m" : delay + "s";
+                return IslandLanguage.text(context, "延迟 ") + duration;
+            }
+            return closed ? IslandLanguage.text(context, "休市") : "";
+        }
+
+        String stockChange(Context context) {
+            String note = stockNote(context);
+            return (note.isEmpty() ? "" : note + " ") + percentageLabel();
+        }
 
         boolean stale() { return freshnessRemainingMs() <= 0; }
 
@@ -216,6 +247,7 @@ final class MarketData {
 
         String priceLabel(String id) {
             String amount = amountLabel();
+            if (StockFeed.isHK(id)) return "HK$" + amount;
             if (!isBinance(id)) return "$" + amount;
             return amount + (id.matches("bn:HK[0-9]+USDT") ? " HKD" : " USDT");
         }
@@ -229,8 +261,8 @@ final class MarketData {
         }
 
         String timeLabel() {
-            String pattern = System.currentTimeMillis() - receivedAt >= 86_400_000L ? "MM-dd HH:mm:ss" : "HH:mm:ss";
-            return new SimpleDateFormat(pattern, Locale.getDefault()).format(new Date(receivedAt));
+            String pattern = System.currentTimeMillis() - tradedAt >= 86_400_000L ? "MM-dd HH:mm:ss" : "HH:mm:ss";
+            return new SimpleDateFormat(pattern, Locale.getDefault()).format(new Date(tradedAt));
         }
     }
 
@@ -341,7 +373,8 @@ final class MarketData {
             if (positive(price) && receivedAt > 0) {
                 double movement = entry.optDouble("movement", Double.NaN);
                 result.put(id, new Quote(price, Double.isFinite(change) ? change : null,
-                        Double.isFinite(movement) ? movement : null, receivedAt));
+                        Double.isFinite(movement) ? movement : null, receivedAt,
+                        entry.optLong("tradedAt", receivedAt), entry.optInt("delay"), entry.optBoolean("closed")));
             }
         }
         return result;
@@ -352,7 +385,7 @@ final class MarketData {
         Set<String> requested = new LinkedHashSet<>(ids);
         Set<String> venues = new LinkedHashSet<>();
         Set<String> updated = new LinkedHashSet<>();
-        for (String id : ids) if (!isBinance(id)) venues.add(new Asset(id).venue);
+        for (String id : ids) if (!isBinance(id) && !StockFeed.isStock(id)) venues.add(new Asset(id).venue);
         for (String venue : venues) {
             try {
                 JSONArray snapshot = new JSONArray(request(new JSONObject().put("type", "metaAndAssetCtxs").put("dex", venue)));
@@ -407,6 +440,27 @@ final class MarketData {
                 saveQuotes(quotes);
                 updated.addAll(quotes.keySet());
             } catch (JSONException ignored) { }
+        }
+        List<String> stocks = new ArrayList<>();
+        for (String id : requested) if (StockFeed.isStock(id)) stocks.add(id);
+        if (!stocks.isEmpty()) {
+            StockFeed feed = new StockFeed(new BenefitClient(app));
+            Map<String, Quote> saved = cachedQuotes(stocks);
+            stocks.removeIf(id -> {
+                Quote quote = saved.get(id);
+                if (quote == null || quote.stale() || System.currentTimeMillis() - quote.receivedAt >= 15_000) return false;
+                updated.add(id);
+                return true;
+            });
+            for (int start = 0; start < stocks.size(); start += 8) {
+                try {
+                    Map<String, Quote> result = feed.quotes(stocks.subList(start, Math.min(start + 8, stocks.size())));
+                    saveQuotes(result);
+                    updated.addAll(result.keySet());
+                } catch (BenefitClient.Failure error) {
+                    if (error.status != 422) break;
+                } catch (IOException | JSONException ignored) { break; }
+            }
         }
         return updated;
     }
@@ -502,7 +556,7 @@ final class MarketData {
 
     static boolean isBinance(String id) { return id.startsWith("bn:"); }
 
-    static String source(String id) { return isBinance(id) ? "Binance Futures" : "Hyperliquid"; }
+    static String source(String id) { return StockFeed.isStock(id) ? StockFeed.exchange(id) : isBinance(id) ? "Binance Futures" : "Hyperliquid"; }
 
     private void saveQuotes(Map<String, Quote> quotes) throws JSONException {
         if (quotes.isEmpty()) return;
@@ -512,8 +566,11 @@ final class MarketData {
             for (String id : watchlist()) {
                 Quote quote = quotes.get(id);
                 JSONObject original = store.optJSONObject(id);
-                if (quote != null && (original == null || original.optLong("receivedAt") <= quote.receivedAt)) {
+                if (quote != null && (original == null || (original.optLong("receivedAt") <= quote.receivedAt
+                        && original.optLong("tradedAt") <= quote.tradedAt))) {
                     JSONObject entry = new JSONObject().put("price", quote.price).put("receivedAt", quote.receivedAt);
+                    if (StockFeed.isStock(id)) entry.put("tradedAt", quote.tradedAt)
+                            .put("delay", quote.delay).put("closed", quote.closed);
                     if (quote.change != null) entry.put("change", quote.change);
                     if (original != null && quote.receivedAt - original.optLong("receivedAt") < STALE_AFTER_MS) {
                         double prior = original.optDouble("price", Double.NaN);

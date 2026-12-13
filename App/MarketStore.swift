@@ -381,16 +381,17 @@ import WidgetKit
                 }
 
                 let retained = self.catalog.filter { $0.id.hasPrefix("hl:") || $0.id.hasPrefix("bn:") }
-                self.catalog = items + retained.filter { item in !items.contains(where: { $0.id == item.id }) }
+                let ids = Set(items.map(\.id))
+                self.catalog = items + retained.filter { !ids.contains($0.id) }
                 self.catalogNotice = nil
                 if let data = try? JSONEncoder().encode(self.catalog) { UserDefaults.standard.set(data, forKey: "serverCatalogV1") }
                 await self.reloadPublicCatalog()
-            } catch { self.stockNotice = tr("美股服务连接失败，请确认后台已部署并测试 Alpaca 连接。", "The US stock service could not connect. Check deployment and test Alpaca in admin services."); await self.reloadPublicCatalog() }
+            } catch { self.stockNotice = tr("股票行情暂不可用", "Stock quotes unavailable"); await self.reloadPublicCatalog() }
         }
     }
     private func reloadPublicCatalog() async {
         // Discover independent sources separately; a blocked Binance endpoint must not hide Hyperliquid.
-        var items = catalog.filter { $0.id.hasPrefix("hl:") || $0.id.hasPrefix("bn:") || (stocksEnabled && $0.id.hasPrefix("stock:")) }
+        var items = catalog.filter { $0.id.hasPrefix("hl:") || $0.id.hasPrefix("bn:") || $0.id.hasPrefix("stock:") }
         var failed = 0
         func persist() {
             catalog = items.sorted { $0.id < $1.id }

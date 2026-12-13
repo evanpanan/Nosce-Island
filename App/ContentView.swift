@@ -248,8 +248,8 @@ struct ContentView: View {
                 TimelineView(.explicit([Date.distantPast] + (quote.map { [$0.staleAt] } ?? []))) { _ in
                     let health = QuoteHealth(quote: quote, at: Date(),
                                              reconnecting: store.errors[item.id] != nil)
-                    if health != .current {
-                        Text(health.label).font(.caption2.weight(.medium))
+                    if health != .current || quote?.delayLabel != nil {
+                        Text([health == .current ? nil : health.label, quote?.delayLabel].compactMap { $0 }.joined(separator: " · ")).font(.caption2.weight(.medium))
                             .foregroundStyle(MarketPalette.muted).lineLimit(1)
                     }
                 }
@@ -288,7 +288,7 @@ struct ContentView: View {
     private func quoteNotes(_ quote: IslandQuote) -> String {
         var notes: [String] = []
         if quote.marketState == "closed" { notes.append(tr("休市", "Market closed")) }
-        if quote.delaySeconds > 0 { notes.append(tr("延迟 ", "Delayed ") + "\(quote.delaySeconds)s") }
+        if let delay = quote.delayLabel { notes.append(delay) }
         return notes.joined(separator: " · ")
     }
     private var instruments: some View {
@@ -331,10 +331,11 @@ struct ContentView: View {
         filterMarkets()
         if !Task.isCancelled { checkedRankings = true }
     }
+    private var stockMarket: Bool { market == "US" || market == "HK" }
     private var marketPickerSection: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
-                ForEach(["All", "Crypto", "Contracts", "US"], id: \.self) { key in
+                ForEach(["All", "Crypto", "Contracts", "US", "HK"], id: \.self) { key in
                     let active = market == key
                     Button { market = key } label: {
                         Text(marketLabel(key)).font(.subheadline.weight(.semibold)).lineLimit(1)
@@ -347,26 +348,28 @@ struct ContentView: View {
                     .accessibilityAddTraits(active ? .isSelected : [])
                 }
             }
-            HStack(spacing: 14) {
-                ForEach(MarketSort.allCases) { sort in
-                    let active = marketSort == sort
-                    Button { marketSort = sort } label: {
-                        Text(sort.label).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                            .foregroundStyle(active ? MarketPalette.ink : MarketPalette.muted)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .overlay(alignment: .bottom) {
-                                if active { Capsule().fill(MarketPalette.accent).frame(height: 3) }
-                            }
-                            .contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
-                }
-                Spacer(minLength: 0)
-                if marketSort == .marketCap {
-                    let source = tr("加密市值来源 · CoinLore", "Crypto market caps · CoinLore")
-                    ViewThatFits(in: .horizontal) {
-                        Text(source).fixedSize()
-                        Text("CoinLore").lineLimit(1).minimumScaleFactor(0.75)
-                    }.font(.caption2).foregroundStyle(MarketPalette.muted).accessibilityLabel(source)
+            if !stockMarket {
+                HStack(spacing: 14) {
+                    ForEach(MarketSort.allCases) { sort in
+                        let active = marketSort == sort
+                        Button { marketSort = sort } label: {
+                            Text(sort.label).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                                .foregroundStyle(active ? MarketPalette.ink : MarketPalette.muted)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .overlay(alignment: .bottom) {
+                                    if active { Capsule().fill(MarketPalette.accent).frame(height: 3) }
+                                }
+                                .contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+                    }
+                    Spacer(minLength: 0)
+                    if marketSort == .marketCap {
+                        let source = tr("加密市值来源 · CoinLore", "Crypto market caps · CoinLore")
+                        ViewThatFits(in: .horizontal) {
+                            Text(source).fixedSize()
+                            Text("CoinLore").lineLimit(1).minimumScaleFactor(0.75)
+                        }.font(.caption2).foregroundStyle(MarketPalette.muted).accessibilityLabel(source)
+                    }
                 }
             }
         }
@@ -378,21 +381,18 @@ struct ContentView: View {
         switch key {
         case "Crypto": return tr("加密", "Crypto")
         case "Contracts": return tr("合约", "Perps")
-        case "US": return tr("美股", "US")
+        case "US": return IslandLanguage.code == "zh" ? "美股" : "US"
+        case "HK": return IslandLanguage.code == "zh" ? "港股" : "HK"
         case "All": return tr("全部", "All")
         default: return key
         }
     }
-    private var stockMarketIsEmpty: Bool { market == "US" && store.stockNotice == nil && !store.catalog.contains { $0.market == market } }
+    private var stockMarketIsEmpty: Bool { stockMarket && !store.catalogLoading && !store.catalog.contains { $0.market == market } }
     @ViewBuilder private var catalogStatusSection: some View {
-        if store.catalogNotice != nil || (market == "US" && store.stockNotice != nil) || stockMarketIsEmpty {
+        if store.catalogNotice != nil || stockMarketIsEmpty {
             Section {
                 if let notice = store.catalogNotice { Text(notice).font(.caption).foregroundStyle(.secondary) }
-                if market == "US", store.stockNotice != nil {
-                    Text(tr("美股个人测试暂不可用", "Personal US testing unavailable")).font(.subheadline).foregroundStyle(.secondary)
-                    NavigationLink(tr("查看测试设置", "View test settings")) { personalTesting }
-                }
-                if stockMarketIsEmpty { Text(tr("美股暂不可用", "US stocks unavailable")).foregroundStyle(.secondary) }
+                if stockMarketIsEmpty { Text(tr("股票行情暂不可用", "Stock quotes unavailable")).foregroundStyle(.secondary) }
                 if !store.catalogLoading { Button(tr("重新加载", "Reload")) { store.reloadCatalog() } }
             }
         }
@@ -441,23 +441,23 @@ struct ContentView: View {
     }
     // Keep ranking work off the live quote path.
     private func filterMarkets() {
-        guard rankings.hasValues(for: marketSort) else { marketMatches = []; return }
+        guard stockMarket || rankings.hasValues(for: marketSort) else { marketMatches = []; return }
         let filtered = store.catalog.filter { item in
             guard market == "All" || item.market == market else { return false }
-            return search.isEmpty || [item.id, item.symbol, item.name].joined(separator: " ").localizedCaseInsensitiveContains(search)
+            return item.matchesMarketSearch(search)
         }
-        marketMatches = rankings.ordered(filtered, by: marketSort)
+        marketMatches = stockMarket ? filtered.sorted { $0.symbol < $1.symbol } : rankings.ordered(filtered, by: marketSort)
     }
     private var availableAssetsSection: some View {
         Section {
-            if !rankings.hasValues(for: marketSort) {
+            if !stockMarket && !rankings.hasValues(for: marketSort) {
                 if checkingRankings || !checkedRankings {
                     ProgressView(tr("正在加载排名…", "Loading rankings…"))
                 } else {
                     Text(tr("排名暂不可用", "Rankings are temporarily unavailable")).foregroundStyle(.secondary)
                     Button(tr("重试", "Retry")) { Task { await refreshRankings(force: true) } }
                 }
-            } else if marketMatches.isEmpty {
+            } else if marketMatches.isEmpty && !stockMarketIsEmpty {
                 if store.catalogLoading { ProgressView(tr("更新列表…", "Updating markets…")) }
                 else { emptySearchHint }
             } else {
@@ -499,7 +499,7 @@ struct ContentView: View {
                     Text(assetDescription(item)).font(.caption).foregroundStyle(MarketPalette.muted).lineLimit(2)
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 if !saved {
-                    Text(rankings.label(for: item, by: marketSort))
+                    Text(item.id.hasPrefix("stock:") ? item.currency : rankings.label(for: item, by: marketSort))
                         .font(.subheadline.weight(.medium).monospacedDigit()).foregroundStyle(MarketPalette.ink)
                         .lineLimit(1).minimumScaleFactor(0.75).multilineTextAlignment(.trailing)
                 }

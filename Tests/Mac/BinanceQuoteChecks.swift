@@ -38,6 +38,10 @@ import Foundation
         precondition(!PublicMarketFeed.needsBinanceMarkSnapshot(quote("100"), at: now))
         precondition(!PublicMarketFeed.needsBinanceMarkSnapshot(quote("100"), at: now.addingTimeInterval(9)))
         precondition(PublicMarketFeed.needsBinanceMarkSnapshot(quote("100"), at: now.addingTimeInterval(10)))
+        let tencent = Instrument(publicID: "stock:HKEX:0700", symbol: "0700", market: "HK",
+                                 currency: "HKD", provider: "twelvedata")
+        precondition(["700", "0700", "00700", "0700.hk"].allSatisfy(tencent.matchesMarketSearch))
+        precondition(!tencent.matchesMarketSearch("AAPL"))
         let bitcoin = Instrument(id: "hl:BTC")
         let stock = Instrument(publicID: "stock:NYSE:TEST", symbol: "TEST", market: "US",
                                currency: "USD", provider: "alpaca")

@@ -37,7 +37,7 @@ def mount_widget_routes(app,settings,store,stocks,authenticate,personal_allowed)
     @app.post('/v1/widget-access')
     async def issue(value:StockQuoteRequest,authorization:str|None=Header(default=None)):
         install=authenticate(authorization)
-        if not settings.alpaca_enabled:raise HTTPException(503,'Personal IEX data is not configured')
+        if not stocks.exchanges():raise HTTPException(503,'Stock data is not configured')
         if not personal_allowed(install):raise HTTPException(403,'Personal test user required')
         if not store.limit('widget-issue:'+install,12,3600):raise HTTPException(429,'Widget registration rate exceeded')
         catalog=await stocks.catalog()
@@ -45,7 +45,8 @@ def mount_widget_routes(app,settings,store,stocks,authenticate,personal_allowed)
         enforce_count(store,install,value.symbols,'widget')
         token=install+'.'+secrets.token_urlsafe(32)
         expires=int(now()+7*86400)
-        store.put_cache('widget-access:'+install,{'digest':store.digest(token),'symbols':value.symbols,'expires':expires})
+        store.put_cache('widget-access:'+install,{'digest':store.digest(token),'symbols':value.symbols,'expires':expires,
+            'provider':'alpaca' if settings.alpaca_enabled else 'twelvedata'})
         return {'token':token,'symbols':value.symbols,'expiresAt':expires}
 
     @app.post('/v1/widget/quotes')
@@ -59,8 +60,10 @@ def mount_widget_routes(app,settings,store,stocks,authenticate,personal_allowed)
         if not grant or grant.get('expires',0)<=now() or not secrets.compare_digest(grant.get('digest',''),store.digest(token)):
             raise HTTPException(401,'Widget access expired')
         owner=store.user(install)
-        if not owner or owner['deleted'] or not settings.alpaca_enabled or not personal_allowed(install):
-            raise HTTPException(403,'Personal widget access revoked')
+        provider='alpaca' if settings.alpaca_enabled else 'twelvedata'
+        if (not owner or owner['deleted'] or not stocks.exchanges() or not personal_allowed(install)
+                or grant.get('provider','alpaca') != provider):
+            raise HTTPException(403,'Stock widget access revoked')
         if not set(value.symbols).issubset(set(grant['symbols'])):raise HTTPException(403,'Widget symbol outside granted scope')
         enforce_count(store,install,value.symbols,'widget')
         if not store.limit('widget-read:'+install,30):raise HTTPException(429,'Widget request rate exceeded')

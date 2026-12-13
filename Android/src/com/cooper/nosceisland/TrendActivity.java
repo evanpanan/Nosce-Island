@@ -122,6 +122,10 @@ public final class TrendActivity extends Activity {
             finish();
             return;
         }
+        if (StockFeed.isStock(id)) {
+            showStockSnapshot();
+            return;
+        }
         readChartPreferences();
         if (state != null) range = readRange(state.getString("range",
                 state.getBoolean("week") ? "FOUR_HOURS" : range.name()));
@@ -131,11 +135,44 @@ public final class TrendActivity extends Activity {
         load(range);
     }
 
+    private void showStockSnapshot() {
+        MarketData.Asset asset = new MarketData.Asset(id);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(asset.symbol + " · " + asset.label(this))
+                .setMessage(IslandLanguage.text(this, "正在连接"))
+                .setPositiveButton(android.R.string.ok, null)
+                .setOnDismissListener(ignored -> finish()).show();
+        MarketData.Quote cached = data.cachedQuotes(Collections.singletonList(id)).get(id);
+        if (cached != null) dialog.setMessage(stockText(cached));
+        worker.execute(() -> {
+            try {
+                MarketData.Quote latest = new StockFeed(new BenefitClient(this)).quotes(Collections.singletonList(id)).get(id);
+                if (latest != null && (cached == null || latest.tradedAt >= cached.tradedAt)) {
+                    handler.post(() -> { if (dialog.isShowing()) dialog.setMessage(stockText(latest)); });
+                    return;
+                }
+            } catch (java.io.IOException | org.json.JSONException ignored) { }
+            if (cached == null) handler.post(() -> {
+                if (dialog.isShowing()) dialog.setMessage(IslandLanguage.text(this, "股票行情暂不可用"));
+            });
+        });
+    }
+
+    private String stockText(MarketData.Quote value) {
+        return value.priceLabel(id) + "   " + value.stockChange(this) + "\n"
+                + dates.format(new Date(value.tradedAt))
+                + (value.stale() ? " · " + IslandLanguage.text(this, "数据暂未更新") : "");
+    }
+
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         String next = intent.getStringExtra(ASSET);
         if (next == null || next.isEmpty() || next.equals(id)) return;
         setIntent(intent);
+        if (StockFeed.isStock(id) || StockFeed.isStock(next)) {
+            recreate();
+            return;
+        }
         id = next;
         quote = null;
         quoteStale = false;
@@ -854,7 +891,7 @@ public final class TrendActivity extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
-        out.putString("range", range.name());
+        if (range != null) out.putString("range", range.name());
         super.onSaveInstanceState(out);
     }
 

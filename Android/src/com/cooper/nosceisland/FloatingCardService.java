@@ -173,7 +173,7 @@ public final class FloatingCardService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.island_mark)
                 .setContentTitle(IslandLanguage.text(this, "Nosce Island 悬浮卡片"))
-                .setContentText(IslandLanguage.text(this, "显示自选行情的标记价"))
+                .setContentText(IslandLanguage.text(this, "自选"))
                 .setContentIntent(open).addAction(R.drawable.island_mark, IslandLanguage.text(this, "关闭悬浮卡片"), close)
                 .setOngoing(true).setOnlyAlertOnce(true).build();
     }
@@ -395,9 +395,10 @@ public final class FloatingCardService extends Service {
                 continue;
             }
             MarketData.Quote quote = quotes.get(row.id);
-            row.amount.setText(quote == null ? "—" : quote.amountLabel());
+            row.amount.setText(quote == null ? "—" : StockFeed.isStock(row.id) ? quote.priceLabel(row.id) : quote.amountLabel());
             String status = MarketData.quoteStatus(this, quote, offline);
-            String delta = status != null ? status : quote.percentageLabel();
+            String delta = status != null ? status : StockFeed.isStock(row.id) && !quote.stockNote(this).isEmpty()
+                    ? quote.stockNote(this) : quote.percentageLabel();
             if (!delta.contentEquals(row.change.getText())) row.change.setText(delta);
             Double amountChange = quote == null ? null : quote.movement;
             row.amount.setTextColor(DisplayOptions.changeColor(this, amountChange, true, INK));

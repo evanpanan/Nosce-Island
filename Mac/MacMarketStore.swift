@@ -263,7 +263,10 @@ import ServiceManagement
             guard !Task.isCancelled else { return }
             self.publishCatalog(merged)
             do {
-                let (items, _) = try await self.api.catalog()
+                let (items, enabled) = try await self.api.catalog()
+                if !enabled || items.contains(where: { $0.id.hasPrefix("stock:") }) {
+                    merged = merged.filter { !$0.key.hasPrefix("stock:") }
+                }
                 for item in items { merged[item.id] = item }
                 switch self.api.stockStatus {
                 case "restricted": self.stockNotice = tr("这台 Mac 尚未获得美股个人测试权限。请在设置中复制用户编号并在后台授权。", "This Mac is not authorized for personal US testing. Copy its user ID in Settings and authorize it in admin.")

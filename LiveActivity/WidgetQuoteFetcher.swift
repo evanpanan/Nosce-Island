@@ -36,7 +36,10 @@ enum WidgetQuoteFetcher {
             request.setValue("Bearer " + access.token, forHTTPHeaderField: "Authorization")
             request.cachePolicy = .reloadIgnoringLocalCacheData; request.timeoutInterval = 12
             let result = try JSONDecoder().decode(StockFrame.self, from: try await data(request, session: session))
-            return result.quotes.filter { ids.contains($0.id) && $0.source == "Alpaca · IEX" }
+            return result.quotes.filter { quote in
+                quote.basis == "last" && ids.contains(quote.id) &&
+                    items.contains { $0.id == quote.id && $0.currency == quote.currency && $0.symbol == quote.symbol }
+            }
         } catch { return [] }
     }
     private static func data(_ request: URLRequest, session: URLSession) async throws -> Data {

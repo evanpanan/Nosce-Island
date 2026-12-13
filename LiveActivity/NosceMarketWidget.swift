@@ -98,7 +98,7 @@ struct MarketWidgetView: View {
                         Text(quote.changeWithPeriod).foregroundStyle(changeColor(quote))
                         Text(sourceSummary(quote)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                     }.font(.caption2)
-                    if quote.source == "Alpaca · IEX" {
+                    if quote.basis == "last" {
                         Text(tr("最近成交 ", "Last trade ") + quote.updatedAt.formatted(date: .omitted, time: .shortened))
                             .font(.system(size: 9)).foregroundStyle(.secondary)
                     }
@@ -157,7 +157,7 @@ struct MarketWidgetView: View {
 
     private func sourceSummary(_ quote: IslandQuote) -> String {
         if quote.source == "Alpaca · IEX" { return "IEX" }
-        if quote.basis == "last" { return quote.currency }
+        if quote.basis == "last" { return quote.delayLabel ?? quote.currency }
         let source = quote.source == "Hyperliquid" ? "HL" : "Binance"
         return source + " · " + tr("标记价", "Mark")
     }

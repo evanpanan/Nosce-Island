@@ -91,7 +91,7 @@ import AppKit
             let amount = quote.price.formatted(.number.locale(Locale(identifier: "en_US")).precision(.fractionLength(quote.price < 1 ? 4 : 2)))
             price = (quote.currency == "USD" ? "$" : quote.currency == "HKD" ? "HK$" : "") + amount + (quote.currency == "USDT" ? " USDT" : "")
         }
-        return item.symbol + " " + price + marker
+        return item.symbol + " " + price + (quote.delayLabel.map { " · " + $0 } ?? "") + marker
     }
 }
 

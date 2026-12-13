@@ -29,6 +29,8 @@ def stock_quote(instrument, payload, timestamp):
     quote_time = finite(payload["timestamp"])
     if quote_time <= 0 or quote_time > timestamp + 5:
         raise ValueError("Invalid upstream quote timestamp")
+    if instrument.delay_seconds > 0 and quote_time > timestamp - instrument.delay_seconds:
+        raise ValueError("Stock quote is newer than the permitted delay")
     previous = finite(payload["previous_close"]) if payload.get("previous_close") is not None else None
     state = "closed" if payload.get("is_market_open") is False else "open" if payload.get("is_market_open") is True else "unknown"
     return Quote(id=instrument.id, symbol=instrument.symbol, price=price,

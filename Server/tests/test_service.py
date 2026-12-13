@@ -112,6 +112,8 @@ def test_source_semantics_and_freshness():
             hyperliquid_quote(item(), {"markPx": invalid}, stamp)
     payload = {"symbol": "0700", "exchange": "HKEX", "currency": "HKD", "close": "400",
                "previous_close": "380", "timestamp": stamp-900, "is_market_open": True}
+    with pytest.raises(ValueError, match="permitted delay"):
+        stock_quote(stock(), dict(payload, timestamp=stamp-899), stamp)
     hk = stock_quote(stock(), payload, stamp)
     assert hk.currency == "HKD" and hk.delay_seconds == 900 and hk.basis == "last"
     assert hk.fresh(stamp+80) and not hk.fresh(stamp+100)
@@ -256,7 +258,7 @@ def test_stock_licenses_are_fail_closed(settings):
 async def test_stock_stream_uses_exchange_identity_and_ignores_older_snapshot(settings):
     store = Store(":memory:", settings.token_key)
     hub = MarketHub(settings, store)
-    hk = stock(); hub.catalog[hk.id] = hk
+    hk = stock().model_copy(update={"delay_seconds": 0}); hub.catalog[hk.id] = hk
     install, _ = store.register(); hub.watch(install, "ws1", [hk.id])
     stamp = now()
     hub.stock_reference[hk.id] = "380"

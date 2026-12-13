@@ -188,6 +188,8 @@ public final class WatchWidget extends AppWidgetProvider {
         }
 
         private String status(MarketData.Quote quote) {
+            if (quote != null && !quote.stale() && !quote.stockNote(context).isEmpty())
+                return quote.stockNote(context) + " · " + quote.timeLabel();
             return quote == null ? IslandLanguage.text(context, "等待行情")
                     : IslandLanguage.text(context, quote.stale() ? "数据暂未更新 · " : "快照 · ") + quote.timeLabel();
         }
@@ -200,7 +202,8 @@ public final class WatchWidget extends AppWidgetProvider {
             int color = quote != null && quote.stale() ? MUTED : DisplayOptions.quoteColor(context, quote, true, PRICE);
             view.setTextColor(R.id.widget_price, color);
             if (showChange) {
-                view.setTextViewText(R.id.widget_change, quote == null ? "—" : quote.changeLabel());
+                view.setTextViewText(R.id.widget_change, quote == null ? "—" :
+                        StockFeed.isStock(id) ? quote.stockChange(context) : quote.changeLabel());
                 view.setTextColor(R.id.widget_change, color);
                 view.setViewVisibility(R.id.widget_change, id == null ? View.GONE : View.VISIBLE);
             }

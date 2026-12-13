@@ -103,7 +103,7 @@ struct MacQuoteRow: View, Equatable {
             && lhs.priceColor == rhs.priceColor && lhs.changeColor == rhs.changeColor
             && lhs.quote?.price == rhs.quote?.price && lhs.quote?.currency == rhs.quote?.currency
             && lhs.quote?.change == rhs.quote?.change && lhs.quote?.basis == rhs.quote?.basis
-            && lhs.quote?.source == rhs.quote?.source
+            && lhs.quote?.source == rhs.quote?.source && lhs.quote?.delaySeconds == rhs.quote?.delaySeconds
             && (!lhs.compact || lhs.quote?.receivedAt == rhs.quote?.receivedAt)
     }
 
@@ -126,7 +126,7 @@ struct MacQuoteRow: View, Equatable {
                         .font(.caption).foregroundStyle(MarketPalette.muted)
                         .lineLimit(1).minimumScaleFactor(0.8)
                     if item.market != "Crypto" {
-                        Text(item.typeLabel).font(.caption2).foregroundStyle(MarketPalette.muted).lineLimit(1)
+                        Text([item.typeLabel, quote?.delayLabel].compactMap { $0 }.joined(separator: " · ")).font(.caption2).foregroundStyle(MarketPalette.muted).lineLimit(1)
                     }
                     if health != .current {
                         Text(health.label).font(.caption2).foregroundStyle(.secondary)
@@ -137,7 +137,7 @@ struct MacQuoteRow: View, Equatable {
                         .font(.caption2).foregroundStyle(health == .current ? MarketPalette.accent : Color.secondary)
                         .lineLimit(1)
                     if let quote {
-                        Text(quote.lastReceivedLabel).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                        Text(quote.delayLabel ?? quote.lastReceivedLabel).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                             .lineLimit(1).minimumScaleFactor(0.75)
                     }
                 }
@@ -228,7 +228,7 @@ struct MacMainView: View {
     private var trendPane: some View {
         let item = displayedTrend
         return MarketTrendView(item: item, plotHeight: nil, redUp: store.redUp,
-                               markQuote: store.health(for: item.id) == .current ? store.quotes[item.id] : nil,
+                               markQuote: (item.id.hasPrefix("stock:") || store.health(for: item.id) == .current) ? store.quotes[item.id] : nil,
                                sidebarVisible: $sidebarVisible,
                                onLatestTrade: { id, point in
                                    guard displayedTrend.id == id else { return }
@@ -384,6 +384,8 @@ struct MacMainView: View {
         return source < target
     }
 
+    private var stockMarket: Bool { market == "US" || market == "HK" }
+
     private var marketPane: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
@@ -404,28 +406,30 @@ struct MacMainView: View {
                 ("All", tr("全部", "All")),
                 ("Crypto", tr("加密", "Crypto")),
                 ("Contracts", tr("合约", "Contracts")),
-                ("US", tr("美股", "US"))
+                ("US", IslandLanguage.code == "zh" ? "美股" : "US"), ("HK", IslandLanguage.code == "zh" ? "港股" : "HK")
             ]).padding(.horizontal, 16).padding(.top, 12)
-            HStack {
-                IslandChoiceStrip(title: tr("排序", "Sort by"), selection: $marketSort,
-                                   options: MarketSort.allCases.map { ($0, $0.label) })
-                Spacer(minLength: 4)
-                if marketSort == .marketCap {
-                    Text("CoinLore").font(.caption2).foregroundStyle(.secondary)
-                        .accessibilityLabel(tr("加密市值来源 · CoinLore", "Crypto market caps · CoinLore"))
-                }
-            }.padding(.horizontal, 16).padding(.vertical, 8)
+            if !stockMarket {
+                HStack {
+                    IslandChoiceStrip(title: tr("排序", "Sort by"), selection: $marketSort,
+                                       options: MarketSort.allCases.map { ($0, $0.label) })
+                    Spacer(minLength: 4)
+                    if marketSort == .marketCap {
+                        Text("CoinLore").font(.caption2).foregroundStyle(.secondary)
+                            .accessibilityLabel(tr("加密市值来源 · CoinLore", "Crypto market caps · CoinLore"))
+                    }
+                }.padding(.horizontal, 16).padding(.vertical, 8)
+            }
             if store.loadingCatalog {
                 ProgressView().controlSize(.small)
                     .frame(maxWidth: .infinity).padding(.bottom, 8)
             }
-            if market == "US", let notice = store.stockNotice {
-                Text(notice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 8)
+            if stockMarket, !store.loadingCatalog, !store.catalog.contains(where: { $0.market == market }) {
+                Text(tr("股票行情暂不可用", "Stock quotes unavailable")).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 8)
             }
             if let notice = store.catalogNotice {
                 Text(notice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16)
             }
-            if !rankings.hasValues(for: marketSort) {
+            if !stockMarket && !rankings.hasValues(for: marketSort) {
                 VStack(spacing: 8) {
                     if checkingRankings || !checkedRankings {
                         ProgressView(tr("正在加载排名…", "Loading rankings…"))
@@ -455,7 +459,7 @@ struct MacMainView: View {
                                 Text([item.name == item.symbol ? "" : item.name, item.typeLabel, item.exchange]
                                     .filter { !$0.isEmpty }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                Text(rankings.label(for: item, by: marketSort))
+                                Text(item.id.hasPrefix("stock:") ? item.currency : rankings.label(for: item, by: marketSort))
                                     .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 4)
@@ -468,7 +472,7 @@ struct MacMainView: View {
                         .disabled(store.watchlist.ids == [item.id])
                 }.padding(.vertical, 6).listRowBackground(MarketPalette.surface)
             }.listStyle(.plain).scrollContentBackground(.hidden).background(MarketPalette.surface)
-            if matches.isEmpty && !store.loadingCatalog {
+            if matches.isEmpty && !store.loadingCatalog && (!stockMarket || !search.isEmpty) {
                 Text(tr("没有匹配结果", "No matches")).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).padding()
             }
@@ -485,12 +489,11 @@ struct MacMainView: View {
     }
 
     private func filterMarkets() {
-        guard rankings.hasValues(for: marketSort) else { matches = []; return }
+        guard stockMarket || rankings.hasValues(for: marketSort) else { matches = []; return }
         let filtered = store.catalog.filter { item in
-            (market == "All" || item.market == market) && (search.isEmpty ||
-                [item.symbol, item.name, item.id].joined(separator: " ").localizedCaseInsensitiveContains(search))
+            (market == "All" || item.market == market) && item.matchesMarketSearch(search)
         }
-        matches = rankings.ordered(filtered, by: marketSort)
+        matches = stockMarket ? filtered : rankings.ordered(filtered, by: marketSort)
     }
 }
 
@@ -577,12 +580,15 @@ struct MacFloatingView: View {
         let health = store.health(for: item.id)
         let price = quote?.formattedPrice ?? "—"
         let change = quote?.change == nil ? nil : quote?.changeWithPeriod
-        let details = [item.symbol, price, change, health.label, quote?.lastReceivedLabel]
+        let details = [item.symbol, price, change, health.label, quote?.delayLabel, quote?.lastReceivedLabel]
             .compactMap { $0 }.joined(separator: " · ")
         return HStack(spacing: 5) {
             MacAssetLogo(item: item, size: 19)
             Text(item.symbol).font(.subheadline.weight(.semibold)).lineLimit(1)
                 .minimumScaleFactor(0.7)
+            if let delay = quote?.delayLabel {
+                Text(delay).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.65)
+            }
             if health != .current {
                 Image(systemName: health == .closed || health == .outdated ? "clock" : "arrow.clockwise")
                     .font(.caption2).foregroundStyle(.secondary)

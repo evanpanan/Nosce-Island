@@ -275,6 +275,14 @@ struct Instrument: Codable, Identifiable, Hashable {
         self.currency = currency; self.provider = provider; self.region = region
         settlementCurrency = settlement; exchange = ""; delaySeconds = 0
     }
+    func matchesMarketSearch(_ query: String) -> Bool {
+        if query.isEmpty { return true }
+        if market == "HK" {
+            let code = query.uppercased().replacingOccurrences(of: ".HK", with: "")
+            if let number = Int(code), Int(symbol) == number { return true }
+        }
+        return [symbol, name, id].joined(separator: " ").localizedCaseInsensitiveContains(query)
+    }
     var quoteSourceName: String {
         if id.hasPrefix("bn:") { return "Binance Futures" }
         if id.hasPrefix("hl:") { return "Hyperliquid" }

@@ -217,7 +217,21 @@ struct MarketTrendView: View {
         #endif
     }
 
-    private var unavailableChart: some View {
+    @ViewBuilder private var unavailableChart: some View {
+        if let quote = markQuote, quote.id == item.id, quote.basis == "last" {
+            let stale = quote.isStale(at: Date())
+            VStack(alignment: .leading, spacing: 8) {
+                Text(quote.formattedPrice)
+                    .font(.system(size: tradeFont, weight: .bold, design: .rounded).monospacedDigit())
+                Text(quote.changeWithPeriod)
+                    .foregroundStyle(stale ? MarketPalette.muted : MarketPalette.price(quote.priceTone(redUp: redUp)))
+                Text(quote.source + " · " + quote.statusLabel)
+                Text(quote.updatedAt.formatted(date: .abbreviated, time: .standard))
+                    .monospacedDigit().foregroundStyle(.secondary)
+                if stale { Text(tr("数据暂未更新", "Data not updated")).foregroundStyle(.secondary) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical)
+        }
         Text(tr("该数据源暂未提供历史走势。", "Historical prices are not available for this data source."))
             .foregroundStyle(.secondary).frame(minHeight: 100)
     }

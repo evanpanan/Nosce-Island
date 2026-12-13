@@ -35,8 +35,13 @@ struct IslandQuote: Codable, Hashable, Identifiable {
         guard let change else { return "—" }
         return String(format: "%+.2f%%", change)
     }
+    var delayLabel: String? {
+        guard delaySeconds > 0 else { return nil }
+        if delaySeconds % 60 == 0 { return tr("延迟 \(delaySeconds / 60) 分钟", "Delayed \(delaySeconds / 60)m") }
+        return tr("延迟 \(delaySeconds) 秒", "Delayed \(delaySeconds)s")
+    }
     var statusLabel: String {
-        let delay = delaySeconds > 0 ? tr("延迟 \(delaySeconds) 秒", "Delayed \(delaySeconds)s") : tr("实时源", "Live source")
+        let delay = delayLabel ?? tr("实时源", "Live source")
         return marketState == "closed" ? tr("休市", "Market closed") + " · " + delay : delay
     }
 }

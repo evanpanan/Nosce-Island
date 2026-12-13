@@ -61,6 +61,7 @@ public final class MainActivity extends Activity {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService quoteWorker = Executors.newSingleThreadExecutor();
+    private final ExecutorService stockDirectoryWorker = Executors.newSingleThreadExecutor();
     private final ExecutorService directoryWorker = Executors.newSingleThreadExecutor();
     private final ExecutorService rankingsWorker = Executors.newSingleThreadExecutor();
     private final Runnable tick = () -> refreshQuotes();
@@ -97,6 +98,28 @@ public final class MainActivity extends Activity {
         refreshQuoteViews();
     };
     private boolean online = true;
+    private List<MarketData.Asset> stocks = Collections.emptyList();
+    private boolean loadingStocks, checkedStocks;
+    private boolean stockMarket() { return "港股".equals(venueFilter) || "美股".equals(venueFilter); }
+
+    private void loadStocks() {
+        if (loadingStocks) return;
+        loadingStocks = true;
+        stockDirectoryWorker.execute(() -> {
+            List<MarketData.Asset> result = null;
+            try { result = new StockFeed(new BenefitClient(this)).catalog(); }
+            catch (java.io.IOException | org.json.JSONException ignored) { }
+            final List<MarketData.Asset> received = result;
+            handler.post(() -> {
+                if (isDestroyed()) return;
+                if (received != null) stocks = received;
+                loadingStocks = false;
+                checkedStocks = true;
+                if (screen == Screen.MARKET && (stockMarket() || "全部".equals(venueFilter))) renderList(false);
+            });
+        });
+    }
+
     private String venueFilter = "全部";
     private MarketData.MarketSort marketSort;
     private MarketData.Rankings rankings;
@@ -208,6 +231,7 @@ public final class MainActivity extends Activity {
         AndroidUpdates.destroyed(this);
         quoteWorker.shutdownNow();
         directoryWorker.shutdownNow();
+        stockDirectoryWorker.shutdownNow();
         rankingsWorker.shutdownNow();
         super.onDestroy();
     }
@@ -306,16 +330,20 @@ public final class MainActivity extends Activity {
         ui.add(root, searchBar, 12);
 
         filters = ui.row();
-        for (String source : new String[]{"全部", "Hyperliquid", "Binance"}) {
+        for (String source : new String[]{"全部", "Hyperliquid", "Binance", "美股", "港股"}) {
             TextView filter = ui.button(IslandLanguage.text(this, source), 13, () -> {
                 if (source.equals(venueFilter)) return;
                 venueFilter = source;
                 styleFilters();
                 renderList(true);
             });
+            if ("美股".equals(source) || "港股".equals(source))
+                filter.setText("zh".equals(IslandLanguage.code(this)) ? source : "美股".equals(source) ? "US" : "HK");
+            filter.setMaxLines(1);
+            filter.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, TypedValue.COMPLEX_UNIT_SP);
             filter.setTag(source);
             filter.setPadding(ui.dp(4), 0, ui.dp(4), 0);
-            LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(0, -2, "全部".equals(source) ? .7f : 1f);
+            LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(0, ui.dp(40), "Hyperliquid".equals(source) ? 1.65f : "Binance".equals(source) ? 1.3f : .9f);
             filters.addView(filter, spacing);
         }
         ui.add(root, filters, 7);
@@ -513,6 +541,10 @@ public final class MainActivity extends Activity {
     }
 
     private void renderMarket() {
+        boolean cash = stockMarket();
+        sorting.setVisibility(cash ? View.GONE : View.VISIBLE);
+        boolean all = "全部".equals(venueFilter);
+        if ((cash || (all && search.length() > 0)) && !checkedStocks) loadStocks();
         for (int index = 0; index < sorting.getChildCount(); index++) {
             TextView option = (TextView) sorting.getChildAt(index);
             boolean selected = option.getTag() == marketSort;
@@ -522,8 +554,8 @@ public final class MainActivity extends Activity {
             indicator.setBounds(0, 0, ui.dp(36), ui.dp(3));
             option.setCompoundDrawables(null, null, null, indicator);
         }
-        sortSource.setVisibility(marketSort == MarketData.MarketSort.MARKET_CAP ? View.VISIBLE : View.GONE);
-        if (!rankings.hasValues(marketSort)) {
+        sortSource.setVisibility(!cash && marketSort == MarketData.MarketSort.MARKET_CAP ? View.VISIBLE : View.GONE);
+        if (!cash && !(all && !stocks.isEmpty()) && !rankings.hasValues(marketSort)) {
             boolean loading = busyRankings || !checkedRankings;
             count.setText(IslandLanguage.text(this, loading ? "正在加载排名…" : "排名暂不可用"));
             if (!loading) ui.add(list, ui.button(IslandLanguage.text(this, "重试"), 14,
@@ -532,17 +564,29 @@ public final class MainActivity extends Activity {
         }
         String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
         List<MarketData.Asset> results = new ArrayList<>();
-        for (MarketData.Asset asset : catalog) {
+        List<MarketData.Asset> candidates = cash ? stocks : catalog;
+        if (all && !stocks.isEmpty()) {
+            candidates = new ArrayList<>(catalog);
+            candidates.addAll(stocks);
+        }
+        for (MarketData.Asset asset : candidates) {
+            if (cash && StockFeed.isHK(asset.id) != "港股".equals(venueFilter)) continue;
             if ("Binance".equals(venueFilter) && !MarketData.isBinance(asset.id)) continue;
             if ("Hyperliquid".equals(venueFilter) && MarketData.isBinance(asset.id)) continue;
-            if (asset.id.toLowerCase(Locale.ROOT).contains(query) || asset.symbol.toLowerCase(Locale.ROOT).contains(query)) {
+            if ((StockFeed.isHK(asset.id) && asset.symbol.replaceFirst("^0+", "")
+                    .equals(query.replaceFirst("[.]hk$", "").replaceFirst("^0+", "")))
+                    || asset.id.toLowerCase(Locale.ROOT).contains(query) || asset.symbol.toLowerCase(Locale.ROOT).contains(query)) {
                 results.add(asset);
             }
         }
         results.sort(Comparator.comparingDouble((MarketData.Asset asset) -> rankings.value(asset, marketSort))
                 .reversed().thenComparingInt(asset -> matchRank(asset, query))
                 .thenComparing(asset -> asset.symbol).thenComparing(asset -> asset.id));
-        count.setText(busyDirectory ? IslandLanguage.text(this, "正在更新市场目录…") : directoryFailed
+        if (cash && results.isEmpty() && (query.isEmpty() || stocks.isEmpty())) {
+            count.setText(IslandLanguage.text(this, loadingStocks ? "正在更新市场目录…" : "股票行情暂不可用"));
+            return;
+        }
+        count.setText(cash ? results.size() + IslandLanguage.text(this, " 个结果") : busyDirectory ? IslandLanguage.text(this, "正在更新市场目录…") : directoryFailed
                 ? IslandLanguage.text(this, "目录暂未更新 · 可点刷新") : results.size() + IslandLanguage.text(this, " 个结果"));
         int displayCount = Math.min(60, results.size());
         for (int index = 0; index < displayCount; index++) addMarketRow(results.get(index));
@@ -597,7 +641,7 @@ public final class MainActivity extends Activity {
         card.setOnClickListener(view -> openTrend(asset.id));
         LinearLayout identity = assetIdentity(asset, 34, true);
         card.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView rankValue = ui.numeric(rankings.label(asset, marketSort, IslandLanguage.locale(this)), 13, ui.ink, true);
+        TextView rankValue = ui.numeric(StockFeed.isStock(asset.id) ? (StockFeed.isHK(asset.id) ? "HKD" : "USD") : rankings.label(asset, marketSort, IslandLanguage.locale(this)), 13, ui.ink, true);
         rankValue.setMaxWidth(ui.dp(105));
         rankValue.setGravity(Gravity.END);
         rankValue.setPadding(0, 0, ui.dp(6), 0);
@@ -681,7 +725,7 @@ public final class MainActivity extends Activity {
                 long remaining = quote.freshnessRemainingMs();
                 if (remaining <= 0 || reconnectingQuotes.contains(entry.getKey())) continue;
                 expiresIn = Math.min(expiresIn, remaining);
-                if (quote.change == null) continue;
+                if (StockFeed.isStock(entry.getKey()) || quote.change == null) continue;
                 if (quote.change > 0) up++;
                 else if (quote.change < 0) down++;
             }
@@ -710,7 +754,8 @@ public final class MainActivity extends Activity {
             card.stale = stale;
             String status = MarketData.quoteStatus(this, quote, reconnecting);
             String price = quote == null ? "—" : quote.priceLabel(id);
-            String change = status != null ? status : quote.change != null ? quote.changeLabel() : "";
+            String change = status != null ? status : StockFeed.isStock(id)
+                    ? quote.stockChange(this) : quote.change != null ? quote.changeLabel() : "";
             setQuoteText(card.amount, price, DisplayOptions.changeColor(this,
                     quote == null ? null : quote.movement, ui.dark, ui.ink));
             int color = status == null ? DisplayOptions.quoteColor(this, quote, ui.dark, ui.ink) : ui.secondary;
@@ -821,6 +866,7 @@ public final class MainActivity extends Activity {
         AndroidUpdates.refresh(this, null);
         if (screen == Screen.MARKET) {
             marketRefreshRequested = true;
+            if (stockMarket()) loadStocks();
             refreshDirectory();
             refreshRankings(true);
         } else if (screen == Screen.WATCHLIST) {

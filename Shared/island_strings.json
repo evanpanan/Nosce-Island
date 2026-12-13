@@ -1,4 +1,6 @@
 {
+  "延迟 {0} 分钟": {"en": "Delayed {0}m", "fr": "Différé de {0} min", "ko": "{0}분 지연", "es": "Retraso de {0} min"},
+  "股票行情暂不可用": {"en": "Stock quotes unavailable", "fr": "Cours indisponibles", "ko": "주식 시세 이용 불가", "es": "Cotizaciones no disponibles"},
   "上涨": {"en": "Up", "fr": "Hausse", "ko": "상승", "es": "Alza"},
   "下跌": {"en": "Down", "fr": "Baisse", "ko": "하락", "es": "Baja"},
   "隐藏侧栏": {"en": "Hide sidebar", "fr": "Masquer la barre latérale", "ko": "사이드바 가리기", "es": "Ocultar barra lateral"},

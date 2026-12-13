@@ -115,6 +115,15 @@ final class WidgetFixtureProtocol: URLProtocol {
         let deniedQuotes = await WidgetQuoteFetcher.fetch([denied], session: session, stockAccess: access)
         precondition(deniedQuotes.isEmpty)
         precondition(WidgetFixtureProtocol.stockRequests == 1)
+        let hk = WidgetWatchItem(id: "stock:HKEX:0700", symbol: "0700", currency: "HKD")
+        let delayed = IslandQuote(id: hk.id, symbol: hk.symbol, price: 300, change: -1, currency: "HKD",
+            updatedAt: now.addingTimeInterval(-900), receivedAt: now, source: "Twelve Data · HKEX",
+            basis: "last", delaySeconds: 900, marketState: "open")
+        WidgetFixtureProtocol.stockData = try JSONEncoder().encode(StockFrame(quotes: [delayed, latestTrade]))
+        let hkAccess = WidgetStockAccess(origin: access.origin, token: access.token, symbols: [hk.id], expiresAt: access.expiresAt)
+        let result = await WidgetQuoteFetcher.fetch([hk], session: session, stockAccess: hkAccess)
+        precondition(result.count == 1 && result.first?.id == hk.id && result.first?.delaySeconds == 900)
+        precondition(!result[0].isStale(at: now) && result[0].isStale(at: now.addingTimeInterval(91)))
         session.invalidateAndCancel()
         print("Widget checks passed: truthful timestamps, stale states, quote merge, selection races, HTTP snapshots and partial provider failure")
     }

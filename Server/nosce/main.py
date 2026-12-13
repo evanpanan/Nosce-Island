@@ -196,11 +196,17 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
         return {"ok": True}
 
     @app.get("/v1/catalog")
-    async def catalog(authorization: str | None = Header(default=None),
+    async def catalog(authorization: str | None = Header(default=None), stock_ids: bool = False,
                       offset: int = Query(default=0, ge=0), limit: int = Query(default=5000, ge=1, le=5000)):
         install=authenticate(authorization)
         allowed=personal_stocks_allowed(install)
         stock_items=await stocks.catalog() if allowed else {}
+        if stock_ids:
+            # Compact, authenticated symbol pages for clients with local crypto catalogs.
+            keys = sorted(stock_items)
+            return {"stockIds": keys[offset:offset+limit],
+                    "nextOffset": offset+limit if offset+limit < len(keys) else None,
+                    "stocksEnabled": bool(stocks.exchanges()) and allowed}
         available={key:value for key,value in hub.catalog.items() if not key.startswith("stock:") or stocks.allowed(value)}
         if not allowed:available={key:value for key,value in available.items() if not key.startswith("stock:")}
         available.update(stock_items)
