@@ -182,7 +182,7 @@ public final class WatchWidget extends AppWidgetProvider {
                 view.setViewVisibility(R.id.widget_source, id == null ? View.GONE : View.VISIBLE);
             }
             view.setTextViewText(R.id.widget_status,
-                    id == null ? IslandLanguage.text(context, "点按添加资产") : status(quote));
+                    id == null ? IslandLanguage.text(context, "点按添加资产") : quote == null && StockFeed.isStock(id) ? IslandLanguage.text(context, "暂无报价") : status(quote));
             view.setOnClickPendingIntent(R.id.widget_root, open(id));
             return view;
         }

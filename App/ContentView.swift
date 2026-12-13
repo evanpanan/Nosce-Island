@@ -248,7 +248,7 @@ struct ContentView: View {
                 TimelineView(.explicit([Date.distantPast] + (quote.map { [$0.staleAt] } ?? []))) { _ in
                     let health = QuoteHealth(quote: quote, at: Date(),
                                              reconnecting: store.errors[item.id] != nil)
-                    if health != .current || quote?.delayLabel != nil {
+                    if (quote != nil || !item.id.hasPrefix("stock:")) && (health != .current || quote?.delayLabel != nil) {
                         Text([health == .current ? nil : health.label, quote?.delayLabel].compactMap { $0 }.joined(separator: " · ")).font(.caption2.weight(.medium))
                             .foregroundStyle(MarketPalette.muted).lineLimit(1)
                     }
@@ -260,7 +260,7 @@ struct ContentView: View {
         let quote = store.quotes[item.id]
         let priceColor = store.livePriceColor(for: item.id)
         return VStack(alignment: .trailing, spacing: 5) {
-            Text(quote?.formattedPrice ?? "—").font(.title3.weight(.semibold).monospacedDigit())
+            Text(quote?.formattedPrice ?? item.missingPrice).font(.title3.weight(.semibold).monospacedDigit())
                 .foregroundStyle(priceColor == .secondary ? MarketPalette.ink : priceColor)
                 .lineLimit(1).minimumScaleFactor(0.7)
             if let quote, quote.change != nil {
@@ -387,7 +387,7 @@ struct ContentView: View {
         default: return key
         }
     }
-    private var stockMarketIsEmpty: Bool { stockMarket && !store.catalogLoading && !store.catalog.contains { $0.market == market } }
+    private var stockMarketIsEmpty: Bool { stockMarket && (market != "US" || USStockDirectory.bundled.isEmpty) && !store.catalogLoading && !store.catalog.contains { $0.market == market } }
     @ViewBuilder private var catalogStatusSection: some View {
         if store.catalogNotice != nil || stockMarketIsEmpty {
             Section {
@@ -440,17 +440,21 @@ struct ContentView: View {
         }
     }
     // Keep ranking work off the live quote path.
+    private var searchingAll: Bool { market == "All" && !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private func filterMarkets() {
+        if market == "US" || searchingAll {
+            marketMatches = USStockDirectory.bundled.matches(catalog: store.catalog, market: market, query: search)
+            return
+        }
         guard stockMarket || rankings.hasValues(for: marketSort) else { marketMatches = []; return }
         let filtered = store.catalog.filter { item in
-            guard market == "All" || item.market == market else { return false }
-            return item.matchesMarketSearch(search)
+            (market == "All" || item.market == market) && item.matchesMarketSearch(search)
         }
         marketMatches = stockMarket ? filtered.sorted { $0.symbol < $1.symbol } : rankings.ordered(filtered, by: marketSort)
     }
     private var availableAssetsSection: some View {
         Section {
-            if !stockMarket && !rankings.hasValues(for: marketSort) {
+            if !stockMarket && !searchingAll && !rankings.hasValues(for: marketSort) {
                 if checkingRankings || !checkedRankings {
                     ProgressView(tr("正在加载排名…", "Loading rankings…"))
                 } else {
@@ -499,7 +503,7 @@ struct ContentView: View {
                     Text(assetDescription(item)).font(.caption).foregroundStyle(MarketPalette.muted).lineLimit(2)
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 if !saved {
-                    Text(item.id.hasPrefix("stock:") ? item.currency : rankings.label(for: item, by: marketSort))
+                    Text(item.id.hasPrefix("stock:") ? item.marketStockLabel(unavailable: store.stockNotice != nil) : rankings.label(for: item, by: marketSort))
                         .font(.subheadline.weight(.medium).monospacedDigit()).foregroundStyle(MarketPalette.ink)
                         .lineLimit(1).minimumScaleFactor(0.75).multilineTextAlignment(.trailing)
                 }

@@ -42,6 +42,16 @@ import Foundation
                                  currency: "HKD", provider: "twelvedata")
         precondition(["700", "0700", "00700", "0700.hk"].allSatisfy(tencent.matchesMarketSearch))
         precondition(!tencent.matchesMarketSearch("AAPL"))
+        let listings = USStockDirectory(tsv: try! String(contentsOfFile: "Shared/us_listings.tsv", encoding: .utf8))
+        precondition(listings.byID.count > 5000)
+        let xmax = listings.byID["stock:NASDAQ:XMAX"]!
+        precondition(xmax.name == "XMax Inc." && xmax.exchange == "NASDAQ" && xmax.currency == "USD")
+        for term in ["xmax", " XMAX.US ", "xmax inc."] {
+            precondition(listings.matches(catalog: [], market: "US", query: term).first == xmax)
+        }
+        let actual = Instrument(publicID: xmax.id, symbol: xmax.symbol, market: "US", currency: "USD", provider: "longbridge")
+        precondition(listings.matches(catalog: [actual], market: "All", query: "xmax") == [actual])
+        precondition(Instrument(id: xmax.id).market == "US")
         let bitcoin = Instrument(id: "hl:BTC")
         let stock = Instrument(publicID: "stock:NYSE:TEST", symbol: "TEST", market: "US",
                                currency: "USD", provider: "alpaca")

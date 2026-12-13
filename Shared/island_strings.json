@@ -1,5 +1,6 @@
 {
   "延迟 {0} 分钟": {"en": "Delayed {0}m", "fr": "Différé de {0} min", "ko": "{0}분 지연", "es": "Retraso de {0} min"},
+  "暂无报价": {"en": "No quote", "fr": "Sans cours", "ko": "시세 없음", "es": "Sin cotización"},
   "股票行情暂不可用": {"en": "Stock quotes unavailable", "fr": "Cours indisponibles", "ko": "주식 시세 이용 불가", "es": "Cotizaciones no disponibles"},
   "上涨": {"en": "Up", "fr": "Hausse", "ko": "상승", "es": "Alza"},
   "下跌": {"en": "Down", "fr": "Baisse", "ko": "하락", "es": "Baja"},
@@ -39,6 +40,7 @@
   "  ·  收到 ": {"en": "  ·  Received ", "fr": "  ·  Reçu à ", "ko": "  ·  수신 ", "es": "  ·  Recibido a las "},
   " · HIP-3 合约": {"en": " · HIP-3 contract", "fr": " · Contrat HIP-3", "ko": " · HIP-3 계약", "es": " · Contrato HIP-3"},
   " · 成交 K 线收盘价": {"en": " · Historical traded closes", "fr": " · Clôtures historiques", "ko": " · 거래 종가 기록", "es": " · Cierres históricos"},
+  "1 个结果": {"en": "1 result", "fr": "1 résultat", "ko": "1개 결과", "es": "1 resultado"},
   " 个结果": {"en": " results", "fr": " résultats", "ko": "개 결과", "es": " resultados"},
   " 走势": {"en": " trend", "fr": " · Évolution", "ko": " 추이", "es": " · Evolución"},
   "1 小时": {"en": "1 hr", "fr": "1 h", "ko": "1시간", "es": "1 h"},

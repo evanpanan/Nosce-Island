@@ -49,7 +49,7 @@ class Settings:
     longbridge_key: str = ""
     longbridge_secret: str = ""
     longbridge_token: str = ""
-    longbridge_symbols: str = "700.HK,9988.HK,1810.HK,3690.HK,AAPL.US,MSFT.US,NVDA.US,TSLA.US"
+    longbridge_symbols: str = "700.HK,9988.HK,1810.HK,3690.HK,AAPL.US,MSFT.US,NVDA.US,TSLA.US,XMAX.US"
     alpaca_key: str = ""
     alpaca_secret: str = ""
     alpaca_personal_user: str = ""

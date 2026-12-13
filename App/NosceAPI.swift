@@ -263,7 +263,20 @@ struct Instrument: Codable, Identifiable, Hashable {
         case region
         case settlementCurrency = "settlement_currency"
     }
+    init(listingSymbol: String, venue: String, company: String) {
+        id = "stock:\(venue):\(listingSymbol)"
+        symbol = listingSymbol; name = company; market = "US"; currency = "USD"
+        exchange = venue; provider = "sec"; delaySeconds = 0; region = "US"; settlementCurrency = ""
+    }
     init(id: String) {
+        if id.hasPrefix("stock:") {
+            if let item = USStockDirectory.bundled.byID[id] { self = item; return }
+            let parts = id.components(separatedBy: ":")
+            self.id = id; symbol = parts.last ?? id; name = symbol; exchange = parts[1]
+            market = exchange == "HKEX" ? "HK" : "US"; currency = market == "HK" ? "HKD" : "USD"
+            provider = "directory"; delaySeconds = 0; region = market; settlementCurrency = ""
+            return
+        }
         self.id = id
         symbol = String(id.split(separator: ":").last ?? Substring(id))
         name = id
@@ -274,6 +287,10 @@ struct Instrument: Codable, Identifiable, Hashable {
         id = publicID; self.symbol = symbol; name = symbol; self.market = market
         self.currency = currency; self.provider = provider; self.region = region
         settlementCurrency = settlement; exchange = ""; delaySeconds = 0
+    }
+    var missingPrice: String { id.hasPrefix("stock:") ? tr("暂无报价", "No quote") : "—" }
+    func marketStockLabel(unavailable: Bool) -> String {
+        provider == "sec" || unavailable ? missingPrice : currency
     }
     func matchesMarketSearch(_ query: String) -> Bool {
         if query.isEmpty { return true }
@@ -290,6 +307,7 @@ struct Instrument: Codable, Identifiable, Hashable {
         case "alpaca": return "Alpaca IEX"
         case "twelvedata": return "Twelve Data"
         case "longbridge": return "Longbridge"
+        case "sec", "directory": return exchange
         default: return "—"
         }
     }
@@ -674,5 +692,59 @@ struct MarketRankings: Codable {
         case .string(let text):return Data(text.utf8)
         @unknown default:return Data()
         }
+    }
+}
+
+/// SEC issuer directory. Keep metadata out of quote caches and never infer a price from a listing.
+struct USStockDirectory {
+    static let bundled: Self = {
+        let url = Bundle.main.url(forResource: "us_listings", withExtension: "tsv")
+        return Self(tsv: url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "")
+    }()
+
+    let byID: [String: Instrument]
+    private let index: [(item: Instrument, text: String)]
+    var isEmpty: Bool { index.isEmpty }
+
+    init(tsv: String) {
+        var records: [String: Instrument] = [:]
+        var entries: [(Instrument, String)] = []
+        for row in tsv.split(separator: "\n") {
+            let fields = row.split(separator: "\t")
+            guard fields.count == 3, fields[1] == "NASDAQ" || fields[1] == "NYSE" else { continue }
+            let item = Instrument(listingSymbol: String(fields[0]), venue: String(fields[1]), company: String(fields[2]))
+            guard records[item.id] == nil else { continue }
+            records[item.id] = item
+            entries.append((item, row.uppercased()))
+        }
+        byID = records
+        index = entries
+    }
+
+    func matches(catalog: [Instrument], market: String, query: String) -> [Instrument] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let key = term.hasSuffix(".US") && term.count > 3 ? String(term.dropLast(3)) : term
+        var results: [Instrument] = []
+        var online: [String: Instrument] = [:]
+        for item in catalog {
+            if item.market == "US" && byID[item.id] != nil {
+                online[item.id] = item
+            } else if (market == "All" || item.market == market) && item.matchesMarketSearch(item.market == "US" ? key : term) {
+                results.append(item)
+            }
+        }
+        for entry in index {
+            let live = online[entry.item.id]
+            if key.isEmpty || entry.text.contains(key) || live?.matchesMarketSearch(key) == true {
+                results.append(live ?? entry.item)
+            }
+        }
+        if market == "US" && results.contains(where: { $0.market == "US" && byID[$0.id] == nil }) {
+            results.sort { $0.symbol < $1.symbol }
+        }
+        if !key.isEmpty, let exact = results.firstIndex(where: { $0.symbol == key && $0.market == "US" }), exact != 0 {
+            results.insert(results.remove(at: exact), at: 0)
+        }
+        return results
     }
 }

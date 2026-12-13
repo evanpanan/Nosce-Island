@@ -108,7 +108,7 @@ struct MacQuoteRow: View, Equatable {
     }
 
     private var rowPrice: String {
-        guard let quote else { return "—" }
+        guard let quote else { return item.missingPrice }
         guard !compact, quote.basis != "trade" else { return quote.formattedPrice }
         let amount = quote.price < 1
             ? quote.price.formatted(.number.precision(.significantDigits(1...6)))
@@ -128,7 +128,7 @@ struct MacQuoteRow: View, Equatable {
                     if item.market != "Crypto" {
                         Text([item.typeLabel, quote?.delayLabel].compactMap { $0 }.joined(separator: " · ")).font(.caption2).foregroundStyle(MarketPalette.muted).lineLimit(1)
                     }
-                    if health != .current {
+                    if health != .current && (quote != nil || !item.id.hasPrefix("stock:")) {
                         Text(health.label).font(.caption2).foregroundStyle(.secondary)
                             .lineLimit(1).minimumScaleFactor(0.8)
                     }
@@ -423,13 +423,13 @@ struct MacMainView: View {
                 ProgressView().controlSize(.small)
                     .frame(maxWidth: .infinity).padding(.bottom, 8)
             }
-            if stockMarket, !store.loadingCatalog, !store.catalog.contains(where: { $0.market == market }) {
+            if stockMarket, market != "US" || USStockDirectory.bundled.isEmpty, !store.loadingCatalog, !store.catalog.contains(where: { $0.market == market }) {
                 Text(tr("股票行情暂不可用", "Stock quotes unavailable")).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 8)
             }
-            if let notice = store.catalogNotice {
+            if let notice = store.catalogNotice, market != "US" || USStockDirectory.bundled.isEmpty {
                 Text(notice).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16)
             }
-            if !stockMarket && !rankings.hasValues(for: marketSort) {
+            if !stockMarket && !searchingAll && !rankings.hasValues(for: marketSort) {
                 VStack(spacing: 8) {
                     if checkingRankings || !checkedRankings {
                         ProgressView(tr("正在加载排名…", "Loading rankings…"))
@@ -459,7 +459,7 @@ struct MacMainView: View {
                                 Text([item.name == item.symbol ? "" : item.name, item.typeLabel, item.exchange]
                                     .filter { !$0.isEmpty }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                Text(item.id.hasPrefix("stock:") ? item.currency : rankings.label(for: item, by: marketSort))
+                                Text(item.id.hasPrefix("stock:") ? item.marketStockLabel(unavailable: store.stockNotice != nil) : rankings.label(for: item, by: marketSort))
                                     .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 4)
@@ -488,12 +488,17 @@ struct MacMainView: View {
         if !Task.isCancelled { checkedRankings = true }
     }
 
+    private var searchingAll: Bool { market == "All" && !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private func filterMarkets() {
+        if market == "US" || searchingAll {
+            matches = USStockDirectory.bundled.matches(catalog: store.catalog, market: market, query: search)
+            return
+        }
         guard stockMarket || rankings.hasValues(for: marketSort) else { matches = []; return }
         let filtered = store.catalog.filter { item in
             (market == "All" || item.market == market) && item.matchesMarketSearch(search)
         }
-        matches = stockMarket ? filtered : rankings.ordered(filtered, by: marketSort)
+        matches = stockMarket ? filtered.sorted { $0.symbol < $1.symbol } : rankings.ordered(filtered, by: marketSort)
     }
 }
 
@@ -578,7 +583,7 @@ struct MacFloatingView: View {
     private func quoteRow(_ item: Instrument) -> some View {
         let quote = store.displayedQuote(for: item.id)
         let health = store.health(for: item.id)
-        let price = quote?.formattedPrice ?? "—"
+        let price = quote?.formattedPrice ?? item.missingPrice
         let change = quote?.change == nil ? nil : quote?.changeWithPeriod
         let details = [item.symbol, price, change, health.label, quote?.delayLabel, quote?.lastReceivedLabel]
             .compactMap { $0 }.joined(separator: " · ")
@@ -589,7 +594,7 @@ struct MacFloatingView: View {
             if let delay = quote?.delayLabel {
                 Text(delay).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.65)
             }
-            if health != .current {
+            if health != .current && (quote != nil || !item.id.hasPrefix("stock:")) {
                 Image(systemName: health == .closed || health == .outdated ? "clock" : "arrow.clockwise")
                     .font(.caption2).foregroundStyle(.secondary)
             }

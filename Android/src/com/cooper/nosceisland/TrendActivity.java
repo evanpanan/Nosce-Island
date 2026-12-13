@@ -153,7 +153,7 @@ public final class TrendActivity extends Activity {
                 }
             } catch (java.io.IOException | org.json.JSONException ignored) { }
             if (cached == null) handler.post(() -> {
-                if (dialog.isShowing()) dialog.setMessage(IslandLanguage.text(this, "股票行情暂不可用"));
+                if (dialog.isShowing()) dialog.setMessage(IslandLanguage.text(this, "暂无报价"));
             });
         });
     }

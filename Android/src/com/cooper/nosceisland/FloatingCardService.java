@@ -396,7 +396,7 @@ public final class FloatingCardService extends Service {
             }
             MarketData.Quote quote = quotes.get(row.id);
             row.amount.setText(quote == null ? "—" : StockFeed.isStock(row.id) ? quote.priceLabel(row.id) : quote.amountLabel());
-            String status = MarketData.quoteStatus(this, quote, offline);
+            String status = quote == null && StockFeed.isStock(row.id) ? IslandLanguage.text(this, "暂无报价") : MarketData.quoteStatus(this, quote, offline);
             String delta = status != null ? status : StockFeed.isStock(row.id) && !quote.stockNote(this).isEmpty()
                     ? quote.stockNote(this) : quote.percentageLabel();
             if (!delta.contentEquals(row.change.getText())) row.change.setText(delta);

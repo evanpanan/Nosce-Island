@@ -311,7 +311,17 @@ import WidgetKit
                         }
                     }
                     while !Task.isCancelled, self.generation == generation {
-                        let frame = try await self.api.stockQuotes(symbols: stockIDs)
+                        let frame: StreamFrame
+                        do {
+                            frame = try await self.api.stockQuotes(symbols: stockIDs)
+                        } catch {
+                            guard !Task.isCancelled, self.generation == generation else { return }
+                            // An unavailable stock feed must not tear down an independent crypto stream.
+                            for id in stockIDs { self.errors[id] = tr("暂无报价", "No quote") }
+                            self.loading = false
+                            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                            continue
+                        }
                         guard !Task.isCancelled, self.generation == generation else { return }
                         for quote in frame.quotes { self.acceptQuote(quote) }
                         let received = Set(frame.quotes.map(\.id))

@@ -231,6 +231,12 @@ struct MarketTrendView: View {
                 if stale { Text(tr("数据暂未更新", "Data not updated")).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical)
+        } else if item.id.hasPrefix("stock:") {
+            VStack(spacing: 8) {
+                Text(item.name).font(.headline)
+                Text([item.exchange, item.currency].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text(tr("暂无报价", "No quote")).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, minHeight: 100)
         }
         Text(tr("该数据源暂未提供历史走势。", "Historical prices are not available for this data source."))
             .foregroundStyle(.secondary).frame(minHeight: 100)

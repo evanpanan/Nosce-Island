@@ -16,6 +16,21 @@ final class StockFeed {
     private final BenefitClient client;
     StockFeed(BenefitClient client) { this.client = client; }
 
+    // SEC metadata is independent of installation registration and quote availability.
+    static Map<String, String> directory(android.content.Context context) {
+        Map<String, String> names = new LinkedHashMap<>();
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
+                context.getResources().openRawResource(R.raw.us_listings), java.nio.charset.StandardCharsets.UTF_8))) {
+            String row;
+            while ((row = reader.readLine()) != null) {
+                String[] fields = row.split("\t", 3);
+                if (fields.length == 3 && ("NASDAQ".equals(fields[1]) || "NYSE".equals(fields[1])))
+                    names.put("stock:" + fields[1] + ":" + fields[0], fields[2]);
+            }
+        } catch (IOException ignored) { }
+        return names;
+    }
+
     static boolean isStock(String id) { return id != null && id.startsWith("stock:"); }
     static boolean isHK(String id) { return id.startsWith("stock:HKEX:"); }
     static String exchange(String id) {

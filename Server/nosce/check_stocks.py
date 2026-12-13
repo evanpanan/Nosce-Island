@@ -35,13 +35,16 @@ async def check(client, prompt=False):
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
-    if len(requested) > 8:
-        print("单次验价最多 8 只，请缩短 LONGBRIDGE_SYMBOLS。", file=sys.stderr)
+    if len(requested) > 16:
+        print("单次验价最多 16 只，请缩短 LONGBRIDGE_SYMBOLS。", file=sys.stderr)
         return 2
     with closing(Store(settings.database, settings.token_key)) as store:
         feed = LongbridgeFeed(settings, store, client)
         catalog = await feed.catalog()
-        quotes = await feed.quotes(list(catalog)) if catalog else []
+        ids = list(catalog)
+        quotes = []
+        for start in range(0, len(ids), 8):
+            quotes.extend(await feed.quotes(ids[start:start + 8]))
         for quote in quotes:
             print(quote.id, quote.price, quote.currency, quote.wire()["updatedAt"], quote.source)
         missing = set(requested) - {catalog[q.id].provider_symbol for q in quotes}
