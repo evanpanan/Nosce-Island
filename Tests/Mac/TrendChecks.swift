@@ -23,10 +23,15 @@ struct Instrument {
 
 @main struct TrendChecks {
     @MainActor static func main() async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .autoupdatingCurrent
+        let newYear = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 0))!
+        precondition(CandleAxisDate.label(newYear, includeTime: false) == "2027-01-01")
+        precondition(CandleAxisDate.label(newYear.addingTimeInterval(-60), includeTime: true) == "2026-12-31 23:59")
         let time = CandleTimeMarker(tipX: 185, axisWidth: 390)
         precondition(time.overlapsTick(at: 130, textWidth: 36))
-        precondition(!time.overlapsTick(at: 260, textWidth: 36))
-        precondition(time.overlapsTick(at: 260, textWidth: 56))
+        precondition(!time.overlapsTick(at: 275, textWidth: 36))
+        precondition(time.overlapsTick(at: 275, textWidth: 56))
         precondition(CandleTimeMarker(tipX: 3, axisWidth: 390).overlapsTick(at: 110, textWidth: 36))
         precondition(CandleTimeMarker(tipX: 390, axisWidth: 390).overlapsTick(at: 290, textWidth: 36))
         let marker = CandlePriceMarker(tipY: 88, height: 320)

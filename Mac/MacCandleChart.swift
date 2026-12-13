@@ -220,8 +220,25 @@ struct CandleTimeline {
     }
 }
 
+enum CandleAxisDate {
+    private static func formatter(_ pattern: String) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .autoupdatingCurrent
+        formatter.dateFormat = pattern
+        return formatter
+    }
+
+    private static let day = formatter("yyyy-MM-dd")
+    private static let minute = formatter("yyyy-MM-dd HH:mm")
+
+    static func label(_ date: Date, includeTime: Bool) -> String {
+        (includeTime ? minute : day).string(from: date)
+    }
+}
+
 struct CandleTimeMarker {
-    static let width: CGFloat = 104
+    static let width: CGFloat = 124
     let centerX: CGFloat
 
     init(tipX: CGFloat, axisWidth: CGFloat) {
@@ -714,7 +731,7 @@ struct MacCandleChart: View {
 
     private func cursorTimeLabel(at index: Int) -> some View {
         let openedAt = points[index].time.addingTimeInterval(0.001 - range.candleDuration)
-        let label = openedAt.formatted(.dateTime.month().day().hour().minute().locale(locale))
+        let label = CandleAxisDate.label(openedAt, includeTime: true)
         return GeometryReader { geometry in
             let marker = timeMarker(at: index, width: geometry.size.width)
             Text(label)
@@ -736,15 +753,22 @@ struct MacCandleChart: View {
     private func drawTimeAxis(_ context: GraphicsContext, size: CGSize) {
         let width = max(1, size.width - gutter)
         let marker = edgeToEdge ? cursor.map { timeMarker(at: $0, width: width) } : nil
-        for step in 0...3 {
-            let fraction = Double(step) / 3
-            let stamp = timeline.time(at: viewport.slot(at: fraction))
+        let intraday = range != .week && range != .day
+        func tickLabel(_ date: Date) -> GraphicsContext.ResolvedText {
+            context.resolve(Text(CandleAxisDate.label(date, includeTime: intraday))
+                .font(.caption2.monospacedDigit()).foregroundColor(.secondary))
+        }
+        // Equal-width digits allow measuring once and keeping the edges inside the plot.
+        let textWidth = tickLabel(points[0].time).measure(in: CGSize(width: .infinity, height: size.height)).width
+        let inset = min(width / 2, textWidth / 2 + 7)
+        let intervals = min(3, Int((width - 2 * inset) / (textWidth + 14)))
+        for step in 0...intervals {
+            let fraction = intervals == 0 ? 0.5 : Double(step) / Double(intervals)
+            let x = inset + fraction * (width - 2 * inset)
+            if let marker, marker.overlapsTick(at: x, textWidth: textWidth) { continue }
+            let stamp = timeline.time(at: viewport.slot(at: x / width))
                 .addingTimeInterval(edgeToEdge ? 0.001 - range.candleDuration : 0)
-            let format = range == .week || range == .day ? Date.FormatStyle().month().day() : .dateTime.hour().minute()
-            let text = stamp.formatted(format.locale(locale))
-            let x = min(max(36, fraction * width), max(width - 30, 36))
-            let tick = context.resolve(Text(text).font(.caption2).foregroundColor(.secondary))
-            if let marker, marker.overlapsTick(at: x, textWidth: tick.measure(in: size).width) { continue }
+            let tick = tickLabel(stamp)
             context.draw(tick, at: CGPoint(x: x, y: 10))
         }
     }

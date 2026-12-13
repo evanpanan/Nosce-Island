@@ -112,7 +112,7 @@ public final class TrendActivity extends Activity {
         Configuration language = new Configuration(getResources().getConfiguration());
         language.setLocale(IslandLanguage.locale(this));
         localized = createConfigurationContext(language);
-        dates = new SimpleDateFormat("MM-dd HH:mm", IslandLanguage.locale(this));
+        dates = new SimpleDateFormat("yyyy-MM-dd HH:mm", IslandLanguage.locale(this));
         longDates = new SimpleDateFormat("yyyy-MM-dd", IslandLanguage.locale(this));
         setTheme(ui.dark ? R.style.IslandDarkTheme : R.style.IslandTheme);
         super.onCreate(state);
@@ -340,6 +340,8 @@ public final class TrendActivity extends Activity {
         endDate = ui.numeric("", 11, ui.secondary, false);
         startDate.setSingleLine(true);
         endDate.setSingleLine(true);
+        startDate.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, TypedValue.COMPLEX_UNIT_SP);
+        endDate.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, TypedValue.COMPLEX_UNIT_SP);
         endDate.setGravity(Gravity.END);
         datesRow.addView(startDate, new LinearLayout.LayoutParams(0, -2, 1));
         datesRow.addView(endDate, new LinearLayout.LayoutParams(0, -2, 1));
@@ -347,8 +349,9 @@ public final class TrendActivity extends Activity {
         cursorTime = ui.numeric("", 10, ui.ink, true);
         cursorTime.setGravity(Gravity.CENTER);
         cursorTime.setSingleLine(true);
+        cursorTime.setAutoSizeTextTypeUniformWithConfiguration(9, 10, 1, TypedValue.COMPLEX_UNIT_SP);
         cursorTime.setVisibility(View.GONE);
-        timeAxis.addView(cursorTime, new FrameLayout.LayoutParams(ui.dp(106), ui.dp(18), Gravity.CENTER_VERTICAL | Gravity.LEFT));
+        timeAxis.addView(cursorTime, new FrameLayout.LayoutParams(ui.dp(124), ui.dp(18), Gravity.CENTER_VERTICAL | Gravity.LEFT));
         chartFrame.addView(timeAxis, new FrameLayout.LayoutParams(-1, ui.dp(TIME_AXIS_HEIGHT), Gravity.BOTTOM));
         column.addView(chartFrame, new LinearLayout.LayoutParams(-1, 0, 1));
         for (int index = 0; index < column.getChildCount(); index++) {

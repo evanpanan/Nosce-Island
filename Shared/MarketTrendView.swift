@@ -56,7 +56,13 @@ struct MarketTrendView: View {
     }
 
     private enum Phase {
-        case loading, complete([MarketTrendPoint]), failed
+        case loading, complete([MarketTrendPoint], MarketTrendRange), failed
+    }
+
+    // The visible chart, its time scale and its drawings always belong to one interval.
+    private var displayedRange: MarketTrendRange {
+        if case let .complete(_, displayed) = phase { return displayed }
+        return range
     }
 
     private var marketName: String {
@@ -90,14 +96,14 @@ struct MarketTrendView: View {
             onLatestTrade?(item.id, nil)
             guard MarketTrendHistory.source(for: item.id) != nil else { return }
             let requestedRange = range
-            phase = .loading
+            if latest == nil { phase = .loading }
             #if os(macOS) || os(iOS)
             await updateLiveHistory(item.id, range: requestedRange)
             #else
             do {
                 let points = try await MarketTrendHistory.load(item.id, range: requestedRange)
                 guard !Task.isCancelled else { return }
-                phase = .complete(points)
+                phase = .complete(points, requestedRange)
             } catch {
                 guard !Task.isCancelled else { return }
                 phase = .failed
@@ -142,6 +148,7 @@ struct MarketTrendView: View {
                     .help(sidebarLabel + "  ⌃⌘S")
                 }
             }
+            .frame(height: 44)
             if MarketTrendHistory.source(for: item.id) != nil {
                 HStack(spacing: 8) {
                     intervalPicker.frame(maxWidth: 390)
@@ -151,7 +158,7 @@ struct MarketTrendView: View {
                         drawingMenu
                     }
                 }
-                chart(expanded: true)
+                chartPanel
             } else {
                 unavailableChart
             }
@@ -171,7 +178,7 @@ struct MarketTrendView: View {
     }
 
     private var latest: MarketTrendPoint? {
-        guard case let .complete(history) = phase else { return nil }
+        guard case let .complete(history, _) = phase else { return nil }
         return candlesticks ? history.last(where: { $0.candle != nil }) : history.last
     }
 
@@ -215,19 +222,34 @@ struct MarketTrendView: View {
             .foregroundStyle(.secondary).frame(minHeight: 100)
     }
 
+    private var chartPanel: some View {
+        let switching = displayedRange != range
+        return chart(expanded: true)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .allowsHitTesting(!switching)
+            .overlay {
+                if switching {
+                    ProgressView(range.label)
+                        .controlSize(.small)
+                        .padding(12)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+    }
+
     @ViewBuilder private func chart(expanded: Bool = false) -> some View {
         switch phase {
         case .loading:
             ProgressView(tr("正在加载走势…", "Loading trend…"))
-                .frame(maxWidth: .infinity, minHeight: 200)
-        case .complete(let history):
+                .frame(maxWidth: .infinity, minHeight: 200, maxHeight: .infinity)
+        case .complete(let history, let displayed):
             let points = candlesticks ? history.filter { $0.candle != nil } : history
             if let first = points.first, let last = points.last, points.count >= (candlesticks ? 1 : 2) {
                 #if os(macOS) || os(iOS)
                 if candlesticks {
-                    MacCandleChart(points: points, range: range, currencySuffix: currencySuffix, redUp: redUp,
+                    MacCandleChart(points: points, range: displayed, currencySuffix: currencySuffix, redUp: redUp,
                                    indicators: indicators, drawing: $drawing, trendLines: trendLines, fillHeight: expanded)
-                        .id(range)
+                        .id(displayed)
                         #if os(iOS)
                         .frame(height: expanded ? nil : max(340, (plotHeight ?? 230) + 115))
                         #endif
@@ -298,7 +320,7 @@ struct MarketTrendView: View {
                 .frame(minHeight: 44)
                 .padding(.horizontal, 12)
                 intervalPicker.padding(.horizontal, 12).padding(.bottom, 9)
-                chart(expanded: true).frame(maxHeight: .infinity, alignment: .top)
+                chartPanel
             } else {
                 unavailableChart.padding(.horizontal, 12)
                 Spacer()
@@ -322,7 +344,8 @@ struct MarketTrendView: View {
         candleConnectionLost = false
 
         func publishHistory() {
-            phase = .complete(history)
+            guard !Task.isCancelled, self.range == range else { return }
+            phase = .complete(history, range)
             if let latest = history.last(where: { $0.candle != nil }) {
                 onLatestTrade?(id, latest)
             }
@@ -370,8 +393,9 @@ struct MarketTrendView: View {
                 do {
                     let snapshot = try await MarketTrendHistory.load(id, range: range, includeOpen: true)
                     try Task.checkCancellation()
+                    guard self.range == range else { return }
                     if snapshot.isEmpty {
-                        phase = .complete([])
+                        phase = .complete([], range)
                     } else {
                         if candleConnectionLost { candleConnectionLost = false }
                         mergeSnapshot(snapshot)
@@ -383,6 +407,7 @@ struct MarketTrendView: View {
             }
             do {
                 try await MarketTrendHistory.stream(id, range: range) { point in
+                    guard !Task.isCancelled, self.range == range else { return }
                     retryDelay = 1
                     lastStreamTick = .now
                     if candleConnectionLost { candleConnectionLost = false }
@@ -457,7 +482,7 @@ struct MarketTrendView: View {
         }
     }
     private var trendLines: Binding<[CandleTrendLine]> {
-        let key = item.id + "/" + range.rawValue
+        let key = item.id + "/" + displayedRange.rawValue
         return Binding {
             let lines = try? JSONDecoder().decode([String: [CandleTrendLine]].self, from: savedTrendLines)
             return lines?[key] ?? []
@@ -469,7 +494,7 @@ struct MarketTrendView: View {
     }
 
     private var chartReady: Bool {
-        if case let .complete(points) = phase { return points.contains { $0.candle != nil } }
+        if case let .complete(points, displayed) = phase, displayed == range { return points.contains { $0.candle != nil } }
         return false
     }
 
@@ -494,17 +519,17 @@ struct MarketTrendView: View {
     #endif
 
     private func linePlot(points: [MarketTrendPoint], first: MarketTrendPoint, last: MarketTrendPoint) -> some View {
-        MarketTrendPlot(points: points, first: first, last: last, range: range,
+        MarketTrendPlot(points: points, first: first, last: last, range: displayedRange,
                         marketName: marketName, currencySuffix: currencySuffix, plotHeight: plotHeight,
                         candleConnectionLost: candleConnectionLost)
-            .id(range)
+            .id(displayedRange)
     }
 
     private func message(_ text: String) -> some View {
         VStack(spacing: 10) {
             Text(text).foregroundStyle(.secondary)
             Button(tr("重试", "Retry")) { retry += 1 }
-        }.frame(maxWidth: .infinity, minHeight: 200)
+        }.frame(maxWidth: .infinity, minHeight: 200, maxHeight: .infinity)
     }
 
 }
