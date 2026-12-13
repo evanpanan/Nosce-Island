@@ -168,6 +168,12 @@ enum ServiceError: LocalizedError {
                 }
             }
         }
+        let direct = symbols.filter { YahooEquities($0) != nil }
+        if !direct.isEmpty {
+            symbols.removeAll { YahooEquities($0) != nil }
+            quotes += try await YahooEquities.snapshots(direct)
+            succeeded = true
+        }
         let batchSize = 8
         for start in stride(from: 0, to: symbols.count, by: batchSize) {
             try Task.checkCancellation()
@@ -316,7 +322,7 @@ struct Instrument: Codable, Identifiable, Hashable {
         return venue + ":" + symbol.replacingOccurrences(of: "-", with: ".")
     }
     func marketStockLabel(unavailable: Bool) -> String {
-        if chartSymbol != nil { return tr("查看行情", "View chart") }
+        if YahooEquities(id) != nil { return tr("查看行情", "View chart") }
         return provider == "sec" || unavailable ? missingPrice : currency
     }
     func matchesMarketSearch(_ query: String) -> Bool {
@@ -759,6 +765,13 @@ struct USStockDirectory {
             } else if (market == "All" || item.market == market) && item.matchesMarketSearch(item.market == "US" ? key : term) {
                 results.append(item)
             }
+        }
+        if market == "HK" || market == "All" {
+            if let code = YahooEquities.hkCode(term),
+               !results.contains(where: { $0.market == "HK" && Int($0.symbol) == Int(code) }) {
+                results.insert(Instrument(id: "stock:HKEX:" + code), at: 0)
+            }
+            if market == "HK" { return results.sorted { $0.symbol < $1.symbol } }
         }
         for entry in index {
             let live = online[entry.item.id]

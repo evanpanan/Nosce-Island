@@ -4,20 +4,32 @@ import Charts
 struct MarketTrendView: View {
     let item: Instrument
     @AppStorage(PersonalEquities.preference) private var personalFeed = false
-    private var nativeStock: Bool { personalFeed && item.chartSymbol != nil }
+    private var stock: YahooEquities? { YahooEquities(item.id) }
+    private var nativeStock: Bool { stock != nil }
+    private var useAlpaca: Bool { personalFeed && item.chartSymbol != nil }
     private var nativeChart: Bool { nativeStock || MarketTrendHistory.source(for: item.id) != nil }
     private var chartSource: String {
-        if nativeStock { return PersonalEquities.source + " · USD · ET" }
-        return item.chartSymbol == nil ? item.quoteSourceName : "TradingView · USD"
+        if useAlpaca { return PersonalEquities.source + " · USD · ET" }
+        guard let stock else { return item.quoteSourceName }
+        return YahooEquities.source + (stock.hongKong ? " · HKD · HKT" : " · USD · ET") + " · " + tr("可能延迟", "May be delayed")
     }
     @State private var range: MarketTrendRange
     var plotHeight: CGFloat? = 230
     var redUp = false
     var markQuote: IslandQuote?
+    var onStockQuote: ((IslandQuote) -> Void)?
+    @State private var chartQuote: IslandQuote?
+    private var latestQuote: IslandQuote? {
+        guard !useAlpaca, let chartQuote, chartQuote.id == item.id else { return markQuote }
+        if let markQuote, markQuote.id == item.id, markQuote.supersedes(chartQuote) { return markQuote }
+        return chartQuote
+    }
     private let sidebarVisible: Binding<Bool>?
     var onLatestTrade: ((String, MarketTrendPoint?) -> Void)?
     #if os(macOS)
-    @AppStorage("mac.trendCandlesticks") private var candlesticks = false
+    @AppStorage("mac.trendCandlesticks") private var cryptoCandles = false
+    @AppStorage("mac.stockCandlesticks") private var stockCandles = true
+    private var candlesticks: Bool { nativeStock ? stockCandles : cryptoCandles }
     #elseif os(iOS)
     private let candlesticks = true
     #else
@@ -43,7 +55,7 @@ struct MarketTrendView: View {
     var onInstrumentInfo: (() -> Void)?
 
     init(item: Instrument, plotHeight: CGFloat? = 230, redUp: Bool = false,
-         markQuote: IslandQuote? = nil, sidebarVisible: Binding<Bool>? = nil,
+         markQuote: IslandQuote? = nil, onStockQuote: ((IslandQuote) -> Void)? = nil, sidebarVisible: Binding<Bool>? = nil,
          onLatestTrade: ((String, MarketTrendPoint?) -> Void)? = nil,
          onInstrumentInfo: (() -> Void)? = nil
     ) {
@@ -51,11 +63,12 @@ struct MarketTrendView: View {
         self.plotHeight = plotHeight
         self.redUp = redUp
         self.markQuote = markQuote
+        self.onStockQuote = onStockQuote
         self.sidebarVisible = sidebarVisible
         self.onLatestTrade = onLatestTrade
         let defaults = UserDefaults.standard
         let savedPeriod = defaults.string(forKey: "chart.period." + item.id)
-        _range = State(initialValue: savedPeriod.flatMap(MarketTrendRange.init(rawValue:)) ?? (item.chartSymbol == nil ? .quarterHour : .day))
+        _range = State(initialValue: savedPeriod.flatMap(MarketTrendRange.init(rawValue:)) ?? (YahooEquities(item.id) == nil ? .quarterHour : .day))
         #if os(macOS) || os(iOS)
         _indicatorSelection = State(initialValue: defaults.string(forKey: "chart.indicators." + item.id))
         #endif
@@ -95,15 +108,23 @@ struct MarketTrendView: View {
         chartLayout
         #if os(macOS) || os(iOS)
         .onChange(of: range) { _ in drawing = false }
+        .onChange(of: markQuote) { incoming in
+            guard nativeStock, !useAlpaca, let incoming, incoming.id == item.id,
+                  incoming.source == YahooEquities.source, chartQuote.map({ incoming.supersedes($0) }) ?? true,
+                  case let .complete(points, displayed) = phase, displayed == range else { return }
+            chartQuote = incoming
+            if points.last?.close != incoming.price {
+                phase = .complete(YahooEquities.applying(incoming, to: points, range: range), displayed)
+            }
+        }
         #endif
         #if os(macOS)
         .onChange(of: candlesticks) { _ in drawing = false }
         #endif
         .task(id: "\(item.id)-\(range.rawValue)-\(retry)-\(personalFeed && item.chartSymbol != nil)") {
             onLatestTrade?(item.id, nil)
-            if item.chartSymbol != nil {
-                if nativeStock { await loadPersonalHistory(range) }
-                else { phase = .loading }
+            if let stock {
+                await loadStockHistory(stock, range)
                 return
             }
             guard MarketTrendHistory.source(for: item.id) != nil else { return }
@@ -125,13 +146,27 @@ struct MarketTrendView: View {
     }
 
     // Stock bars have exchange sessions and do not use either crypto WebSocket.
-    @MainActor private func loadPersonalHistory(_ requested: MarketTrendRange) async {
-        if latest == nil { phase = .loading }
+    @MainActor private func loadStockHistory(_ stock: YahooEquities, _ requested: MarketTrendRange) async {
+        if latest == nil || displayedRange == requested { phase = .loading }
         candleConnectionLost = false
         var loaded = false
+        chartQuote = nil
         while !Task.isCancelled {
             do {
-                let points = try await PersonalEquities.history(item.id, range: requested)
+                let points: [MarketTrendPoint]
+                if useAlpaca {
+                    points = try await PersonalEquities.history(item.id, range: requested)
+                } else {
+                    let result = try await stock.history(requested)
+                    guard !Task.isCancelled, range == requested, !useAlpaca else { return }
+                    if let quote = result.quote, chartQuote.map({ quote.supersedes($0) }) ?? true {
+                        chartQuote = quote
+                        onStockQuote?(quote)
+                    }
+                    if let quote = latestQuote, quote.id == item.id {
+                        points = YahooEquities.applying(quote, to: result.bars, range: requested)
+                    } else { points = result.bars }
+                }
                 guard !Task.isCancelled, range == requested, nativeStock else { return }
                 guard !points.isEmpty else { throw PersonalEquities.Failure.unavailable }
                 phase = .complete(points, requested)
@@ -165,7 +200,7 @@ struct MarketTrendView: View {
                 }
                 Spacer(minLength: 0)
                 if nativeChart {
-                    IslandChoiceStrip(title: tr("图表类型", "Chart type"), selection: $candlesticks, options: [
+                    IslandChoiceStrip(title: tr("图表类型", "Chart type"), selection: nativeStock ? $stockCandles : $cryptoCandles, options: [
                         (false, tr("折线", "Line")), (true, tr("K 线", "Candles"))
                     ]).frame(width: 128)
                 }
@@ -193,8 +228,6 @@ struct MarketTrendView: View {
                     }
                 }
                 chartPanel
-            } else if let symbol = item.chartSymbol {
-                StockWidget(symbol: symbol, quote: false)
             } else {
                 unavailableChart
             }
@@ -226,7 +259,7 @@ struct MarketTrendView: View {
                     .font(.system(size: tradeFont, weight: .bold, design: .rounded).monospacedDigit())
                     .lineLimit(1).minimumScaleFactor(0.56)
                     .foregroundStyle(MarketPalette.ink)
-                if let mark = markQuote, mark.id == item.id, !mark.isStale(at: Date()), mark.change != nil {
+                if let mark = latestQuote, mark.id == item.id, !mark.isStale(at: Date()), mark.change != nil {
                     let color = MarketPalette.price(mark.priceTone(redUp: redUp))
                     Text(mark.changeWithPeriod)
                         .font(.system(size: 12, weight: .semibold).monospacedDigit())
@@ -304,7 +337,7 @@ struct MarketTrendView: View {
                 #if os(macOS) || os(iOS)
                 if candlesticks {
                     MacCandleChart(points: points, range: displayed, currencySuffix: currencySuffix, redUp: redUp,
-                                   indicators: indicators, drawing: $drawing, trendLines: trendLines, fillHeight: expanded, usStock: nativeStock)
+                                   indicators: indicators, drawing: $drawing, trendLines: trendLines, fillHeight: expanded, exchangeZone: stock?.zone)
                         .id(displayed)
                         #if os(iOS)
                         .frame(height: expanded ? nil : max(340, (plotHeight ?? 230) + 115))
@@ -321,7 +354,7 @@ struct MarketTrendView: View {
                     : tr("所选时间段内的历史收盘数据不足", "Not enough closed data for this period"))
             }
         case .failed:
-            message(nativeStock ? tr("IEX 暂无 K 线，请检查行情授权或切换周期。", "No IEX bars. Check data access or try another interval.")
+            message(useAlpaca ? tr("IEX 暂无 K 线，请检查行情授权或切换周期。", "No IEX bars. Check data access or try another interval.")
                                 : tr("暂时无法加载走势", "Trend is temporarily unavailable"))
         }
     }
@@ -378,8 +411,6 @@ struct MarketTrendView: View {
                 .padding(.horizontal, 12)
                 intervalPicker.padding(.horizontal, 12).padding(.bottom, 9)
                 chartPanel
-            } else if let symbol = item.chartSymbol {
-                StockWidget(symbol: symbol, quote: false)
             } else {
                 unavailableChart.padding(.horizontal, 12)
                 Spacer()
@@ -605,8 +636,8 @@ struct MarketTrendView: View {
         VStack(spacing: 10) {
             Text(text).foregroundStyle(.secondary)
             Button(tr("重试", "Retry")) { retry += 1 }
-            if nativeStock, let symbol = item.chartSymbol, let url = URL(string: "https://island.nosce.xyz/stock.html#symbol=" + symbol) {
-                Link("TradingView", destination: url)
+            if let stock, let url = URL(string: "https://finance.yahoo.com/quote/" + stock.ticker) {
+                Link(YahooEquities.source, destination: url)
             }
         }.frame(maxWidth: .infinity, minHeight: 200, maxHeight: .infinity)
     }
@@ -837,120 +868,6 @@ private struct LiveTrendPoint: View {
     }
 }
 #endif
-
-import WebKit
-
-// TradingView owns the rendered data and attribution. No script bridge or quote scraping.
-struct StockTickerRow: View {
-    let symbol: String
-    var selected = false
-    let openChart: () -> Void
-    @State private var visible = false
-
-    var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            if visible {
-                StockWidget(symbol: symbol, quote: true, selected: selected)
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            Button(action: openChart) {
-                Image(systemName: "chart.xyaxis.line")
-                    .frame(width: 42, height: 36).contentShape(Rectangle())
-            }
-            .accessibilityLabel(tr("查看走势", "View trend") + " " + symbol)
-            .buttonStyle(.plain).foregroundStyle(MarketPalette.accent)
-        }
-        .frame(height: 104)
-        #if os(macOS)
-        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .padding(.horizontal, -9)
-        #endif
-        .onAppear { visible = true }
-        .onDisappear { visible = false }
-    }
-}
-
-#if os(macOS)
-private typealias StockPlatformView = NSViewRepresentable
-#else
-private typealias StockPlatformView = UIViewRepresentable
-#endif
-
-private struct StockWidget: StockPlatformView {
-    let symbol: String
-    let quote: Bool
-    var selected = false
-    @Environment(\.colorScheme) var scheme
-
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        var options: String?
-        var selected = false
-
-        // Only update the host surface. Selecting a row must not reload the quote.
-        func setHighlight(_ web: WKWebView) {
-            let script = "document.body?.classList.toggle('selected', \(selected))"
-            web.evaluateJavaScript(script, in: nil, in: .defaultClient, completionHandler: nil)
-        }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            if options?.contains("sidebar=1") == true { setHighlight(webView) }
-        }
-        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            if action.targetFrame?.isMainFrame == false || (action.targetFrame != nil && action.navigationType == .other && action.request.url?.absoluteString == "https://island.nosce.xyz/") {
-                decisionHandler(.allow)
-                return
-            }
-            decisionHandler(.cancel)
-            guard let url = action.request.url, url.scheme == "https", let host = url.host,
-                  host == "tradingview.com" || host.hasSuffix(".tradingview.com") || host == "finance.yahoo.com" else { return }
-            #if os(macOS)
-            NSWorkspace.shared.open(url)
-            #else
-            UIApplication.shared.open(url)
-            #endif
-        }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-    private func makeWeb(_ context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
-        let web = WKWebView(frame: .zero, configuration: config)
-        web.navigationDelegate = context.coordinator
-        #if os(iOS)
-        web.scrollView.isScrollEnabled = !quote
-        web.scrollView.bounces = false
-        #endif
-        return web
-    }
-
-    private func update(_ web: WKWebView, _ context: Context) {
-        var options = "symbol=\(symbol)&amp;lang=\(IslandLanguage.code)&amp;dark=\(scheme == .dark ? 1 : 0)&amp;view=\(quote ? "quote" : "chart")"
-        #if os(macOS)
-        if quote { options += "&amp;sidebar=1" }
-        #endif
-        if context.coordinator.selected != selected {
-            context.coordinator.selected = selected
-            if context.coordinator.options == options { context.coordinator.setHighlight(web) }
-        }
-        guard context.coordinator.options != options,
-              let url = Bundle.main.url(forResource: "stock", withExtension: "html"),
-              let html = try? String(contentsOf: url, encoding: .utf8) else { return }
-        context.coordinator.options = options
-        if selected { options += "&amp;selected=1" }
-        web.loadHTMLString(html.replacingOccurrences(of: "<body>", with: "<body data-options=\"\(options)\">"),
-                           baseURL: URL(string: "https://island.nosce.xyz/"))
-    }
-
-    #if os(macOS)
-    func makeNSView(context: Context) -> WKWebView { makeWeb(context) }
-    func updateNSView(_ web: WKWebView, context: Context) { update(web, context) }
-    #else
-    func makeUIView(context: Context) -> WKWebView { makeWeb(context) }
-    func updateUIView(_ web: WKWebView, context: Context) { update(web, context) }
-    #endif
-}
 
 /// Keys are entered on the device and never sent to the Island service.
 struct PersonalEquitySettings: View {

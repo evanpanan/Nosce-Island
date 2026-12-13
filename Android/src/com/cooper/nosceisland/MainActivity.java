@@ -235,7 +235,6 @@ public final class MainActivity extends Activity {
 
     @Override protected void onStop() {
         active = false;
-        releaseStockViews();
         data.stopObserving(quoteListener);
         handler.removeCallbacks(expireQuotes);
         handler.removeCallbacks(tick);
@@ -498,7 +497,6 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(expireQuotes);
         gestures.close();
         if (next != Screen.MARKET) hideKeyboard();
-        releaseStockViews();
         screen = next;
         updatePullPage();
         redraw();
@@ -548,7 +546,6 @@ public final class MainActivity extends Activity {
     private void renderList(boolean resetScroll) {
         if (gestures.interacting()) return;
         int offset = resetScroll ? 0 : scroll.getScrollY();
-        releaseStockViews();
         list.removeAllViews();
         quoteCards.clear();
         if (screen == Screen.MARKET) {
@@ -609,6 +606,11 @@ public final class MainActivity extends Activity {
                 results.add(asset);
             }
         }
+        String hkCode = YahooEquities.hkCode(query);
+        if ((all || "港股".equals(venueFilter)) && hkCode != null &&
+                results.stream().noneMatch(asset -> StockFeed.isHK(asset.id) && hkCode.equals(YahooEquities.hkCode(asset.symbol)))) {
+            results.add(new MarketData.Asset("stock:HKEX:" + hkCode));
+        }
         if (!cash || !quotedStocks.isEmpty() || !query.isEmpty()) {
             Comparator<MarketData.Asset> order = Comparator.comparingDouble(
                     (MarketData.Asset asset) -> rankings.value(asset, marketSort)).reversed();
@@ -664,7 +666,8 @@ public final class MainActivity extends Activity {
         ticker.setEllipsize(TextUtils.TruncateAt.END);
         description.addView(ticker);
         String descriptionText = showVenue ? asset.label(this)
-                : PersonalEquities.supports(this, asset.id) ? PersonalEquities.SOURCE : MarketData.source(asset.id);
+                : PersonalEquities.supports(this, asset.id) ? PersonalEquities.SOURCE
+                : YahooEquities.supports(asset.id) ? YahooEquities.SOURCE : MarketData.source(asset.id);
         if (showVenue && companyNames.containsKey(asset.id)) descriptionText = companyNames.get(asset.id) + " · " + descriptionText;
         TextView venue = ui.text(descriptionText, 11, ui.secondary, false);
         venue.setMaxLines(2);
@@ -682,7 +685,7 @@ public final class MainActivity extends Activity {
         LinearLayout identity = assetIdentity(asset, 34, true);
         card.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
         boolean unavailable = companyNames.containsKey(asset.id) && !quotedStocks.contains(asset.id);
-        TextView rankValue = unavailable ? ui.text(IslandLanguage.text(this, StockWidget.supports(asset.id) ? "查看行情" : "暂无报价"), 12, ui.secondary, false)
+        TextView rankValue = unavailable ? ui.text(IslandLanguage.text(this, YahooEquities.supports(asset.id) ? "查看行情" : "暂无报价"), 12, ui.secondary, false)
                 : ui.numeric(StockFeed.isStock(asset.id) ? (StockFeed.isHK(asset.id) ? "HKD" : "USD")
                     : rankings.label(asset, marketSort, IslandLanguage.locale(this)), 13, ui.ink, true);
         rankValue.setMaxWidth(ui.dp(105));
@@ -744,19 +747,6 @@ public final class MainActivity extends Activity {
         gestures.attach(wrapper, card, delete, id);
         ui.add(list, wrapper, 0);
         QuoteCard binding = new QuoteCard(wrapper, amount, change);
-        if (StockWidget.supports(id) && !PersonalEquities.enabled(this)) {
-            binding.ticker = new FrameLayout(this);
-            binding.ticker.setVisibility(View.GONE);
-            card.addView(binding.ticker, new LinearLayout.LayoutParams(0, ui.dp(104), 1));
-            binding.chartLink = ui.text(IslandLanguage.text(this, "K 线"), 12, ui.accent, true);
-            binding.chartLink.setGravity(Gravity.CENTER);
-            binding.chartLink.setSingleLine(true);
-            binding.chartLink.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
-            binding.chartLink.setContentDescription(IslandLanguage.text(this, "查看行情"));
-            binding.chartLink.setVisibility(View.GONE);
-            card.addView(binding.chartLink, new LinearLayout.LayoutParams(ui.dp(52), -1));
-            binding.showTicker(quotes.get(id) == null || quotes.get(id).stale());
-        }
         quoteCards.put(id, binding);
     }
 
@@ -791,10 +781,6 @@ public final class MainActivity extends Activity {
         if (active && expiresIn != Long.MAX_VALUE) handler.postDelayed(expireQuotes, expiresIn);
     }
 
-    private void releaseStockViews() {
-        for (QuoteCard card : quoteCards.values()) card.unload();
-    }
-
     private void refreshQuoteViews() {
         if (!active) return;
         if (screen != Screen.WATCHLIST || quoteCards.isEmpty() || gestures.dragging()
@@ -805,22 +791,12 @@ public final class MainActivity extends Activity {
             QuoteCard card = entry.getValue();
             View row = card.row;
             if (row.getHeight() == 0 || row.getBottom() < top || row.getTop() > bottom) {
-                card.unload();
                 continue;
             }
             String id = entry.getKey();
             MarketData.Quote quote = quotes.get(id);
             boolean reconnecting = !online || reconnectingQuotes.contains(id);
             boolean stale = quote != null && quote.stale();
-            if (card.ticker != null) {
-                boolean useTicker = quote == null || stale;
-                card.showTicker(useTicker);
-                if (useTicker && card.widget == null) {
-                    card.widget = new StockWidget(this, id, true, ui);
-                    card.ticker.addView(card.widget, new FrameLayout.LayoutParams(-1, -1));
-                }
-                if (useTicker) continue;
-            }
             if (card.bound && card.quote == quote && card.reconnecting == reconnecting && card.stale == stale) continue;
             card.bound = true;
             card.quote = quote;
@@ -854,25 +830,6 @@ public final class MainActivity extends Activity {
         MarketData.Quote quote;
         boolean bound, reconnecting, stale;
         int chipColor;
-
-        FrameLayout ticker;
-        TextView chartLink;
-        StockWidget widget;
-
-        void showTicker(boolean show) {
-            if (!show) unload();
-            ViewGroup card = (ViewGroup) ticker.getParent();
-            card.getChildAt(0).setVisibility(show ? View.GONE : View.VISIBLE);
-            card.getChildAt(1).setVisibility(show ? View.GONE : View.VISIBLE);
-            ticker.setVisibility(show ? View.VISIBLE : View.GONE);
-            chartLink.setVisibility(show ? View.VISIBLE : View.GONE);
-        }
-
-        void unload() {
-            if (widget == null) return;
-            widget.release();
-            widget = null;
-        }
 
         QuoteCard(View row, TextView amount, TextView change) {
             this.row = row;

@@ -236,8 +236,12 @@ enum CandleAxisDate {
     private static let sessionDay = formatter("yyyy-MM-dd", zone: exchange)
     private static let sessionMinute = formatter("yyyy-MM-dd HH:mm", zone: exchange)
 
-    static func label(_ date: Date, includeTime: Bool, usStock: Bool = false) -> String {
-        if usStock { return (includeTime ? sessionMinute : sessionDay).string(from: date) }
+    private static let hongKong = TimeZone(identifier: "Asia/Hong_Kong")!
+    private static let hkDay = formatter("yyyy-MM-dd", zone: hongKong)
+    private static let hkMinute = formatter("yyyy-MM-dd HH:mm", zone: hongKong)
+    static func label(_ date: Date, includeTime: Bool, exchangeZone: String? = nil) -> String {
+        if exchangeZone == hongKong.identifier { return (includeTime ? hkMinute : hkDay).string(from: date) }
+        if exchangeZone == exchange.identifier { return (includeTime ? sessionMinute : sessionDay).string(from: date) }
         return (includeTime ? minute : day).string(from: date)
     }
 }
@@ -399,13 +403,13 @@ struct MacCandleChart: View {
     private var displayedIndex: Int { cursor ?? points.count - 1 }
     private var timeline: CandleTimeline { CandleTimeline(points: points, interval: range.candleDuration) }
 
-    private let usStock: Bool
-    private var sessionBar: Bool { usStock && (range == .day || range == .week) }
+    private let exchangeZone: String?
+    private var sessionBar: Bool { exchangeZone != nil && (range == .day || range == .week) }
 
     init(points: [MarketTrendPoint], range: MarketTrendRange, currencySuffix: String, redUp: Bool,
          indicators: Set<CandleIndicator>, drawing: Binding<Bool>, trendLines: Binding<[CandleTrendLine]>,
-         fillHeight: Bool = false, usStock: Bool = false) {
-        self.usStock = usStock
+         fillHeight: Bool = false, exchangeZone: String? = nil) {
+        self.exchangeZone = exchangeZone
         self.points = points
         self.range = range
         self.currencySuffix = currencySuffix
@@ -494,7 +498,7 @@ struct MacCandleChart: View {
                 .font(.caption2.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.75)
             } else {
                 Text((point.isOpen() ? tr("当前 K 线", "Current candle")
-                      : usStock ? CandleAxisDate.label(point.time, includeTime: !sessionBar, usStock: true)
+                      : exchangeZone != nil ? CandleAxisDate.label(point.time, includeTime: !sessionBar, exchangeZone: exchangeZone)
                       : point.time.formatted(.dateTime.year().month().day().hour().minute().locale(locale))) + " ·" + currencySuffix)
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -741,7 +745,7 @@ struct MacCandleChart: View {
 
     private func cursorTimeLabel(at index: Int) -> some View {
         let openedAt = points[index].time.addingTimeInterval(sessionBar ? 0 : 0.001 - range.candleDuration)
-        let label = CandleAxisDate.label(openedAt, includeTime: !sessionBar, usStock: usStock)
+        let label = CandleAxisDate.label(openedAt, includeTime: !sessionBar, exchangeZone: exchangeZone)
         return GeometryReader { geometry in
             let marker = timeMarker(at: index, width: geometry.size.width)
             Text(label)
@@ -765,7 +769,7 @@ struct MacCandleChart: View {
         let marker = edgeToEdge ? cursor.map { timeMarker(at: $0, width: width) } : nil
         let intraday = range != .week && range != .day
         func tickLabel(_ date: Date) -> GraphicsContext.ResolvedText {
-            context.resolve(Text(CandleAxisDate.label(date, includeTime: intraday, usStock: usStock))
+            context.resolve(Text(CandleAxisDate.label(date, includeTime: intraday, exchangeZone: exchangeZone))
                 .font(.caption2.monospacedDigit()).foregroundColor(.secondary))
         }
         // Equal-width digits allow measuring once and keeping the edges inside the plot.

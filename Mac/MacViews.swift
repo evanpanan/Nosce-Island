@@ -161,7 +161,6 @@ struct MacQuoteRow: View, Equatable {
 enum MacRightTab: Hashable { case watchlist, market, settings }
 
 struct MacMainView: View {
-    @AppStorage(PersonalEquities.preference) private var personalFeed = false
     @ObservedObject var store: MacMarketStore
     @Binding var rightTab: MacRightTab
     @Binding var sidebarVisible: Bool
@@ -230,6 +229,7 @@ struct MacMainView: View {
         let item = displayedTrend
         return MarketTrendView(item: item, plotHeight: nil, redUp: store.redUp,
                                markQuote: (item.id.hasPrefix("stock:") || store.health(for: item.id) == .current) ? store.quotes[item.id] : nil,
+                               onStockQuote: store.acceptStockQuote,
                                sidebarVisible: $sidebarVisible,
                                onLatestTrade: { id, point in
                                    guard displayedTrend.id == id else { return }
@@ -317,11 +317,7 @@ struct MacMainView: View {
     }
 
     @ViewBuilder private func watchPriceRow(_ item: Instrument) -> some View {
-        if !personalFeed, let symbol = item.chartSymbol, store.quotes[item.id]?.isStale(at: .now) != false {
-            StockTickerRow(symbol: symbol, selected: displayedTrend.id == item.id) { store.requestTrend(item) }
-        } else {
-            MacQuoteRow(store: store, item: item).equatable()
-        }
+        MacQuoteRow(store: store, item: item).equatable()
     }
 
     private var watchlistPane: some View {
@@ -336,7 +332,7 @@ struct MacMainView: View {
                     ForEach(store.savedItems) { item in
                         watchPriceRow(item)
                         .modifier(QuoteSelection(selected: displayedTrend.id == item.id))
-                        .help(item.typeLabel + " · " + (item.chartSymbol == nil ? item.quoteSourceName : personalFeed ? PersonalEquities.source : "TradingView"))
+                        .help(item.typeLabel + " · " + (store.quotes[item.id]?.source ?? item.quoteSourceName))
                         .onTapGesture { store.requestTrend(item) }
                         .accessibilityAction(named: Text(tr("查看走势", "View trend"))) { store.requestTrend(item) }
                         .padding(.top, showsInsertion(before: item.id) ? 10 : 0)
@@ -432,7 +428,7 @@ struct MacMainView: View {
                 ProgressView().controlSize(.small)
                     .frame(maxWidth: .infinity).padding(.bottom, 8)
             }
-            if stockMarket, market != "US" || USStockDirectory.bundled.isEmpty, !store.loadingCatalog, !store.catalog.contains(where: { $0.market == market }) {
+            if stockMarket, matches.isEmpty, market != "US" || USStockDirectory.bundled.isEmpty, !store.loadingCatalog, !store.catalog.contains(where: { $0.market == market }) {
                 Text(tr("股票行情暂不可用", "Stock quotes unavailable")).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 8)
             }
             if let notice = store.catalogNotice, market != "US" || USStockDirectory.bundled.isEmpty {
@@ -499,7 +495,7 @@ struct MacMainView: View {
 
     private var searchingAll: Bool { market == "All" && !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private func filterMarkets() {
-        if market == "US" || searchingAll {
+        if stockMarket || searchingAll {
             matches = USStockDirectory.bundled.matches(catalog: store.catalog, market: market, query: search)
             return
         }

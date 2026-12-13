@@ -287,6 +287,10 @@ import ServiceManagement
         catalog = values.values.sorted { $0.symbol == $1.symbol ? $0.id < $1.id : $0.symbol < $1.symbol }
         if let data = try? JSONEncoder().encode(catalog) { UserDefaults.standard.set(data, forKey: "mac.catalog") }
     }
+    func acceptStockQuote(_ quote: IslandQuote) {
+        guard quote.source == YahooEquities.source else { return }
+        accept(quote, allowed: [quote.id])
+    }
     private func accept(_ quote: IslandQuote, allowed: Set<String>) {
         guard allowed.contains(quote.id), activeIDs.contains(quote.id) else { return }
         let old = pendingQuotes[quote.id] ?? quotes[quote.id]

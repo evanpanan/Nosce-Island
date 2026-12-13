@@ -378,10 +378,12 @@ final class MarketData {
         for (String id : ids) {
             JSONObject entry = store.optJSONObject(id);
             if (entry == null) continue;
-            if (StockWidget.supports(id) && PersonalEquities.enabled(app) != entry.optBoolean("personalIEX")) continue;
+            if (YahooEquities.isUS(id) && PersonalEquities.enabled(app) != entry.optBoolean("personalIEX")) continue;
             double price = entry.optDouble("price", Double.NaN);
             double change = entry.optDouble("change", Double.NaN);
             long receivedAt = entry.optLong("receivedAt", 0);
+            if (YahooEquities.supports(id) && !entry.optBoolean("personalIEX")
+                    && !YahooEquities.SOURCE.equals(entry.optString("stockSource"))) continue;
             if (positive(price) && receivedAt > 0) {
                 double movement = entry.optDouble("movement", Double.NaN);
                 result.put(id, new Quote(price, Double.isFinite(change) ? change : null,
@@ -466,8 +468,8 @@ final class MarketData {
             });
             if (PersonalEquities.enabled(app)) {
                 List<String> personal = new ArrayList<>();
-                for (String id : stocks) if (StockWidget.supports(id)) personal.add(id);
-                stocks.removeIf(StockWidget::supports);
+                for (String id : stocks) if (YahooEquities.isUS(id)) personal.add(id);
+                stocks.removeIf(YahooEquities::isUS);
                 for (int i = 0; i < personal.size(); i += 100) {
                     try {
                         Map<String, Quote> direct = PersonalEquities.snapshots(app,
@@ -477,6 +479,16 @@ final class MarketData {
                         updated.addAll(direct.keySet());
                     } catch (IOException | JSONException ignored) { break; }
                 }
+            }
+            List<String> yahoo = new ArrayList<>();
+            for (String id : stocks) if (YahooEquities.supports(id)) yahoo.add(id);
+            stocks.removeIf(YahooEquities::supports);
+            for (int i = 0; i < yahoo.size() && !Thread.currentThread().isInterrupted(); i += 4) {
+                Map<String, Quote> result = YahooEquities.snapshots(yahoo.subList(i, Math.min(i + 4, yahoo.size())));
+                try {
+                    saveQuotes(result);
+                    updated.addAll(result.keySet());
+                } catch (JSONException ignored) { }
             }
             for (int start = 0; start < stocks.size(); start += 8) {
                 try {
@@ -584,6 +596,12 @@ final class MarketData {
 
     static String source(String id) { return StockFeed.isStock(id) ? StockFeed.exchange(id) : isBinance(id) ? "Binance Futures" : "Hyperliquid"; }
 
+    void acceptStockQuote(String id, Quote quote) throws JSONException {
+        if (YahooEquities.SOURCE.equals(quote.stockSource) && watchlist().contains(id)) {
+            saveQuotes(Collections.singletonMap(id, quote));
+        }
+    }
+
     private void saveQuotes(Map<String, Quote> quotes) throws JSONException {
         saveQuotes(quotes, false);
     }
@@ -596,7 +614,7 @@ final class MarketData {
             for (String id : watchlist()) {
                 Quote quote = quotes.get(id);
                 JSONObject original = store.optJSONObject(id);
-                if (StockWidget.supports(id)) {
+                if (YahooEquities.isUS(id)) {
                     boolean local = PersonalEquities.enabled(app);
                     if (original != null && original.optBoolean("personalIEX") != local) original = null;
                     if (personal != local) quote = null;

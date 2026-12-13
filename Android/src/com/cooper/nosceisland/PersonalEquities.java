@@ -44,7 +44,7 @@ final class PersonalEquities {
     }
 
     static boolean supports(Context context, String id) {
-        return StockWidget.supports(id) && enabled(context);
+        return YahooEquities.isUS(id) && enabled(context);
     }
 
     static void disconnect(Context context) throws GeneralSecurityException, IOException {
@@ -108,7 +108,7 @@ final class PersonalEquities {
     }
 
     private static String symbol(String id) {
-        if (!StockWidget.supports(id)) throw new IllegalArgumentException();
+        if (!YahooEquities.isUS(id)) throw new IllegalArgumentException();
         return id.substring(id.lastIndexOf(':') + 1).replace('-', '.');
     }
 

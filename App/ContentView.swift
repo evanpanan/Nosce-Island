@@ -2,7 +2,6 @@ import SwiftUI
 import StoreKit
 
 struct ContentView: View {
-    @AppStorage(PersonalEquities.preference) private var personalFeed = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -51,6 +50,7 @@ struct ContentView: View {
         .fullScreenCover(item: $detailInstrument) { item in
             MarketTrendView(item: item, redUp: store.redUp,
                             markQuote: store.selected.contains(item.id) ? store.quotes[item.id] : nil,
+                            onStockQuote: store.acceptQuote,
                             onInstrumentInfo: { showInstrumentInfo = true })
                 .id(item.id)
                 .sheet(isPresented: $showInstrumentInfo) {
@@ -96,12 +96,8 @@ struct ContentView: View {
             Section {
                 ForEach(store.chosen) { item in
                     watchlistActions(item) {
-                        if !personalFeed, let symbol = item.chartSymbol, store.quotes[item.id]?.isStale(at: .now) != false {
-                            StockTickerRow(symbol: symbol) { detailInstrument = item }
-                        } else {
-                            Button { detailInstrument = item } label: { quoteRow(item) }
-                                .buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
-                        }
+                        Button { detailInstrument = item } label: { quoteRow(item) }
+                            .buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
                     }
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
                     .listRowBackground(MarketPalette.surface)
@@ -392,7 +388,7 @@ struct ContentView: View {
         default: return key
         }
     }
-    private var stockMarketIsEmpty: Bool { stockMarket && (market != "US" || USStockDirectory.bundled.isEmpty) && !store.catalogLoading && !store.catalog.contains { $0.market == market } }
+    private var stockMarketIsEmpty: Bool { marketMatches.isEmpty && stockMarket && (market != "US" || USStockDirectory.bundled.isEmpty) && !store.catalogLoading && !store.catalog.contains { $0.market == market } }
     @ViewBuilder private var catalogStatusSection: some View {
         if store.catalogNotice != nil || stockMarketIsEmpty {
             Section {
@@ -447,7 +443,7 @@ struct ContentView: View {
     // Keep ranking work off the live quote path.
     private var searchingAll: Bool { market == "All" && !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private func filterMarkets() {
-        if market == "US" || searchingAll {
+        if stockMarket || searchingAll {
             marketMatches = USStockDirectory.bundled.matches(catalog: store.catalog, market: market, query: search)
             return
         }

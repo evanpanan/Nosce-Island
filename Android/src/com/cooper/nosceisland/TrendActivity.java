@@ -122,16 +122,12 @@ public final class TrendActivity extends Activity {
             finish();
             return;
         }
-        if (StockWidget.supports(id) && !PersonalEquities.enabled(this)) {
-            showStockChart();
-            return;
-        }
-        if (StockFeed.isStock(id) && !PersonalEquities.supports(this, id)) {
+        if (StockFeed.isStock(id) && !YahooEquities.supports(id)) {
             showStockSnapshot();
             return;
         }
         if (StockFeed.isStock(id)) {
-            java.util.TimeZone exchange = java.util.TimeZone.getTimeZone("America/New_York");
+            java.util.TimeZone exchange = java.util.TimeZone.getTimeZone(StockFeed.isHK(id) ? "Asia/Hong_Kong" : "America/New_York");
             dates.setTimeZone(exchange);
             longDates.setTimeZone(exchange);
         }
@@ -142,43 +138,6 @@ public final class TrendActivity extends Activity {
         showAsset();
         applyChartTheme();
         load(range);
-    }
-
-    private StockWidget stockChart;
-
-    private void showStockChart() {
-        LinearLayout root = ui.column();
-        root.setBackgroundColor(ui.surface);
-        if (Build.VERSION.SDK_INT >= 30) {
-            root.setOnApplyWindowInsetsListener((view, insets) -> {
-                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                return insets;
-            });
-        }
-        LinearLayout header = ui.row();
-        header.setPadding(ui.dp(8), ui.dp(5), ui.dp(8), ui.dp(5));
-        TextView back = ui.button("‹", 22, this::finish);
-        back.setContentDescription(IslandLanguage.text(this, "返回"));
-        header.addView(back);
-        LinearLayout info = ui.column();
-        info.setPadding(ui.dp(10), 0, ui.dp(4), 0);
-        info.addView(ui.bold(new MarketData.Asset(id).symbol, 16, ui.ink));
-        info.addView(ui.text("TradingView · USD", 11, ui.secondary, false));
-        header.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
-        stockChart = new StockWidget(this, id, false, ui);
-        TextView theme = ui.button(ui.dark ? "☀" : "☾", 18, () -> {
-            DisplayOptions.settings(this).edit().putString(CHART_THEME, ui.dark ? "light" : "dark").apply();
-            recreate();
-        });
-        theme.setContentDescription(IslandLanguage.text(this, ui.dark ? "切换浅色图表" : "切换深色图表"));
-        header.addView(theme);
-        TextView refresh = ui.button("↻", 18, stockChart::refresh);
-        refresh.setContentDescription(IslandLanguage.text(this, "刷新"));
-        header.addView(refresh);
-        root.addView(header);
-        root.addView(stockChart, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(root);
     }
 
     private void showStockSnapshot() {
@@ -233,7 +192,6 @@ public final class TrendActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (stockChart != null) stockChart.onResume();
         if (column == null) return;
         resumed = true;
         data.observe(quoteListener);
@@ -250,7 +208,6 @@ public final class TrendActivity extends Activity {
         handler.removeCallbacks(candleRefresh);
         handler.removeCallbacks(clockTick);
         data.stopObserving(quoteListener);
-        if (stockChart != null) stockChart.onPause();
         super.onPause();
     }
 
@@ -268,6 +225,8 @@ public final class TrendActivity extends Activity {
 
     private void readQuote() {
         MarketData.Quote latest = data.cachedQuotes(Collections.singletonList(id)).get(id);
+        if (quote != null && YahooEquities.SOURCE.equals(quote.stockSource)
+                && (latest == null || !latest.supersedes(quote))) latest = quote;
         boolean stale = latest != null && latest.stale();
         boolean priceChanged = quote == null || latest == null
                 ? quote != latest : quote.price != latest.price || !Objects.equals(quote.movement, latest.movement)
@@ -275,7 +234,33 @@ public final class TrendActivity extends Activity {
         boolean changed = priceChanged || quoteStale != stale;
         quote = latest;
         quoteStale = stale;
-        if (changed && history != null && plot.isShown()) plot.select(plot.selected);
+        if (changed && history != null && plot.isShown()) {
+            if (syncTrade()) showHistory(plot.selected < 0 ? -1 : plot.points.get(plot.selected).time, true);
+            else plot.select(plot.selected);
+        }
+    }
+
+    private boolean syncTrade() {
+        if (history.isEmpty() || quoteStale || quote == null || !YahooEquities.SOURCE.equals(quote.stockSource)) return false;
+        int index = history.size() - 1;
+        MarketData.TrendPoint last = history.get(index);
+        MarketData.TrendPoint next = YahooEquities.applying(last, quote, range);
+        if (last == next) return false;
+        history.set(index, next);
+        return true;
+    }
+
+    private List<MarketData.TrendPoint> loadStock(String asset, MarketData.TrendRange interval, int request)
+            throws java.io.IOException, JSONException {
+        return YahooEquities.history(this, asset, interval, incoming -> {
+            try { data.acceptStockQuote(asset, incoming); } catch (JSONException ignored) { }
+            runOnUiThread(() -> {
+                if (!current(request) || (quote != null && !incoming.supersedes(quote))) return;
+                quote = incoming;
+                quoteStale = incoming.stale();
+                if (history != null && plot.isShown()) plot.select(plot.selected);
+            });
+        });
     }
 
     private void refreshQuote() {
@@ -568,7 +553,9 @@ public final class TrendActivity extends Activity {
         badge = ui.coin(asset, 32);
         assetHeading.addView(badge, 0);
         title.setText(asset.symbol);
-        source.setText(StockFeed.isStock(id) ? PersonalEquities.SOURCE + " · USD · ET"
+        source.setText(PersonalEquities.supports(this, id) ? PersonalEquities.SOURCE + " · USD · ET"
+                : YahooEquities.supports(id) ? YahooEquities.SOURCE + (StockFeed.isHK(id) ? " · HKD · HKT" : " · USD · ET")
+                        + " · " + IslandLanguage.text(this, "可能延迟")
                 : MarketData.isBinance(id) ? "Binance Futures" : "Hyperliquid");
     }
 
@@ -730,11 +717,11 @@ public final class TrendActivity extends Activity {
         job = worker.submit(() -> {
             try {
                 List<MarketData.TrendPoint> points = StockFeed.isStock(asset)
-                        ? PersonalEquities.history(this, asset, next) : MarketData.trend(asset, next);
+                        ? loadStock(asset, next, request) : MarketData.trend(asset, next);
                 runOnUiThread(() -> { if (current(request)) render(points); });
             } catch (Exception failure) {
                 runOnUiThread(() -> { if (current(request)) showError(IslandLanguage.text(this,
-                        StockFeed.isStock(asset) ? "IEX 暂无 K 线，请检查行情授权或切换周期。" : "暂时无法加载走势")); });
+                        PersonalEquities.supports(this, asset) ? "IEX 暂无 K 线，请检查行情授权或切换周期。" : "暂时无法加载走势")); });
             }
         });
     }
@@ -762,7 +749,7 @@ public final class TrendActivity extends Activity {
         job = worker.submit(() -> {
             List<MarketData.TrendPoint> recent;
             try {
-                recent = StockFeed.isStock(asset) ? PersonalEquities.history(this, asset, requestedRange)
+                recent = StockFeed.isStock(asset) ? loadStock(asset, requestedRange, request)
                         : MarketData.trend(asset, requestedRange, latestClose);
             } catch (Exception failure) {
                 recent = Collections.emptyList();
@@ -807,13 +794,14 @@ public final class TrendActivity extends Activity {
     }
 
     private void showHistory(long selectedTime, boolean preserveViewport) {
+        syncTrade();
         List<MarketData.TrendPoint> points = new ArrayList<>();
         for (MarketData.TrendPoint point : history) if (point.hasCandle()) points.add(point);
         if (points.size() < 2) {
             amount.setText("");
             dailyChange.setVisibility(View.GONE);
             setChartVisible(false);
-            showError(StockFeed.isStock(id) ? IslandLanguage.text(this, "IEX 暂无 K 线，请检查行情授权或切换周期。")
+            showError(PersonalEquities.supports(this, id) ? IslandLanguage.text(this, "IEX 暂无 K 线，请检查行情授权或切换周期。")
                     : localized.getString(R.string.trend_candles_insufficient));
             return;
         }
@@ -828,8 +816,7 @@ public final class TrendActivity extends Activity {
             }
         }
         plot.select(index);
-        startDate.setText(pointDate((long) plot.screenStart));
-        endDate.setText(pointDate((long) (plot.screenStart + plot.screenSpan)));
+        plot.updateDates();
         setChartVisible(true);
     }
 
@@ -954,7 +941,6 @@ public final class TrendActivity extends Activity {
         if (job != null) job.cancel(true);
         quoteWorker.shutdownNow();
         worker.shutdownNow();
-        if (stockChart != null) stockChart.release();
         super.onDestroy();
     }
 
@@ -978,6 +964,30 @@ public final class TrendActivity extends Activity {
     }
 
     private final class Plot extends View {
+        // Only the display axis compresses closed sessions. Stored drawings use real timestamps.
+        private TradingAxis sessions;
+
+        private double axisAt(int index) {
+            return sessions == null ? points.get(index).time : sessions.at(index);
+        }
+
+        private double axisFor(long timestamp) {
+            return sessions == null ? timestamp : sessions.coordinate(timestamp);
+        }
+
+        private long timestamp(double axis) {
+            return sessions == null ? Math.round(axis) : sessions.timestamp(axis);
+        }
+
+        private void updateDates() {
+            if (sessions == null) {
+                startDate.setText(pointDate((long) screenStart));
+                endDate.setText(pointDate((long) (screenStart + screenSpan)));
+            } else {
+                startDate.setText(pointDate(sessions.nearest(screenStart)));
+                endDate.setText(pointDate(sessions.nearest(screenStart + screenSpan)));
+            }
+        }
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final DashPathEffect markDash = new DashPathEffect(new float[]{ui.dp(4), ui.dp(3)}, 0);
         private final Path graph = new Path();
@@ -1038,7 +1048,7 @@ public final class TrendActivity extends Activity {
 
                 @Override public boolean onScale(ScaleGestureDetector detector) {
                     double focus = focus(detector);
-                    double maxSpan = points.get(points.size() - 1).time - points.get(0).time + minGap;
+                    double maxSpan = axisAt(points.size() - 1) - axisAt(0) + minGap;
                     double next = Math.min(maxSpan, Math.max(Math.min(maxSpan, minGap * 8.0), screenSpan / detector.getScaleFactor()));
                     screenStart += screenSpan * previousFocus - next * focus;
                     screenSpan = next;
@@ -1111,19 +1121,17 @@ public final class TrendActivity extends Activity {
             screenStart = latestStart;
             screenSpan = latestSpan;
             if (!points.isEmpty()) {
-                startDate.setText(pointDate((long) screenStart));
-                endDate.setText(pointDate((long) (screenStart + screenSpan)));
+                updateDates();
                 updateScale();
                 select(-1);
             }
         }
 
         private void viewportChanged() {
-            double first = points.get(0).time - minGap / 2d;
+            double first = axisAt(0) - minGap / 2d;
             double last = points.get(points.size() - 1).time + minGap / 2d;
             screenStart = Math.max(first, Math.min(last - screenSpan * .25, screenStart));
-            startDate.setText(pointDate((long) screenStart));
-            endDate.setText(pointDate((long) (screenStart + screenSpan)));
+            updateDates();
             updateScale();
             select(-1);
         }
@@ -1133,19 +1141,22 @@ public final class TrendActivity extends Activity {
             double oldLast = points.isEmpty() ? 0 : points.get(points.size() - 1).time;
             double offset = screenStart + screenSpan - latestStart - latestSpan;
             boolean followWithOffset = keepViewport && oldLast <= screenStart + screenSpan;
+            long visibleTime = keepViewport ? timestamp(screenStart) : 0;
             points = values;
-            MarketData.TrendPoint first = values.get(0);
+            sessions = StockFeed.isStock(id) ? new TradingAxis(values, range.duration) : null;
+            if (keepViewport && sessions != null) screenStart = axisFor(visibleTime);
             minGap = Long.MAX_VALUE;
             for (int i = 1; i < values.size(); i++) {
                 minGap = Math.min(minGap, values.get(i).time - values.get(i - 1).time);
             }
-            latestStart = values.get(Math.max(0, values.size() - 54)).time - minGap / 2d;
+            if (sessions != null) minGap = range.duration;
+            latestStart = axisAt(Math.max(0, values.size() - 54)) - minGap / 2d;
             latestSpan = defaultSpan(getWidth());
             if (keepViewport) {
                 if (followWithOffset && values.get(values.size() - 1).time != oldLast) {
                     screenStart = latestStart + latestSpan + offset - screenSpan;
                 }
-                screenStart = Math.max(first.time - minGap / 2d, screenStart);
+                screenStart = Math.max(axisAt(0) - minGap / 2d, screenStart);
             } else {
                 screenStart = latestStart;
                 screenSpan = latestSpan;
@@ -1195,10 +1206,11 @@ public final class TrendActivity extends Activity {
             visibleLow = null;
             for (int i = 0; i < points.size(); i++) {
                 MarketData.TrendPoint point = points.get(i);
-                if (point.time < visibleStart || point.time > visibleEnd) continue;
+                double coordinate = axisAt(i);
+                if (coordinate < visibleStart || coordinate > visibleEnd) continue;
                 min = Math.min(min, point.low);
                 max = Math.max(max, point.high);
-                if (point.time >= screenStart && point.time <= screenStart + screenSpan) {
+                if (coordinate >= screenStart && coordinate <= screenStart + screenSpan) {
                     if (visibleHigh == null || point.high > visibleHigh.high) visibleHigh = point;
                     if (visibleLow == null || point.low < visibleLow.low) visibleLow = point;
                 }
@@ -1302,7 +1314,7 @@ public final class TrendActivity extends Activity {
                 latestSpan = defaultSpan(width);
                 if (following) {
                     screenSpan = latestSpan;
-                    endDate.setText(pointDate((long) (screenStart + screenSpan)));
+                    updateDates();
                     updateScale();
                 }
             }
@@ -1355,7 +1367,7 @@ public final class TrendActivity extends Activity {
         }
 
         private float timeX(long time, float left, float right) {
-            return left + (right - left) * (float) ((time - screenStart) / screenSpan);
+            return left + (right - left) * (float) ((axisFor(time) - screenStart) / screenSpan);
         }
 
         private float xAt(MarketData.TrendPoint point, float left, float right) {
@@ -1366,7 +1378,7 @@ public final class TrendActivity extends Activity {
             float top = priceTop(), bottom = priceBottom();
             double fraction = Math.max(0, Math.min(1, (x - left()) / (right() - left())));
             double level = Math.max(0, Math.min(1, (bottom - y) / (bottom - top)));
-            return new Anchor(Math.round(screenStart + screenSpan * fraction), floor + level * (ceiling - floor));
+            return new Anchor(timestamp(screenStart + screenSpan * fraction), floor + level * (ceiling - floor));
         }
         private float yAt(double close, float top, float bottom) {
             return bottom - (bottom - top) * (float) ((close - floor) / (ceiling - floor));
@@ -1662,8 +1674,8 @@ public final class TrendActivity extends Activity {
             }
             long timeShift = Math.round(dx / (right - left) * screenSpan);
             double priceShift = -dy / (bottom - top) * (ceiling - floor);
-            return new Segment(new Anchor(original.start.time + timeShift, original.start.price + priceShift),
-                    new Anchor(original.end.time + timeShift, original.end.price + priceShift));
+            return new Segment(new Anchor(timestamp(axisFor(original.start.time) + timeShift), original.start.price + priceShift),
+                    new Anchor(timestamp(axisFor(original.end.time) + timeShift), original.end.price + priceShift));
         }
 
         private void drawSeries(Canvas canvas, double[] values, int color, float left, float top,
@@ -1705,8 +1717,9 @@ public final class TrendActivity extends Activity {
             float next = getHeight() - studiesHeight();
             if ((studiesMask & 4) != 0) {
                 double maximum = 0;
-                for (MarketData.TrendPoint point : points) {
-                    if (point.time < screenStart || point.time > screenStart + screenSpan) continue;
+                for (int i = 0; i < points.size(); i++) {
+                    if (axisAt(i) < screenStart || axisAt(i) > screenStart + screenSpan) continue;
+                    MarketData.TrendPoint point = points.get(i);
                     if (Double.isFinite(point.volume)) maximum = Math.max(maximum, point.volume);
                 }
                 double volume = points.get(index).volume;
@@ -1740,7 +1753,7 @@ public final class TrendActivity extends Activity {
             double low = 0, high = 0;
             double start = screenStart - minGap * .5, end = screenStart + screenSpan + minGap * .5;
             for (int i = 0; i < points.size(); i++) {
-                long time = points.get(i).time;
+                double time = axisAt(i);
                 if (time < start || time > end) continue;
                 for (double[] series : macd) {
                     if (!Double.isFinite(series[i])) continue;
@@ -1764,7 +1777,7 @@ public final class TrendActivity extends Activity {
             for (int i = 0; i < points.size(); i++) {
                 MarketData.TrendPoint point = points.get(i);
                 double value = histogram[i];
-                if (point.time < start || point.time > end || !Double.isFinite(value) || value == 0) continue;
+                if (axisAt(i) < start || axisAt(i) > end || !Double.isFinite(value) || value == 0) continue;
                 float x = xAt(point, left, right);
                 float height = Math.max(.65f * density, (bottom - chartTop) * (float) (Math.abs(value) / (high - low)));
                 float y = value > 0 ? base - height : base;

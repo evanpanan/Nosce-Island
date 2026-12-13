@@ -143,8 +143,7 @@ import WidgetKit
         }
     }
     private var serverWidgetStocks: [String] {
-        let personal = PersonalEquities.enabled
-        return activityIDs.filter { $0.hasPrefix("stock:") && (!personal || PersonalEquities.ticker($0) == nil) }.sorted()
+        return activityIDs.filter { $0.hasPrefix("stock:") && YahooEquities($0) == nil }.sorted()
     }
 
     private func refreshWidgetAccess() {
@@ -153,8 +152,8 @@ import WidgetKit
         if ids.isEmpty {
             widgetAccessTask?.cancel(); widgetAccessTask = nil; widgetAccessID = UUID()
             WidgetStockAccessStore.clear()
-            widgetStockStatus = activityIDs.contains(where: { PersonalEquities.ticker($0) != nil })
-                ? tr("美股小组件使用本机行情快照", "US widgets use app snapshots")
+            widgetStockStatus = activityIDs.contains(where: { YahooEquities($0) != nil })
+                ? tr("股票小组件使用本机行情快照", "Stock widgets use app snapshots")
                 : tr("未选择股票", "No stocks selected")
             return
         }
@@ -361,10 +360,10 @@ import WidgetKit
             }
         }
     }
-    private func acceptQuote(_ quote: IslandQuote) {
+    func acceptQuote(_ quote: IslandQuote) {
         guard selected.contains(quote.id), !Task.isCancelled else { return }
         if let previous = quotes[quote.id], !quote.supersedes(previous) { return }
-        let changed = !(PersonalEquities.enabled && quote.source == PersonalEquities.source) && quote.stockProvider != nil && activeStockProvider != quote.stockProvider
+        let changed = quote.stockProvider != nil && YahooEquities(quote.id) == nil && activeStockProvider != quote.stockProvider
         if changed { activeStockProvider = quote.stockProvider }
         liveMovements[quote.id] = quote.livePriceChange(from: quotes[quote.id], lastMovement: liveMovements[quote.id])
         quotes[quote.id] = quote; errors[quote.id] = nil

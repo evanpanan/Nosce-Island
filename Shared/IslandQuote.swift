@@ -19,6 +19,7 @@ struct IslandQuote: Codable, Hashable, Identifiable {
         let exchange = String(parts[1])
         guard currency == (exchange == "HKEX" ? "HKD" : "USD") else { return nil }
         let listed = ["HKEX", "NASDAQ", "NYSE"].contains(exchange)
+        if listed && source == "Yahoo Finance" { return "yahoo" }
         if listed && source == "Twelve Data · " + exchange { return "twelvedata" }
         if listed && source == "Longbridge · " + exchange && delaySeconds == 0 { return "longbridge" }
         if currency == "USD" && source == "Alpaca · IEX" && delaySeconds == 0 { return "alpaca" }
@@ -55,7 +56,7 @@ struct IslandQuote: Codable, Hashable, Identifiable {
         return String(format: "%+.2f%%", change)
     }
     var delayLabel: String? {
-        guard delaySeconds > 0 else { return nil }
+        guard delaySeconds > 0 else { return stockProvider == "yahoo" ? tr("可能延迟", "May be delayed") : nil }
         if delaySeconds % 60 == 0 { return tr("延迟 \(delaySeconds / 60) 分钟", "Delayed \(delaySeconds / 60)m") }
         return tr("延迟 \(delaySeconds) 秒", "Delayed \(delaySeconds)s")
     }
