@@ -14,6 +14,20 @@ public final class EquityFeedChecks {
     }
 
     public static void main(String[] args) throws Exception {
+        JSONObject stockRows = new JSONObject("{'diff':["
+                + "{'f13':116,'f12':'00700','f6':4,'f20':70},"
+                + "{'f13':116,'f12':'80700','f6':8,'f20':80},"
+                + "{'f13':105,'f12':'AAPL','f6':10,'f20':90},"
+                + "{'f13':106,'f12':'BRK.B','f6':11,'f20':'-'}]}");
+        StockRankings hkCap = new StockRankings(stockRows, true, MarketData.MarketSort.MARKET_CAP, 1);
+        MarketData.Asset hkStock = new MarketData.Asset("stock:HKEX:0700");
+        check(hkCap.names.size() == 1 && hkCap.names.containsKey(hkStock.id) && !hkCap.more);
+        check(hkCap.metrics.value(hkStock, hkCap.sort) == 70);
+        check(hkCap.metrics.label(hkStock, hkCap.sort, java.util.Locale.US).endsWith(" HKD"));
+        check(new YahooEquities(hkStock.id).ticker.equals("0700.HK"));
+        StockRankings usTurn = new StockRankings(stockRows, false, MarketData.MarketSort.TURNOVER, 1);
+        check(usTurn.names.size() == 2 && usTurn.metrics.value(new MarketData.Asset("stock:NYSE:BRK-B"), usTurn.sort) == 11);
+        check(new StockRankings(stockRows, false, MarketData.MarketSort.MARKET_CAP, 1).names.size() == 1);
         AlternateEquities us = new AlternateEquities("stock:NASDAQ:AAPL");
         JSONArray fields = new JSONArray().put(2, "AAPL.OQ").put(3, "125.5")
                 .put(30, "2025-07-03 13:00:01").put(32, "-1.25").put(35, "USD");

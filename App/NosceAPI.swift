@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import CryptoKit
+import Combine
 
 struct ServerStatus: Decodable {
     let ready: Bool
@@ -286,10 +287,11 @@ struct Instrument: Codable, Identifiable, Hashable {
         case region
         case settlementCurrency = "settlement_currency"
     }
-    init(listingSymbol: String, venue: String, company: String) {
+    init(listingSymbol: String, venue: String, company: String, source: String = "sec") {
         id = "stock:\(venue):\(listingSymbol)"
-        symbol = listingSymbol; name = company; market = "US"; currency = "USD"
-        exchange = venue; provider = "sec"; delaySeconds = 0; region = "US"; settlementCurrency = ""
+        symbol = listingSymbol; name = company
+        market = venue == "HKEX" ? "HK" : "US"; currency = market == "HK" ? "HKD" : "USD"
+        exchange = venue; provider = source; delaySeconds = 0; region = market; settlementCurrency = ""
     }
     init(id: String) {
         if id.hasPrefix("stock:") {
@@ -340,7 +342,7 @@ struct Instrument: Codable, Identifiable, Hashable {
         case "alpaca": return "Alpaca IEX"
         case "twelvedata": return "Twelve Data"
         case "longbridge": return "Longbridge"
-        case "sec", "directory": return exchange
+        case "sec", "directory", "eastmoney": return exchange
         default: return "—"
         }
     }
@@ -358,12 +360,125 @@ struct Instrument: Codable, Identifiable, Hashable {
 enum MarketSort: String, CaseIterable, Identifiable {
     case marketCap, turnover
 
+    var stockLabel: String { self == .turnover ? tr("成交额", "Turnover") : label }
+
     var id: Self { self }
     var label: String {
         switch self {
         case .marketCap: return tr("市值", "Market cap")
         case .turnover: return tr("24h 成交额", "24h turnover")
         }
+    }
+}
+
+@MainActor final class StockBrowser: ObservableObject {
+    @Published private(set) var current: StockRankingPage?
+    @Published private(set) var loading = false
+    @Published private(set) var failed = false
+    private var generation = 0
+
+    func page(for market: String, by sort: MarketSort) -> StockRankingPage? {
+        current?.market == market && current?.sort == sort ? current : nil
+    }
+
+    func load(_ market: String, sort: MarketSort, number: Int = 1, force: Bool = false) async {
+        generation += 1
+        let request = generation
+        failed = false
+        loading = true
+        if page(for: market, by: sort) == nil { current = nil }
+        let result = try? await StockRankingPage.read(market: market, sort: sort, page: number, force: force)
+        guard request == generation else { return }
+        loading = false
+        guard !Task.isCancelled else { return }
+        if let result { current = result } else { failed = true }
+    }
+}
+
+struct StockRankingPage {
+    let market: String
+    let sort: MarketSort
+    let page: Int
+    let more: Bool
+    let items: [Instrument]
+    let metrics: MarketRankings
+
+    init(data: Data, market: String, sort: MarketSort, page: Int) throws {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let payload = root["data"] as? [String: Any],
+              let rows = payload["diff"] as? [[String: Any]] else { throw URLError(.cannotParseResponse) }
+        self.market = market
+        self.sort = sort
+        self.page = page
+        more = rows.count == 100 && (payload["total"] as? Int ?? 0) > page * 100
+        var caps = [String: Double](), traded = [String: Double]()
+        var listings = [String: Instrument]()
+        for row in rows {
+            guard let code = row["f12"] as? String, let venue = row["f13"] as? Int else { continue }
+            let symbol: String, exchange: String
+            if market == "HK" {
+                guard venue == 116, let normalized = YahooEquities.hkCode(code), normalized.count == 4 else { continue }
+                exchange = "HKEX"
+                symbol = normalized
+            } else {
+                guard venue == 105 || venue == 106 else { continue }
+                exchange = venue == 105 ? "NASDAQ" : "NYSE"
+                symbol = code.replacingOccurrences(of: ".", with: "-")
+            }
+            let item = Instrument(listingSymbol: symbol, venue: exchange, company: row["f14"] as? String ?? symbol, source: "eastmoney")
+            guard YahooEquities(item.id) != nil else { continue }
+            if let cap = row["f20"] as? Double, cap.isFinite, cap > 0 { caps[item.id] = cap }
+            if let amount = row["f6"] as? Double, amount.isFinite, amount >= 0 { traded[item.id] = amount }
+            if (sort == .marketCap ? caps : traded)[item.id] != nil { listings[item.id] = item }
+        }
+        guard !listings.isEmpty else { throw URLError(.cannotParseResponse) }
+        metrics = MarketRankings(updatedAt: Date().timeIntervalSince1970, marketCap: caps, turnover: traded)
+        items = metrics.ordered(Array(listings.values), by: sort)
+    }
+
+    static func read(market: String, sort: MarketSort, page: Int, force: Bool) async throws -> Self {
+        let cache = UserDefaults.standard
+        let key = "stocks-v1-\(market)-\(sort.rawValue)"
+        var previous: Self?
+        if page == 1, let bytes = cache.data(forKey: key) {
+            let age = Date().timeIntervalSince1970 - cache.double(forKey: key + "-time")
+            if (0..<1800).contains(age) {
+                previous = try? Self(data: bytes, market: market, sort: sort, page: page)
+                if !force, age < 300, let previous { return previous }
+            }
+        }
+        let segment = market == "HK" ? "m:116+t:3,m:116+t:4,m:116+t:1,m:116+t:2" : "m:105,m:106"
+        let field = sort == .marketCap ? "f20" : "f6"
+        let url = URL(string: "https://push2.eastmoney.com/api/qt/clist/get?pn=\(page)&pz=100&po=1&np=1&fltt=2&invt=2&fid=\(field)&fs=\(segment)&fields=f12,f13,f14,f6,f20,f2")!
+        do {
+            let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10))
+            try Task.checkCancellation()
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            let result = try Self(data: data, market: market, sort: sort, page: page)
+            if page == 1 {
+                cache.set(data, forKey: key)
+                cache.set(result.metrics.updatedAt, forKey: key + "-time")
+            }
+            return result
+        } catch {
+            if let previous { return previous }
+            throw error
+        }
+    }
+
+    static func matches(_ current: Self?, catalog: [Instrument], market: String, query: String) -> [Instrument] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if term.isEmpty { return current?.items ?? [] }
+        let lookup = USStockDirectory.bundled.matches(catalog: catalog, market: market, query: term)
+        guard let current else { return lookup }
+        var seen = Set<String>()
+        let ranked = current.items.filter { $0.matchesMarketSearch(term) || $0.name.uppercased().contains(term) }
+        var matches = current.metrics.ordered((ranked + lookup).filter { seen.insert($0.id).inserted }, by: current.sort)
+        let exact = market == "HK" ? YahooEquities.hkCode(term) ?? term : term.hasSuffix(".US") ? String(term.dropLast(3)) : term
+        if let index = matches.firstIndex(where: { $0.symbol == exact }), index > 0 {
+            matches.insert(matches.remove(at: index), at: 0)
+        }
+        return matches
     }
 }
 
@@ -424,7 +539,7 @@ struct MarketRankings: Codable {
 
     func label(for item: Instrument, by sort: MarketSort) -> String {
         guard let amount = value(for: item, by: sort) else { return "—" }
-        let currency = sort == .turnover && item.id.hasPrefix("bn:") ? "USDT" : "USD"
+        let currency = item.market == "HK" ? "HKD" : sort == .turnover && item.id.hasPrefix("bn:") ? "USDT" : "USD"
         return amount.formatted(.number.notation(.compactName).precision(.fractionLength(0...2))) + " " + currency
     }
 }

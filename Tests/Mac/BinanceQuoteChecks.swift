@@ -67,6 +67,23 @@ import Foundation
         precondition(rankings.ordered([stock, bitcoin, ether], by: .turnover) == [ether, bitcoin, stock])
         precondition(rankings.label(for: stock, by: .marketCap) == "—")
         precondition(rankings.label(for: ether, by: .turnover).hasSuffix(" USDT"))
+        let pageData = Data("""
+        {"data":{"diff":[
+          {"f13":116,"f12":"00700","f6":4,"f20":70},
+          {"f13":116,"f12":"80700","f6":8,"f20":80},
+          {"f13":105,"f12":"AAPL","f6":10,"f20":90},
+          {"f13":106,"f12":"BRK.B","f6":11,"f20":60},
+          {"f13":105,"f12":"MSFT","f6":7,"f20":"-"}]}}
+        """.utf8)
+        let hkCap = try! StockRankingPage(data: pageData, market: "HK", sort: .marketCap, page: 1)
+        precondition(hkCap.items.map(\.id) == ["stock:HKEX:0700"] && !hkCap.more)
+        precondition(hkCap.metrics.label(for: hkCap.items[0], by: .turnover).hasSuffix(" HKD"))
+        precondition(YahooEquities(hkCap.items[0].id)?.ticker == "0700.HK")
+        let usCap = try! StockRankingPage(data: pageData, market: "US", sort: .marketCap, page: 1)
+        let usTurn = try! StockRankingPage(data: pageData, market: "US", sort: .turnover, page: 1)
+        precondition(usCap.items.map(\.symbol) == ["AAPL", "BRK-B"])
+        precondition(usTurn.items.map(\.symbol) == ["BRK-B", "AAPL", "MSFT"])
+        precondition(StockRankingPage.matches(usCap, catalog: [listings.byID["stock:NASDAQ:MSFT"]!], market: "US", query: "MSFT").first?.symbol == "MSFT")
         let cacheKey = "market-rankings-v1"
         let defaults = UserDefaults.standard
         let previous = defaults.object(forKey: cacheKey)

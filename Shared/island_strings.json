@@ -494,6 +494,9 @@
   "市值": {"en": "Market cap", "fr": "Capitalisation", "ko": "시가총액", "es": "Capitalización"},
   "正在加载排名…": {"en": "Loading rankings…", "fr": "Chargement du classement…", "ko": "순위 불러오는 중…", "es": "Cargando la clasificación…"},
   "排名暂不可用": {"en": "Rankings are temporarily unavailable", "fr": "Classement momentanément indisponible", "ko": "현재 순위를 사용할 수 없습니다", "es": "Clasificación temporalmente no disponible"},
+  "成交额": {"en":"Turnover","fr":"Montant échangé","es":"Importe negociado","ko":"거래대금"},
+  "上一页": {"en":"Previous","fr":"Précédent","es":"Anterior","ko":"이전"},
+  "下一页": {"en":"Next","fr":"Suivant","es":"Siguiente","ko":"다음"},
   "24h 成交额": {"en": "24h turnover", "fr": "Volume sur 24 h", "ko": "24시간 거래대금", "es": "Volumen en 24 h"},
   "加密市值来源 · CoinLore": {"en": "Crypto market caps · CoinLore", "fr": "Capitalisations crypto · CoinLore", "ko": "암호화폐 시가총액 · CoinLore", "es": "Capitalización cripto · CoinLore"}
 }

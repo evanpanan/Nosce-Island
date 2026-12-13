@@ -23,7 +23,7 @@ final class MarketAssetLogos {
     static Bitmap icon(Context context, String assetId) {
         if (!loaded) loadIndex(context);
         if (indices == null) return null;
-        String id = MarketData.isBinance(assetId) ? assetId : "hl:" + assetId;
+        String id = MarketData.isBinance(assetId) || StockFeed.isStock(assetId) ? assetId : "hl:" + assetId;
         int slot = indices.optInt(id, -1);
         if (slot < 0) return null;
         Bitmap cached = TILES.get(slot);

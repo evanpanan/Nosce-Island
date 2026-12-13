@@ -33,7 +33,8 @@ final class YahooEquities {
     private static final Pattern US = Pattern.compile("stock:(NASDAQ|NYSE):[A-Z][A-Z0-9.-]{0,15}");
     private static final Pattern HK = Pattern.compile("stock:HKEX:[0-9]{1,5}");
     private static final ExecutorService requests = Executors.newFixedThreadPool(4);
-    private final String ticker, currency;
+    final String ticker;
+    private final String currency;
     private final boolean hk;
     private final ZoneId zone;
 

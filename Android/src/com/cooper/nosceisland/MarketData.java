@@ -143,7 +143,7 @@ final class MarketData {
 
         double value(Asset asset, MarketSort sort) {
             JSONObject values = snapshot.optJSONObject(sort.key);
-            String key = isBinance(asset.id) ? asset.id : "hl:" + asset.id;
+            String key = isBinance(asset.id) || StockFeed.isStock(asset.id) ? asset.id : "hl:" + asset.id;
             double amount = values == null ? -1 : values.optDouble(key, -1);
             return Double.isFinite(amount) && amount >= 0 ? amount : -1;
         }
@@ -154,7 +154,7 @@ final class MarketData {
             android.icu.text.CompactDecimalFormat compact = android.icu.text.CompactDecimalFormat.getInstance(
                     locale, android.icu.text.CompactDecimalFormat.CompactStyle.SHORT);
             compact.setMaximumSignificantDigits(4);
-            return compact.format(amount) + (sort == MarketSort.TURNOVER && isBinance(asset.id) ? " USDT" : " USD");
+            return compact.format(amount) + (StockFeed.isHK(asset.id) ? " HKD" : sort == MarketSort.TURNOVER && isBinance(asset.id) ? " USDT" : " USD");
         }
 
         boolean recentFor(long seconds) {

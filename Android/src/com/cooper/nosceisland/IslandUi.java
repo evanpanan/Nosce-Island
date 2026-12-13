@@ -117,8 +117,14 @@ final class IslandUi {
 
     View coin(MarketData.Asset asset, int size) {
         String symbol = asset.symbol;
-        int logo = logoResource(symbol);
+        boolean stock = StockFeed.isStock(asset.id);
+        int logo = stock && !symbol.matches("AAPL|AMZN|GOOG|GOOGL|META|MSFT|NVDA|TSLA") ? 0 : logoResource(symbol);
         Bitmap atlasIcon = logo == 0 ? MarketAssetLogos.icon(context, asset.id) : null;
+        if (stock && logo == 0 && atlasIcon == null && YahooEquities.supports(asset.id)) {
+            StockLogo icon = new StockLogo(context, asset);
+            icon.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+            return icon;
+        }
         View badge;
         if (logo != 0 || atlasIcon != null) {
             ImageView image = new ImageView(context);
@@ -157,6 +163,7 @@ final class IslandUi {
             case "BTC": return R.drawable.asset_btc;
             case "DOGE": return R.drawable.asset_doge;
             case "ETH": return R.drawable.asset_eth;
+            case "GOOG":
             case "GOOGL": return R.drawable.asset_googl;
             case "LINK": return R.drawable.asset_link;
             case "META": return R.drawable.asset_meta;

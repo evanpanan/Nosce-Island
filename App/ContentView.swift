@@ -13,6 +13,7 @@ struct ContentView: View {
     @AppStorage("appearanceV1") private var appearance = "dark"
     @State private var search = ""
     @State private var market = "All"
+    @StateObject private var stocks = StockBrowser()
     @State private var showSavedInMarkets = false
     @State private var marketMatches: [Instrument] = []
     @AppStorage("marketSort") private var marketSort = MarketSort.marketCap
@@ -295,14 +296,18 @@ struct ContentView: View {
     private var instruments: some View {
         List {
             marketPickerSection
-            catalogStatusSection
+            if !stockMarket { catalogStatusSection }
             if search.isEmpty && market == "All" { selectedAssetsSection }
             availableAssetsSection
         }
+        .id(stockPage?.page ?? 1)
         .listStyle(.plain).scrollContentBackground(.hidden)
         .background(MarketPalette.surface)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            watchlistUndo.padding(.horizontal, 20)
+            VStack(spacing: 0) {
+                stockPaging.padding(.horizontal, 20).padding(.vertical, 12).background(MarketPalette.surface)
+                watchlistUndo.padding(.horizontal, 20)
+            }
         }
         .navigationTitle(tr("市场", "Markets"))
         .navigationBarTitleDisplayMode(.inline)
@@ -312,13 +317,14 @@ struct ContentView: View {
         .onChange(of: search) { _ in filterMarkets() }
         .onChange(of: market) { _ in filterMarkets() }
         .onChange(of: marketSort) { _ in filterMarkets() }
+        .task(id: market + marketSort.rawValue) { await loadPage() }
         .onChange(of: store.catalog) { _ in filterMarkets() }
         .task(id: tab) {
             if tab == 1 { await refreshRankings() }
         }
         .refreshable {
             Task { await softwareUpdate.check(force: true) }
-            async let refreshedRankings: Void = refreshRankings(force: true)
+            async let refreshedRankings: Void = reloadRanking()
             await store.refreshCatalog()
             await refreshedRankings
         }
@@ -332,6 +338,38 @@ struct ContentView: View {
         filterMarkets()
         if !Task.isCancelled { checkedRankings = true }
     }
+    private var stockPage: StockRankingPage? { stocks.page(for: market, by: marketSort) }
+    private var missingRanking: Bool {
+        stockMarket ? stockPage == nil && search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    : !searchingAll && !rankings.hasValues(for: marketSort)
+    }
+
+    private func rankingLabel(_ item: Instrument) -> String {
+        if !item.id.hasPrefix("stock:") { return rankings.label(for: item, by: marketSort) }
+        if let metrics = stockPage?.metrics, metrics.value(for: item, by: marketSort) != nil {
+            return metrics.label(for: item, by: marketSort)
+        }
+        return item.marketStockLabel(unavailable: store.stockNotice != nil)
+    }
+
+    private func loadPage(_ number: Int = 1, force: Bool = false) async {
+        guard stockMarket else { return }
+        await stocks.load(market, sort: marketSort, number: number, force: force)
+        if !Task.isCancelled { filterMarkets() }
+    }
+
+    private func reloadRanking() async {
+        if stockMarket { await loadPage(force: true) } else { await refreshRankings(force: true) }
+    }
+
+    @ViewBuilder private var stockPaging: some View {
+        if let result = stockPage, search.isEmpty {
+            MarketPageControls(page: result.page, more: result.more, loading: stocks.loading, failed: stocks.failed) { number in
+                Task { await loadPage(number) }
+            }
+        }
+    }
+
     private var stockMarket: Bool { market == "US" || market == "HK" }
     private var marketPickerSection: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -349,12 +387,12 @@ struct ContentView: View {
                     .accessibilityAddTraits(active ? .isSelected : [])
                 }
             }
-            if !stockMarket {
+            Group {
                 HStack(spacing: 14) {
                     ForEach(MarketSort.allCases) { sort in
                         let active = marketSort == sort
                         Button { marketSort = sort } label: {
-                            Text(sort.label).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                            Text(stockMarket ? sort.stockLabel : sort.label).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
                                 .foregroundStyle(active ? MarketPalette.ink : MarketPalette.muted)
                                 .frame(minWidth: 44, minHeight: 44)
                                 .overlay(alignment: .bottom) {
@@ -364,7 +402,9 @@ struct ContentView: View {
                         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
                     }
                     Spacer(minLength: 0)
-                    if marketSort == .marketCap {
+                    if stockMarket {
+                        Text("Eastmoney").font(.caption2).foregroundStyle(.secondary)
+                    } else if marketSort == .marketCap {
                         let source = tr("加密市值来源 · CoinLore", "Crypto market caps · CoinLore")
                         ViewThatFits(in: .horizontal) {
                             Text(source).fixedSize()
@@ -388,12 +428,10 @@ struct ContentView: View {
         default: return key
         }
     }
-    private var stockMarketIsEmpty: Bool { marketMatches.isEmpty && stockMarket && (market != "US" || USStockDirectory.bundled.isEmpty) && !store.catalogLoading && !store.catalog.contains { $0.market == market } }
     @ViewBuilder private var catalogStatusSection: some View {
-        if store.catalogNotice != nil || stockMarketIsEmpty {
+        if let notice = store.catalogNotice {
             Section {
-                if let notice = store.catalogNotice { Text(notice).font(.caption).foregroundStyle(.secondary) }
-                if stockMarketIsEmpty { Text(tr("股票行情暂不可用", "Stock quotes unavailable")).foregroundStyle(.secondary) }
+                Text(notice).font(.caption).foregroundStyle(.secondary)
                 if !store.catalogLoading { Button(tr("重新加载", "Reload")) { store.reloadCatalog() } }
             }
         }
@@ -443,26 +481,30 @@ struct ContentView: View {
     // Keep ranking work off the live quote path.
     private var searchingAll: Bool { market == "All" && !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private func filterMarkets() {
-        if stockMarket || searchingAll {
+        if stockMarket {
+            marketMatches = StockRankingPage.matches(stockPage, catalog: store.catalog, market: market, query: search)
+            return
+        }
+        if searchingAll {
             marketMatches = USStockDirectory.bundled.matches(catalog: store.catalog, market: market, query: search)
             return
         }
-        guard stockMarket || rankings.hasValues(for: marketSort) else { marketMatches = []; return }
+        guard rankings.hasValues(for: marketSort) else { marketMatches = []; return }
         let filtered = store.catalog.filter { item in
             (market == "All" || item.market == market) && item.matchesMarketSearch(search)
         }
-        marketMatches = stockMarket ? filtered.sorted { $0.symbol < $1.symbol } : rankings.ordered(filtered, by: marketSort)
+        marketMatches = rankings.ordered(filtered, by: marketSort)
     }
     private var availableAssetsSection: some View {
         Section {
-            if !stockMarket && !searchingAll && !rankings.hasValues(for: marketSort) {
-                if checkingRankings || !checkedRankings {
+            if missingRanking {
+                if stockMarket ? !stocks.failed : checkingRankings || !checkedRankings {
                     ProgressView(tr("正在加载排名…", "Loading rankings…"))
                 } else {
                     Text(tr("排名暂不可用", "Rankings are temporarily unavailable")).foregroundStyle(.secondary)
-                    Button(tr("重试", "Retry")) { Task { await refreshRankings(force: true) } }
+                    Button(tr("重试", "Retry")) { Task { await reloadRanking() } }
                 }
-            } else if marketMatches.isEmpty && !stockMarketIsEmpty {
+            } else if marketMatches.isEmpty {
                 if store.catalogLoading { ProgressView(tr("更新列表…", "Updating markets…")) }
                 else { emptySearchHint }
             } else {
@@ -504,7 +546,7 @@ struct ContentView: View {
                     Text(assetDescription(item)).font(.caption).foregroundStyle(MarketPalette.muted).lineLimit(2)
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 if !saved {
-                    Text(item.id.hasPrefix("stock:") ? item.marketStockLabel(unavailable: store.stockNotice != nil) : rankings.label(for: item, by: marketSort))
+                    Text(rankingLabel(item))
                         .font(.subheadline.weight(.medium).monospacedDigit()).foregroundStyle(MarketPalette.ink)
                         .lineLimit(1).minimumScaleFactor(0.75).multilineTextAlignment(.trailing)
                 }
@@ -847,6 +889,8 @@ struct AssetLogo: View {
                 Image(name).renderingMode(.original).resizable().scaledToFit().background(Color.white)
             } else if let logo = MarketAssetLogos.image(for: item.id) {
                 logo.resizable().scaledToFit().background(Color.white)
+            } else if let stock = YahooEquities(item.id) {
+                StockLogo(ticker: stock.ticker, size: size)
             } else {
                 ZStack {
                     Circle().fill(MarketPalette.tint)

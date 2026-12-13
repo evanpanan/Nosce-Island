@@ -38,3 +38,23 @@ import ImageIO
         return Image(decorative: tile, scale: 1)
     }
 }
+
+/// Native stock symbols use a different namespace from the crypto atlas.
+struct StockLogo: View {
+    let ticker: String
+    let size: CGFloat
+
+    var body: some View {
+        AsyncImage(url: URL(string: "https://images.financialmodelingprep.com/symbol/\(ticker).png")) { phase in
+            if let image = phase.image {
+                image.resizable().scaledToFit().padding(size * 0.12)
+                    .frame(width: size, height: size).background(Color.white)
+            } else {
+                Text(ticker.hasSuffix(".HK") ? String(ticker.dropLast(3)) : String(ticker.prefix(2)))
+                    .font(.system(size: size * 0.32, weight: .semibold))
+                    .minimumScaleFactor(0.65).lineLimit(1).padding(2)
+                    .frame(width: size, height: size).background(.quaternary)
+            }
+        }.id(ticker)
+    }
+}

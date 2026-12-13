@@ -137,3 +137,23 @@ struct IslandChoiceStrip<Value: Hashable>: View {
         .accessibilityLabel(title)
     }
 }
+
+struct MarketPageControls: View {
+    let page: Int
+    let more: Bool
+    let loading: Bool
+    let failed: Bool
+    let select: (Int) -> Void
+
+    var body: some View {
+        HStack {
+            Button(tr("上一页", "Previous")) { select(page - 1) }.disabled(page == 1)
+            Spacer()
+            if loading { ProgressView().controlSize(.small) }
+            else if failed { Text(tr("排名暂不可用", "Rankings are temporarily unavailable")).font(.caption) }
+            else { Text(String(page)).monospacedDigit() }
+            Spacer()
+            Button(tr("下一页", "Next")) { select(page + 1) }.disabled(!more)
+        }.buttonStyle(.borderless).disabled(loading)
+    }
+}
