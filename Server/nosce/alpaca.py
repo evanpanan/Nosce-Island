@@ -73,7 +73,8 @@ class AlpacaFeed:
 
     async def quotes(self,ids):
         catalog=await self.catalog()
-        if any(key not in catalog for key in ids):raise ValueError('Unknown US equity')
+        ids = [key for key in ids if key in catalog]
+        if not ids:raise ValueError('Unknown US equity')
         values={};missing=[]
         for key in ids:
             cached,stamp=self.store.get_cache('alpaca:quote:'+key)

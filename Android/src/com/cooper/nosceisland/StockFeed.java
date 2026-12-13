@@ -61,6 +61,8 @@ final class StockFeed {
                 || !(isHK(id) ? "HKD" : "USD").equals(row.optString("currency"))) return null;
         int delay = row.optInt("delaySeconds", -1);
         if (delay < 0 || delay > 86_400 || !(source.equals("Twelve Data · " + exchange(id))
+                || (delay == 0 && source.equals("Longbridge · " + exchange(id))
+                    && (isHK(id) || "NASDAQ".equals(exchange(id)) || "NYSE".equals(exchange(id))))
                 || ("Alpaca · IEX".equals(source) && !isHK(id) && delay == 0))) return null;
         try {
             long time = Instant.parse(row.optString("updatedAt")).toEpochMilli();
@@ -69,7 +71,7 @@ final class StockFeed {
             if (time <= 0 || time > received + 5000 || received > now + 5000 || received <= 0
                     || !Double.isFinite(price) || price <= 0) return null;
             return new MarketData.Quote(price, Double.isFinite(change) ? change : null, null,
-                    received, time, delay, "closed".equals(row.optString("marketState")));
+                    received, time, delay, "closed".equals(row.optString("marketState")), source);
         } catch (DateTimeParseException | ArithmeticException error) { return null; }
     }
 }

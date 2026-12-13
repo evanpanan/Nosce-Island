@@ -46,8 +46,8 @@ def mount_widget_routes(app,settings,store,stocks,authenticate,personal_allowed)
         token=install+'.'+secrets.token_urlsafe(32)
         expires=int(now()+7*86400)
         store.put_cache('widget-access:'+install,{'digest':store.digest(token),'symbols':value.symbols,'expires':expires,
-            'provider':'alpaca' if settings.alpaca_enabled else 'twelvedata'})
-        return {'token':token,'symbols':value.symbols,'expiresAt':expires}
+            'provider':settings.active_stock_provider})
+        return {'token':token,'symbols':value.symbols,'expiresAt':expires,'provider':settings.active_stock_provider}
 
     @app.post('/v1/widget/quotes')
     async def quotes(value:StockQuoteRequest,authorization:str|None=Header(default=None)):
@@ -60,7 +60,7 @@ def mount_widget_routes(app,settings,store,stocks,authenticate,personal_allowed)
         if not grant or grant.get('expires',0)<=now() or not secrets.compare_digest(grant.get('digest',''),store.digest(token)):
             raise HTTPException(401,'Widget access expired')
         owner=store.user(install)
-        provider='alpaca' if settings.alpaca_enabled else 'twelvedata'
+        provider=settings.active_stock_provider
         if (not owner or owner['deleted'] or not stocks.exchanges() or not personal_allowed(install)
                 or grant.get('provider','alpaca') != provider):
             raise HTTPException(403,'Stock widget access revoked')

@@ -83,6 +83,14 @@ async def push_due(store, hub, sender, settings, timestamp=None):
             return
         limit=access_for_expiry(expiries.get(row["install"]),timestamp)["islandLimit"]
         ids = json.loads(row["symbols"])[:limit]
+        if any(key.startswith("stock:") for key in ids):
+            from .stock_service import StockService
+            stocks = StockService(settings, store, hub)
+            if settings.active_stock_provider != "twelvedata" or any(
+                key.startswith("stock:") and (key not in hub.catalog or not stocks.allowed(hub.catalog[key]))
+                for key in ids
+            ):
+                return
         quotes = [hub.quotes.get(key) for key in ids]
         # Never refresh a stale price's timestamp or synthesize a replacement.
         if not all(quotes) or not any(q.fresh(timestamp, settings.stale_after) for q in quotes):

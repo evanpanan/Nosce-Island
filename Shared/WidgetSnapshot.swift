@@ -30,7 +30,7 @@ struct WidgetSnapshot: Codable {
         copy.quotes = items.compactMap { item in
             let old = quote(for: item.id)
             guard let next = incoming.first(where: { $0.id == item.id }) else { return old }
-            if let old, old.updatedAt > next.updatedAt { return old }
+            if let old, !next.supersedes(old) { return old }
             return next
         }
         copy.savedAt = Date()
@@ -73,6 +73,7 @@ struct WidgetStockAccess: Codable {
     let token: String
     let symbols: [String]
     let expiresAt: Date
+    var provider: String? = nil
     var baseURL: URL? {
         guard let url = URL(string: origin), url.scheme == "https", url.host != nil,
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,

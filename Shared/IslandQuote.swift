@@ -12,6 +12,25 @@ struct IslandQuote: Codable, Hashable, Identifiable {
     var basis: String
     var delaySeconds: Int
     var marketState: String
+    var stockProvider: String? {
+        guard basis == "last", id.hasPrefix("stock:") else { return nil }
+        let parts = id.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 3, !symbol.isEmpty, parts[2] == symbol else { return nil }
+        let exchange = String(parts[1])
+        guard currency == (exchange == "HKEX" ? "HKD" : "USD") else { return nil }
+        let listed = ["HKEX", "NASDAQ", "NYSE"].contains(exchange)
+        if listed && source == "Twelve Data · " + exchange { return "twelvedata" }
+        if listed && source == "Longbridge · " + exchange && delaySeconds == 0 { return "longbridge" }
+        if currency == "USD" && source == "Alpaca · IEX" && delaySeconds == 0 { return "alpaca" }
+        return nil
+    }
+    /// A newly enabled delayed feed can have an earlier last trade than the previous feed.
+    func supersedes(_ old: IslandQuote) -> Bool {
+        if basis == "last" && (source != old.source || delaySeconds != old.delaySeconds) {
+            return receivedAt > old.receivedAt
+        }
+        return updatedAt > old.updatedAt || (updatedAt == old.updatedAt && receivedAt >= old.receivedAt)
+    }
     var staleAt: Date {
         let transport = receivedAt.addingTimeInterval(90)
         if marketState == "closed" { return transport }
@@ -125,7 +144,7 @@ extension IslandQuote {
               ["USD", "HKD", "USDT"].contains(currency), ["mark", "last"].contains(basis),
               ["open", "closed", "unknown"].contains(marketState), (0...86400).contains(delaySeconds),
               (id.hasPrefix("hl:") && source == "Hyperliquid" && basis == "mark" && currency == "USD") ||
-              (id.hasPrefix("stock:") && (source.hasPrefix("Twelve Data · ") || (source == "Alpaca · IEX" && currency == "USD" && delaySeconds == 0)) && basis == "last") ||
+              stockProvider != nil ||
               (id.hasPrefix("bn:") && source == "Binance Futures" && basis == "mark") else {
             throw DecodingError.dataCorruptedError(forKey: .price, in: values, debugDescription: "Invalid market quote")
         }
@@ -156,7 +175,7 @@ extension IslandQuote {
 
     func livePriceChange(from previous: IslandQuote?, lastMovement: Double?) -> Double? {
         guard let previous, previous.id == id, previous.source == source,
-              previous.currency == currency, previous.basis == basis,
+              previous.currency == currency, previous.basis == basis, previous.delaySeconds == delaySeconds,
               previous.updatedAt <= updatedAt, !previous.isStale(at: receivedAt) else { return nil }
         // Identical ticks and enriched snapshots carry the last meaningful price direction.
         return price == previous.price ? lastMovement : price - previous.price

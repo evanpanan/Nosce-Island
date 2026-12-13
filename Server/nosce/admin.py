@@ -147,6 +147,20 @@ def mount_admin(app, settings, store, hub, billing, runtime=None):
         alpaca_catalog=cached.get('alpaca:catalog')
         test=json.loads(cached['operator:alpaca-test']['payload']) if cached.get('operator:alpaca-test') else {}
         verified=bool(settings.alpaca_enabled and test.get('fingerprint')==store.digest(settings.alpaca_key+'|'+settings.alpaca_secret+'|'+settings.alpaca_personal_user))
+        from .stock_service import StockService
+        feeds = StockService(settings, store, hub)
+        configured = {market: delay for _, market, _, delay in feeds.exchanges()}
+        provider = settings.active_stock_provider
+        name = {"longbridge": "Longbridge", "twelvedata": "Twelve Data", "alpaca": "Alpaca · IEX", "off": "未启用"}[provider]
+        stock_feeds = {
+            market: {"provider": name, "personal": bool(settings.private_stock_user),
+                     "configured": market in configured, "enabled": market in configured,
+                     "licensed": provider == "twelvedata" and market in configured,
+                     "delaySeconds": configured.get(market, -1),
+                     "connectionVerified": market == "US" and verified,
+                     "checkedAt": test.get("checkedAt") if market == "US" and verified else None}
+            for market in ("US", "HK")
+        }
         return {**dict(counts),"membershipPlans":plan_catalog(),"onlineWindowSeconds":90,
             "grossByCurrency":[dict(row) for row in db.execute("SELECT currency,sum(price_milli)/1000.0 AS amount FROM orders WHERE revoked IS NULL AND price_milli IS NOT NULL GROUP BY currency")],
             "environment":settings.app_store_environment,"salesEnabled":False,
@@ -156,9 +170,7 @@ def mount_admin(app, settings, store, hub, billing, runtime=None):
             "instruments":(len(json.loads(catalog['payload'])) if settings.serverless and catalog else (0 if settings.serverless else len(hub.catalog))) + (len(json.loads(alpaca_catalog['payload'])) if settings.alpaca_enabled and alpaca_catalog else 0),
             "apnsConfigured":settings.apns_configured,"verifierConfigured":billing.verifier.enabled,
             "runtime":"vercel" if settings.serverless else "server",
-            "stockFeeds":{"US":{"provider":"Alpaca · IEX","personal":True,"configured":bool(settings.alpaca_key and settings.alpaca_secret),
-                "licensed":False,"enabled":settings.alpaca_enabled,"delaySeconds":0,"connectionVerified":verified,"checkedAt":test.get("checkedAt") if verified else None},
-                "HK":{"provider":"暂停","personal":False,"configured":False,"licensed":False,"enabled":False,"delaySeconds":-1}},
+            "stockFeeds":stock_feeds,
             "workerOnline":bool(heartbeat and heartbeat['updated']>timestamp-45),"database":"PostgreSQL" if store.is_postgres else "SQLite"}
 
     from .operator_routes import mount_operator_routes

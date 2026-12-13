@@ -85,6 +85,7 @@ import WidgetKit
     private var widgetAccessTask: Task<Void, Never>?
     private var widgetAccessID = UUID()
     private var widgetAccessSymbols: [String] = []
+    private var activeStockProvider: String?
     private var activityTask: Task<Void, Never>?
     private var tokenTask: Task<Void, Never>?
     private var registrationTask: Task<Void, Never>?
@@ -152,6 +153,7 @@ import WidgetKit
         }
         guard foreground else { return }
         if let saved = WidgetStockAccessStore.read(), Set(saved.symbols) == Set(ids),
+           (activeStockProvider == nil || activeStockProvider == saved.provider),
            saved.expiresAt > Date().addingTimeInterval(86400) {
             widgetStockStatus = tr("股票小组件可独立检查报价，刷新由 iOS 调度", "Stock widgets can check quotes independently; iOS schedules refreshes")
             return
@@ -337,11 +339,13 @@ import WidgetKit
     }
     private func acceptQuote(_ quote: IslandQuote) {
         guard selected.contains(quote.id), !Task.isCancelled else { return }
-        if let previous = quotes[quote.id], previous.updatedAt > quote.updatedAt { return }
+        if let previous = quotes[quote.id], !quote.supersedes(previous) { return }
+        let changed = quote.stockProvider != nil && activeStockProvider != quote.stockProvider
+        if changed { activeStockProvider = quote.stockProvider }
         liveMovements[quote.id] = quote.livePriceChange(from: quotes[quote.id], lastMovement: liveMovements[quote.id])
         quotes[quote.id] = quote; errors[quote.id] = nil
         scheduleLocalActivityUpdate()
-        syncWidgets()
+        syncWidgets(force: changed)
     }
     func stopRefreshing() {
         foreground = false
@@ -572,7 +576,7 @@ import WidgetKit
                 let current = self.activityIDs.compactMap { id -> IslandQuote? in
                     let old = previous.first { $0.id == id }
                     guard let next = self.quotes[id] else { return old }
-                    if let old, old.updatedAt > next.updatedAt { return old }
+                    if let old, !next.supersedes(old) { return old }
                     return next
                 }
                 let pageCount = max(1,current.count)

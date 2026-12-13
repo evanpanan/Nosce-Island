@@ -171,11 +171,11 @@ enum ServiceError: LocalizedError {
     }
     func widgetStockAccess(symbols: [String]) async throws -> WidgetStockAccess {
         struct Selection: Encodable { let symbols: [String] }
-        struct Access: Decodable { let token: String; let symbols: [String]; let expiresAt: Double }
+        struct Access: Decodable { let token: String; let symbols: [String]; let expiresAt: Double; let provider: String? }
         let result = try JSONDecoder().decode(Access.self, from: await request("v1/widget-access", method: "POST",
             body: JSONEncoder().encode(Selection(symbols: symbols))))
         return WidgetStockAccess(origin: try base.absoluteString, token: result.token, symbols: result.symbols,
-            expiresAt: Date(timeIntervalSince1970: result.expiresAt))
+            expiresAt: Date(timeIntervalSince1970: result.expiresAt), provider: result.provider)
     }
     func socket(symbols: [String]) async throws -> URLSessionWebSocketTask {
         var components = URLComponents(url: try base.appendingPathComponent("v1/stream"), resolvingAgainstBaseURL: false)!
@@ -289,6 +289,7 @@ struct Instrument: Codable, Identifiable, Hashable {
         switch provider {
         case "alpaca": return "Alpaca IEX"
         case "twelvedata": return "Twelve Data"
+        case "longbridge": return "Longbridge"
         default: return "—"
         }
     }

@@ -147,7 +147,7 @@ public final class TrendActivity extends Activity {
         worker.execute(() -> {
             try {
                 MarketData.Quote latest = new StockFeed(new BenefitClient(this)).quotes(Collections.singletonList(id)).get(id);
-                if (latest != null && (cached == null || latest.tradedAt >= cached.tradedAt)) {
+                if (latest != null && (cached == null || latest.supersedes(cached))) {
                     handler.post(() -> { if (dialog.isShowing()) dialog.setMessage(stockText(latest)); });
                     return;
                 }
@@ -160,6 +160,7 @@ public final class TrendActivity extends Activity {
 
     private String stockText(MarketData.Quote value) {
         return value.priceLabel(id) + "   " + value.stockChange(this) + "\n"
+                + (value.stockSource.isEmpty() ? "" : value.stockSource + "\n")
                 + dates.format(new Date(value.tradedAt))
                 + (value.stale() ? " · " + IslandLanguage.text(this, "数据暂未更新") : "");
     }

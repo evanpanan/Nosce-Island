@@ -290,7 +290,7 @@ import ServiceManagement
     private func accept(_ quote: IslandQuote, allowed: Set<String>) {
         guard allowed.contains(quote.id), activeIDs.contains(quote.id) else { return }
         let old = pendingQuotes[quote.id] ?? quotes[quote.id]
-        if let old, old.updatedAt > quote.updatedAt { return }
+        if let old, !quote.supersedes(old) { return }
         livePriceChanges[quote.id] = quote.livePriceChange(from: old, lastMovement: livePriceChanges[quote.id])
         pendingQuotes[quote.id] = quote
         guard quoteUpdate == nil else { return }

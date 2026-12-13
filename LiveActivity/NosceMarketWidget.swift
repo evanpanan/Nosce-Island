@@ -185,7 +185,7 @@ private actor WidgetQuoteCache {
         if let data, data.count < 262_144 { previous = (try? JSONDecoder().decode([IslandQuote].self, from: data)) ?? [] }
         var values: [String: IslandQuote] = [:]
         for quote in previous + incoming {
-            if let old = values[quote.id], old.updatedAt > quote.updatedAt { continue }
+            if let old = values[quote.id], !quote.supersedes(old) { continue }
             values[quote.id] = quote
         }
         let kept = Array(values.values.sorted { $0.updatedAt > $1.updatedAt }.prefix(16))

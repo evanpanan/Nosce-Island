@@ -44,6 +44,12 @@ class Settings:
     max_sessions: int = 10000
     max_symbols: int = 64
     registration_limit: int = 20
+    stock_provider: str = "auto"
+    stock_test_user: str = ""
+    longbridge_key: str = ""
+    longbridge_secret: str = ""
+    longbridge_token: str = ""
+    longbridge_symbols: str = "700.HK,9988.HK,1810.HK,3690.HK,AAPL.US,MSFT.US,NVDA.US,TSLA.US"
     alpaca_key: str = ""
     alpaca_secret: str = ""
     alpaca_personal_user: str = ""
@@ -102,6 +108,12 @@ class Settings:
             push_interval=int(os.getenv("PUSH_INTERVAL_SECONDS", "15")),
             max_sessions=int(os.getenv("MAX_SESSIONS", "10000")),
             max_symbols=int(os.getenv("MAX_ACTIVE_SYMBOLS", "64")),
+            stock_provider=os.getenv("STOCK_QUOTE_PROVIDER", "auto").strip().lower(),
+            stock_test_user=os.getenv("STOCK_TEST_USER_ID", "").strip(),
+            longbridge_key=os.getenv("LONGBRIDGE_APP_KEY", "").strip(),
+            longbridge_secret=os.getenv("LONGBRIDGE_APP_SECRET", "").strip(),
+            longbridge_token=os.getenv("LONGBRIDGE_ACCESS_TOKEN", "").strip(),
+            longbridge_symbols=os.getenv("LONGBRIDGE_SYMBOLS", cls.longbridge_symbols),
             alpaca_key=os.getenv("ALPACA_API_KEY_ID", "").strip(),
             alpaca_secret=os.getenv("ALPACA_API_SECRET_KEY", "").strip(),
             alpaca_personal_user=os.getenv("ALPACA_PERSONAL_USER_ID", "").strip(),
@@ -114,6 +126,11 @@ class Settings:
         )
 
     def validate(self):
+        if self.stock_provider not in {"auto", "off", "longbridge", "alpaca", "twelvedata"}:
+            raise ValueError("Invalid STOCK_QUOTE_PROVIDER")
+        if self.stock_provider == "longbridge":
+            from .longbridge import symbols
+            symbols(self.longbridge_symbols)
         if self.nosce_link_url:
             from urllib.parse import urlsplit
             url = urlsplit(self.nosce_link_url)
@@ -151,11 +168,31 @@ class Settings:
 
     @property
     def alpaca_enabled(self):
-        return bool(self.alpaca_key and self.alpaca_secret and self.alpaca_personal_user)
+        return self.stock_provider in {"auto", "alpaca"} and bool(
+            self.alpaca_key and self.alpaca_secret and self.alpaca_personal_user)
+
+    @property
+    def active_stock_provider(self):
+        # Auto preserves pre-existing installations. Never select a private broker by fallback.
+        if self.alpaca_enabled:
+            return "alpaca"
+        if self.stock_provider == "longbridge" and all((
+            self.stock_test_user, self.longbridge_key, self.longbridge_secret, self.longbridge_token
+        )):
+            return "longbridge"
+        if self.stock_provider in {"auto", "twelvedata"} and self.td_key and self.td_display_rights:
+            return "twelvedata"
+        return "off"
+
+    @property
+    def private_stock_user(self):
+        if self.active_stock_provider == "longbridge":
+            return self.stock_test_user
+        return self.alpaca_personal_user if self.alpaca_enabled else ""
 
     @property
     def stocks_enabled(self):
-        return self.alpaca_enabled or bool(self.td_key and self.td_display_rights)
+        return self.active_stock_provider != "off"
 
     @property
     def signin_enabled(self):

@@ -203,14 +203,16 @@ final class MarketData {
         final long receivedAt, tradedAt;
         final int delay;
         final boolean closed;
+        final String stockSource;
 
         Quote(double price, Double change, long receivedAt) { this(price, change, null, receivedAt); }
 
         Quote(double price, Double change, Double movement, long receivedAt) {
-            this(price, change, movement, receivedAt, receivedAt, 0, false);
+            this(price, change, movement, receivedAt, receivedAt, 0, false, "");
         }
 
-        Quote(double price, Double change, Double movement, long receivedAt, long tradedAt, int delay, boolean closed) {
+        Quote(double price, Double change, Double movement, long receivedAt, long tradedAt, int delay, boolean closed, String stockSource) {
+            this.stockSource = stockSource;
             this.tradedAt = tradedAt;
             this.delay = delay;
             this.closed = closed;
@@ -223,6 +225,15 @@ final class MarketData {
         long freshnessRemainingMs() {
             long reference = closed ? receivedAt : Math.min(receivedAt, tradedAt + delay * 1000L);
             return reference + STALE_AFTER_MS - System.currentTimeMillis();
+        }
+
+        boolean supersedes(Quote previous) {
+            return supersedes(previous.receivedAt, previous.tradedAt, previous.stockSource, previous.delay);
+        }
+
+        boolean supersedes(long received, long traded, String source, int priorDelay) {
+            if (!stockSource.equals(source) || delay != priorDelay) return receivedAt > received;
+            return receivedAt >= received && tradedAt >= traded;
         }
 
         String stockNote(Context context) {
@@ -374,7 +385,7 @@ final class MarketData {
                 double movement = entry.optDouble("movement", Double.NaN);
                 result.put(id, new Quote(price, Double.isFinite(change) ? change : null,
                         Double.isFinite(movement) ? movement : null, receivedAt,
-                        entry.optLong("tradedAt", receivedAt), entry.optInt("delay"), entry.optBoolean("closed")));
+                        entry.optLong("tradedAt", receivedAt), entry.optInt("delay"), entry.optBoolean("closed"), entry.optString("stockSource")));
             }
         }
         return result;
@@ -566,13 +577,14 @@ final class MarketData {
             for (String id : watchlist()) {
                 Quote quote = quotes.get(id);
                 JSONObject original = store.optJSONObject(id);
-                if (quote != null && (original == null || (original.optLong("receivedAt") <= quote.receivedAt
-                        && original.optLong("tradedAt") <= quote.tradedAt))) {
+                if (quote != null && (original == null || quote.supersedes(original.optLong("receivedAt"),
+                        original.optLong("tradedAt"), original.optString("stockSource"), original.optInt("delay")))) {
                     JSONObject entry = new JSONObject().put("price", quote.price).put("receivedAt", quote.receivedAt);
                     if (StockFeed.isStock(id)) entry.put("tradedAt", quote.tradedAt)
-                            .put("delay", quote.delay).put("closed", quote.closed);
+                            .put("delay", quote.delay).put("closed", quote.closed).put("stockSource", quote.stockSource);
                     if (quote.change != null) entry.put("change", quote.change);
-                    if (original != null && quote.receivedAt - original.optLong("receivedAt") < STALE_AFTER_MS) {
+                    if (original != null && quote.stockSource.equals(original.optString("stockSource"))
+                            && quote.delay == original.optInt("delay") && quote.receivedAt - original.optLong("receivedAt") < STALE_AFTER_MS) {
                         double prior = original.optDouble("price", Double.NaN);
                         double movement = quote.price == prior ? original.optDouble("movement", Double.NaN) : quote.price - prior;
                         if (positive(prior) && Double.isFinite(movement)) entry.put("movement", movement);

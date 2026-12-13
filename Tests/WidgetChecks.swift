@@ -124,6 +124,18 @@ final class WidgetFixtureProtocol: URLProtocol {
         let result = await WidgetQuoteFetcher.fetch([hk], session: session, stockAccess: hkAccess)
         precondition(result.count == 1 && result.first?.id == hk.id && result.first?.delaySeconds == 900)
         precondition(!result[0].isStale(at: now) && result[0].isStale(at: now.addingTimeInterval(91)))
+        var privateQuote = delayed
+        privateQuote.source = "Longbridge · HKEX"
+        privateQuote.updatedAt = now.addingTimeInterval(-5)
+        privateQuote.receivedAt = now.addingTimeInterval(-2)
+        privateQuote.delaySeconds = 0
+        WidgetFixtureProtocol.stockData = try JSONEncoder().encode(StockFrame(quotes: [privateQuote]))
+        let privateResult = await WidgetQuoteFetcher.fetch([hk], session: session, stockAccess: hkAccess)
+        precondition(privateResult.first?.stockProvider == "longbridge")
+        let watch = WidgetSnapshot(items: [hk], quotes: privateResult, redUp: false, savedAt: now)
+        let switched = watch.merging(result)
+        precondition(switched.quotes.first?.stockProvider == "twelvedata")
+        precondition(switched.merging(privateResult).quotes == switched.quotes)
         session.invalidateAndCancel()
         print("Widget checks passed: truthful timestamps, stale states, quote merge, selection races, HTTP snapshots and partial provider failure")
     }

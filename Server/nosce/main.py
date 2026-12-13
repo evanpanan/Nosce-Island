@@ -151,14 +151,15 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
         return install
 
     def personal_stocks_allowed(install):
-        if not settings.alpaca_enabled:return True
+        if not settings.private_stock_user:return True
         user=store.user(install)
-        return bool(user and secrets.compare_digest(user["id"],settings.alpaca_personal_user))
+        return bool(user and not user["deleted"] and secrets.compare_digest(user["id"].encode(), settings.private_stock_user.encode()))
 
     def validate_symbols(symbols):
         if not 1 <= len(symbols) <= 8 or len(set(symbols)) != len(symbols):
             raise HTTPException(422, "Choose one to eight distinct instruments")
-        if any(key not in hub.catalog for key in symbols):
+        if any(key not in hub.catalog or (key.startswith("stock:") and
+                (settings.active_stock_provider != "twelvedata" or not stocks.allowed(hub.catalog[key]))) for key in symbols):
             raise HTTPException(422, "Instrument is unavailable or not licensed")
 
     from .public_site import mount_public_site
@@ -207,14 +208,13 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
             return {"stockIds": keys[offset:offset+limit],
                     "nextOffset": offset+limit if offset+limit < len(keys) else None,
                     "stocksEnabled": bool(stocks.exchanges()) and allowed}
-        available={key:value for key,value in hub.catalog.items() if not key.startswith("stock:") or stocks.allowed(value)}
-        if not allowed:available={key:value for key,value in available.items() if not key.startswith("stock:")}
+        available={key:value for key,value in hub.catalog.items() if not key.startswith("stock:") or (settings.active_stock_provider == "twelvedata" and stocks.allowed(value))}
         available.update(stock_items)
         items = sorted(available.values(), key=lambda x: (x.id != "hl:BTC", x.id))
         return {"instruments": [x.public() for x in items[offset:offset+limit]],
                 "nextOffset": offset+limit if offset+limit < len(items) else None,
-                "stocksEnabled": settings.stocks_enabled and allowed,
-                "stockStatus": 'restricted' if not allowed else 'ready' if stock_items else 'unavailable' if settings.alpaca_enabled else 'not_configured'}
+                "stocksEnabled": bool(stocks.exchanges()) and allowed,
+                "stockStatus": 'restricted' if not allowed else 'ready' if stock_items else 'unavailable' if stocks.exchanges() else 'not_configured'}
 
     @app.post("/v1/quotes")
     async def stock_snapshots(value: StockQuoteRequest, authorization: str | None = Header(default=None)):
@@ -234,8 +234,8 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
             raise HTTPException(503, "Background delivery worker is not ready")
         if value.environment != settings.apns_environment:
             raise HTTPException(422, "APNs environment does not match this server")
-        if settings.alpaca_enabled and any(key.startswith("stock:") for key in value.symbols):
-            raise HTTPException(422,"Personal IEX testing supports foreground updates only")
+        if settings.private_stock_user and any(key.startswith("stock:") for key in value.symbols):
+            raise HTTPException(422,"Private stocks use snapshot access only")
         validate_symbols(value.symbols)
         enforce_count(store,install,value.symbols,"island")
         other_symbols = {key for row in store.sessions() if row["install"] != install for key in json.loads(row["symbols"])}
@@ -270,7 +270,7 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
             load_snapshot()
             install = authenticate(socket.headers.get("authorization"))
             ids = symbols.split(",")
-            if settings.alpaca_enabled and any(key.startswith("stock:") for key in ids):
+            if settings.private_stock_user and any(key.startswith("stock:") for key in ids):
                 raise HTTPException(403,"Use the private personal snapshot endpoint")
             validate_symbols(ids)
             enforce_count(store,install,ids,"watchlist")

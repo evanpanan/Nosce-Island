@@ -96,6 +96,13 @@ import Foundation
         iex["delaySeconds"] = 0
         let stock = try JSONDecoder().decode(IslandQuote.self, from: JSONSerialization.data(withJSONObject: iex))
         precondition(stock.source == "Alpaca · IEX" && stock.currency == "USD")
+        var lb = iex
+        lb["source"] = "Longbridge · NASDAQ"
+        let owner = try JSONDecoder().decode(IslandQuote.self, from: JSONSerialization.data(withJSONObject: lb))
+        precondition(owner.stockProvider == "longbridge")
+        lb["source"] = "Longbridge · HKEX"
+        let mismatch = try? JSONDecoder().decode(IslandQuote.self, from: JSONSerialization.data(withJSONObject: lb))
+        precondition(mismatch == nil)
         iex["currency"] = "HKD"
         do {
             _ = try JSONDecoder().decode(IslandQuote.self, from: JSONSerialization.data(withJSONObject: iex))
