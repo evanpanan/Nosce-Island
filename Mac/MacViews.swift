@@ -663,6 +663,7 @@ struct MacSettingsView: View {
     @AppStorage(IslandLanguage.preference) private var language = "system"
     @ObservedObject var store: MacMarketStore
     @State private var showFeedback = false
+    @State private var installationNotice: String?
     var body: some View {
         Form {
             IslandBenefitSection(commerce: store.commerce)
@@ -718,7 +719,17 @@ struct MacSettingsView: View {
                     Button(tr("复制编号", "Copy ID")) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(userID, forType: .string) }
                 } else { Text(tr("连接服务后显示用户编号。", "The device ID appears after connecting.")).font(.caption).foregroundStyle(.secondary) }
                 Text(tr("后台需授权这台 Mac 的编号。IEX 个人测试资格与 Pro 分开。", "Authorize this Mac's ID in the admin console. Personal IEX testing is separate from Pro.")).font(.caption).foregroundStyle(.secondary)
-                Button(tr("重新检查", "Check again")) { Task { await store.commerce.refresh(); store.reloadCatalog() } }
+                Button(tr("重新检查", "Check again")) {
+                    Task {
+                        do {
+                            installationNotice = nil
+                            try await store.commerce.api.authorizeInstallation()
+                            await store.commerce.refresh()
+                            store.reloadCatalog()
+                        } catch { installationNotice = error.localizedDescription }
+                    }
+                }
+                if let installationNotice { Text(installationNotice).font(.caption).foregroundStyle(.secondary) }
             }
             Section {
                 Button { showFeedback = true } label: { Label(tr("意见反馈", "Feedback"), systemImage: "bubble.left") }

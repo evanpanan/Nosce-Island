@@ -48,6 +48,7 @@ jobs:
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
           <!-- nosce-macos-minimum: 13.0 -->
 
+          After an update, public quotes no longer wait for Keychain approval. To reconnect a saved membership, open Settings → Premium access → Restore saved sign-in.
           Binance quotes and daily changes keep refreshing during socket reconnects. Failed initial candle history requests retry automatically.
           Candle timestamps include the year. Switching intervals keeps the current chart in place while the next one loads.
 

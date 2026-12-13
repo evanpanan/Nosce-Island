@@ -1,5 +1,8 @@
 import Foundation
 import Security
+#if os(macOS)
+import LocalAuthentication
+#endif
 import CryptoKit
 import Combine
 
@@ -29,6 +32,119 @@ enum ServiceError: LocalizedError {
     }
 }
 
+// Keep potentially blocking Security calls off the UI actor. A Mac beta's ad-hoc
+// signature changes between releases. Never ask to unlock an old secret on a timer.
+actor ServiceCredentials {
+    enum Failure: Error { case authorizationRequired }
+    typealias Lookup = @Sendable ([String: Any], inout CFTypeRef?) -> OSStatus
+    private let lookup: Lookup
+
+    init(lookup: @escaping Lookup = { SecItemCopyMatching($0 as CFDictionary, &$1) }) {
+        self.lookup = lookup
+    }
+
+    #if os(macOS)
+    private var session = [String: String]()
+    private var absent = Set<String>()
+    private static let buildIdentity: Data? = {
+        var code: SecCode?
+        var executable: SecStaticCode?
+        var info: CFDictionary?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
+              SecCodeCopyStaticCode(code, [], &executable) == errSecSuccess, let executable,
+              SecCodeCopySigningInformation(executable, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess else { return nil }
+        return (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data
+    }()
+
+    // Only a code fingerprint is stored in defaults, never an account secret.
+    static func canReadSecret(interactive: Bool, current: Data?, saved: Data?) -> Bool {
+        interactive || (current != nil && current == saved)
+    }
+
+    private func marker(_ service: String, _ account: String) -> String {
+        "mac.keychainIdentity." + service + "." + account
+    }
+    #endif
+
+    private func query(_ service: String, _ account: String, interactive: Bool) -> [String: Any] {
+        var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: service,
+                                    kSecAttrAccount as String: account]
+        #if os(macOS)
+        if !interactive {
+            let context = LAContext()
+            context.interactionNotAllowed = true
+            query[kSecUseAuthenticationContext as String] = context
+        }
+        #endif
+        return query
+    }
+
+    func read(_ service: String, account: String, interactive: Bool) throws -> String? {
+        #if os(macOS)
+        let key = marker(service, account)
+        if let existing = session[key] { return existing }
+        if !interactive && absent.contains(key) { return nil }
+        let readData = Self.canReadSecret(interactive: interactive, current: Self.buildIdentity,
+                                          saved: UserDefaults.standard.data(forKey: key))
+        if !readData && account == "installation" { throw Failure.authorizationRequired }
+        #endif
+        var search = query(service, account, interactive: interactive)
+        search[kSecMatchLimit as String] = kSecMatchLimitOne
+        #if os(macOS)
+        // Metadata alone distinguishes a new user from a returning member.
+        search[(readData ? kSecReturnData : kSecReturnAttributes) as String] = true
+        #else
+        search[kSecReturnData as String] = true
+        #endif
+        var result: CFTypeRef?
+        let status = lookup(search, &result)
+        if status == errSecItemNotFound {
+            #if os(macOS)
+            absent.insert(key)
+            #endif
+            return nil
+        }
+        #if os(macOS)
+        guard readData, status == errSecSuccess else { throw Failure.authorizationRequired }
+        #endif
+        guard status == errSecSuccess, let data = result as? Data,
+              let value = String(data: data, encoding: .utf8), !value.isEmpty else { throw ServiceError.credentials }
+        #if os(macOS)
+        session[key] = value
+        UserDefaults.standard.set(Self.buildIdentity, forKey: key)
+        #endif
+        return value
+    }
+
+    func save(_ value: String, service: String, account: String) throws {
+        let search = query(service, account, interactive: true)
+        let values: [String: Any] = [kSecValueData as String: Data(value.utf8),
+                                     kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        var status = SecItemUpdate(search as CFDictionary, values as CFDictionary)
+        if status == errSecItemNotFound {
+            status = SecItemAdd(search.merging(values) { _, new in new } as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else { throw ServiceError.credentials }
+        #if os(macOS)
+        let key = marker(service, account)
+        absent.remove(key)
+        session[key] = value
+        UserDefaults.standard.set(Self.buildIdentity, forKey: key)
+        #endif
+    }
+
+    func remove(_ service: String, account: String, interactive: Bool) throws {
+        #if os(macOS)
+        let key = marker(service, account)
+        session[key] = nil
+        UserDefaults.standard.removeObject(forKey: key)
+        #endif
+        let status = SecItemDelete(query(service, account, interactive: interactive) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw ServiceError.credentials }
+    }
+}
+
 @MainActor final class NosceAPI {
     private(set) var stockStatus: String?
     var isConfigured: Bool { (try? base) != nil }
@@ -44,44 +160,28 @@ enum ServiceError: LocalizedError {
             return url
         }
     }
-    private var keychainQuery: [String: Any] {
+    private let secrets = ServiceCredentials()
+    private var service: String {
         get throws {
             let hostHash = SHA256.hash(data: Data(try base.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
-            return [kSecClass as String: kSecClassGenericPassword,
-                    kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "NosceIsland") + ".service." + hostHash,
-                    kSecAttrAccount as String: "installation"]
+            return (Bundle.main.bundleIdentifier ?? "NosceIsland") + ".service." + hostHash
         }
     }
-    private func readToken(account: String = "installation") throws -> String? {
-        var query = try keychainQuery
-        query[kSecAttrAccount as String] = account
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = result as? Data else { throw ServiceError.credentials }
-        return String(data: data, encoding: .utf8)
-    }
-    private func saveToken(_ value: String, account: String = "installation") throws {
-        var query = try keychainQuery
-        query[kSecAttrAccount as String] = account
-        let values: [String: Any] = [kSecValueData as String: Data(value.utf8),
-                                    kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
-        var status = SecItemUpdate(query as CFDictionary, values as CFDictionary)
-        if status == errSecItemNotFound {
-            status = SecItemAdd(query.merging(values) { _, new in new } as CFDictionary, nil)
-        }
-        guard status == errSecSuccess else { throw ServiceError.credentials }
-        if account == "installation" { token = value }
-    }
-    private func forgetToken() throws {
-        SecItemDelete(try keychainQuery as CFDictionary)
+    private func forgetToken() async throws {
         token = nil
+        try await secrets.remove(service, account: "installation", interactive: false)
     }
-    private func credentials() async throws -> String {
+    private func credentials(interactive: Bool = false) async throws -> String {
         if let token { return token }
-        if let saved = try readToken() { token = saved; return saved }
+        if let registration { return try await registration.value }
+        if let saved = try await secrets.read(service, account: "installation", interactive: interactive) {
+            token = saved
+            return saved
+        }
+        #if os(macOS)
+        // Public quotes and the Telegram device flow never need an installation.
+        guard interactive else { throw ServiceError.credentials }
+        #endif
         if let registration { return try await registration.value }
         let requestURL = try base.appendingPathComponent("v1/installations")
         let task = Task<String, Error> {
@@ -93,13 +193,14 @@ enum ServiceError: LocalizedError {
                 throw ServiceError.unavailable((response as? HTTPURLResponse)?.statusCode ?? 0)
             }
             struct Installation: Decodable { let token: String }
-            return try JSONDecoder().decode(Installation.self, from: data).token
+            let value = try JSONDecoder().decode(Installation.self, from: data).token
+            try await secrets.save(value, service: service, account: "installation")
+            token = value
+            return value
         }
         registration = task
         defer { registration = nil }
-        let value = try await task.value
-        try saveToken(value)
-        return value
+        return try await task.value
     }
     private func request(_ path: String, method: String = "GET", body: Data? = nil, allow503: Bool = false) async throws -> Data {
         for attempt in 0..<2 {
@@ -111,7 +212,7 @@ enum ServiceError: LocalizedError {
             if let body { request.httpBody = body; request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
             let (data, response) = try await URLSession.shared.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if status == 401 && attempt == 0 { try forgetToken(); continue }
+            if status == 401 && attempt == 0 { try await forgetToken(); continue }
             guard (200..<300).contains(status) || (allow503 && status == 503) else { throw ServiceError.unavailable(status) }
             return data
         }
@@ -136,7 +237,7 @@ enum ServiceError: LocalizedError {
             req.timeoutInterval = 20
             let (data, response) = try await URLSession.shared.data(for: req)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if status == 401 { try forgetToken(); throw ServiceError.unavailable(401) }
+            if status == 401 { try await forgetToken(); throw ServiceError.unavailable(401) }
             guard status == 200 else { throw ServiceError.unavailable(status) }
             let page = try JSONDecoder().decode(CatalogPage.self, from: data)
             result += page.instruments
@@ -228,20 +329,17 @@ enum ServiceError: LocalizedError {
         _ = try await request("v1/sessions/" + activityID, method: "DELETE")
     }
     func deleteInstallation() async throws {
-        if try readToken(account: deviceAccount) != nil {
+        if try await secrets.read(service, account: deviceAccount, interactive: true) != nil {
             let status = try await benefits()
             for account in status.accounts {
                 if let device = account.devices.first(where: { $0.current }) {
                     _ = try await removeBenefitDevice(account: account.id, device: device.id)
                 }
             }
-            var query = try keychainQuery
-            query[kSecAttrAccount as String] = deviceAccount
-            let code = SecItemDelete(query as CFDictionary)
-            guard code == errSecSuccess || code == errSecItemNotFound else { throw ServiceError.credentials }
+            try await secrets.remove(service, account: deviceAccount, interactive: true)
         }
         _ = try await request("v1/installation", method: "DELETE")
-        try forgetToken()
+        try await forgetToken()
     }
     func widgetEntitlementAccess() async throws -> WidgetEntitlementAccess {
         struct Grant: Decodable { let token: String; let expiresAt: Double }
@@ -255,12 +353,12 @@ enum ServiceError: LocalizedError {
     // Dedicated device key. Never send the Island installation token or a web cookie to Nosce.
     private let deviceAccount = "nosce-device-v2"
     private func deviceRequest(_ suffix: String = "", method: String = "GET", body: Data? = nil) async throws -> Data {
-        var key = try readToken(account: deviceAccount)
+        var key = try await secrets.read(service, account: deviceAccount, interactive: suffix == "/start")
         if key == nil && suffix == "/start" {
             let secret = SymmetricKey(size: .bits256).withUnsafeBytes { bytes in
                 bytes.map { String(format: "%02x", $0) }.joined()
             }
-            try saveToken(secret, account: deviceAccount)
+            try await secrets.save(secret, service: service, account: deviceAccount)
             key = secret
         }
         guard let key else { throw ServiceError.credentials }
@@ -277,8 +375,13 @@ enum ServiceError: LocalizedError {
         guard code == 200 else { throw ServiceError.unavailable(code) }
         return data
     }
-    func benefits() async throws -> IslandBenefitStatus {
-        if try readToken(account: deviceAccount) == nil {
+    #if os(macOS)
+    func authorizeInstallation() async throws {
+        _ = try await credentials(interactive: true)
+    }
+    #endif
+    func benefits(interactive: Bool = false) async throws -> IslandBenefitStatus {
+        if try await secrets.read(service, account: deviceAccount, interactive: interactive) == nil {
             return IslandBenefitStatus(nosceAvailable: true, redeemAvailable: false, deviceLimit: 4,
                                        accounts: [], accessUntil: nil)
         }

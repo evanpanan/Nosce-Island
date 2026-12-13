@@ -1,4 +1,6 @@
 {
+  "恢复本机登录": {"en":"Restore saved sign-in","fr":"Rétablir la connexion","es":"Restaurar sesión guardada","ko":"저장된 로그인 복원"},
+  "更新后，macOS 可能要求授权读取本机登录凭证。行情可直接使用。": {"en":"After an update, macOS may ask to access your saved sign-in. Quotes work without it.","fr":"Après une mise à jour, macOS peut demander l’accès aux identifiants enregistrés. Les cours restent disponibles.","es":"Tras actualizar, macOS puede solicitar acceso a tu sesión guardada. Las cotizaciones siguen disponibles.","ko":"업데이트 후 macOS에서 저장된 로그인 정보에 대한 접근 권한을 요청할 수 있습니다. 시세는 권한 없이도 볼 수 있습니다."},
   "美股原生图表": {"en": "Native US stock charts", "fr": "Graphiques américains natifs", "ko": "미국 주식 기본 차트", "es": "Gráficos nativos de EE. UU."},
   "连接个人 Alpaca 账户": {"en": "Connect personal Alpaca account", "fr": "Connecter mon compte Alpaca", "ko": "개인 Alpaca 계정 연결", "es": "Conectar mi cuenta de Alpaca"},
   "断开并删除密钥": {"en": "Disconnect and delete keys", "fr": "Déconnecter et supprimer les clés", "ko": "연결 해제 및 키 삭제", "es": "Desconectar y eliminar claves"},

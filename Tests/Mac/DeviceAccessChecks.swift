@@ -1,7 +1,40 @@
 import Foundation
+import Security
+import LocalAuthentication
 
 @main struct DeviceAccessChecks {
-    @MainActor static func main() throws {
+    @MainActor static func main() async throws {
+        // Never touch the user's keychain. Simulate an item owned by the previous build.
+        let service = "test." + UUID().uuidString
+        let credentials = ServiceCredentials { query, _ in
+            precondition(!Thread.isMainThread)
+            precondition(query[kSecAttrAccount as String] as? String == "nosce-device-v2")
+            if let context = query[kSecUseAuthenticationContext as String] as? LAContext {
+                precondition(context.interactionNotAllowed)
+                precondition(query[kSecReturnAttributes as String] as? Bool == true)
+                precondition(query[kSecReturnData as String] == nil)
+                return errSecSuccess
+            }
+            precondition(query[kSecReturnData as String] as? Bool == true)
+            return errSecUserCanceled
+        }
+        for (account, action) in [("installation", false), ("nosce-device-v2", false),
+                                  ("nosce-device-v2", true), ("nosce-device-v2", false)] {
+            do {
+                _ = try await credentials.read(service, account: account, interactive: action)
+                preconditionFailure("A blocked or denied item must not be treated as missing")
+            } catch ServiceCredentials.Failure.authorizationRequired {}
+        }
+        let fresh = ServiceCredentials { _, _ in errSecItemNotFound }
+        let empty = try await fresh.read(service, account: "nosce-device-v2", interactive: false)
+        precondition(empty == nil)
+        print("Upgrade, denied access, passive retry and fresh installation checks passed")
+        let previous = Data([1]), current = Data([2])
+        precondition(!ServiceCredentials.canReadSecret(interactive: false, current: current, saved: previous))
+        precondition(!ServiceCredentials.canReadSecret(interactive: false, current: nil, saved: nil))
+        precondition(!ServiceCredentials.canReadSecret(interactive: false, current: current, saved: nil))
+        precondition(ServiceCredentials.canReadSecret(interactive: true, current: current, saved: previous))
+        precondition(ServiceCredentials.canReadSecret(interactive: false, current: current, saved: current))
         let store = CommerceStore(api: NosceAPI())
         let ticket = """
         {"url":"https://t.me/testbot?start=island_abc","expiresAt":2100000000,"code":"08AF1C"}
