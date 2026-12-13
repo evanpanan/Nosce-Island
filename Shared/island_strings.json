@@ -1,5 +1,6 @@
 {
   "延迟 {0} 分钟": {"en": "Delayed {0}m", "fr": "Différé de {0} min", "ko": "{0}분 지연", "es": "Retraso de {0} min"},
+  "查看行情": {"en": "View chart", "fr": "Voir le cours", "ko": "시세 보기", "es": "Ver gráfico"},
   "暂无报价": {"en": "No quote", "fr": "Sans cours", "ko": "시세 없음", "es": "Sin cotización"},
   "股票行情暂不可用": {"en": "Stock quotes unavailable", "fr": "Cours indisponibles", "ko": "주식 시세 이용 불가", "es": "Cotizaciones no disponibles"},
   "上涨": {"en": "Up", "fr": "Hausse", "ko": "상승", "es": "Alza"},

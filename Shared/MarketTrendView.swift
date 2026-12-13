@@ -122,7 +122,7 @@ struct MarketTrendView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(marketName).font(.system(size: 18, weight: .bold))
                         .lineLimit(1).minimumScaleFactor(0.65)
-                    Text(item.quoteSourceName).font(.caption)
+                    Text(item.chartSymbol == nil ? item.quoteSourceName : "TradingView · USD").font(.caption)
                         .foregroundStyle(MarketPalette.muted).lineLimit(1)
                 }
                 if let latest {
@@ -159,6 +159,8 @@ struct MarketTrendView: View {
                     }
                 }
                 chartPanel
+            } else if let symbol = item.chartSymbol {
+                StockWidget(symbol: symbol, quote: false)
             } else {
                 unavailableChart
             }
@@ -309,7 +311,7 @@ struct MarketTrendView: View {
                 AssetLogo(item: item, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.symbol).font(.headline).lineLimit(1)
-                    Text(item.quoteSourceName).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(item.chartSymbol == nil ? item.quoteSourceName : "TradingView · USD").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Button { chartTheme = chartScheme == .dark ? "light" : "dark" } label: {
@@ -341,6 +343,8 @@ struct MarketTrendView: View {
                 .padding(.horizontal, 12)
                 intervalPicker.padding(.horizontal, 12).padding(.bottom, 9)
                 chartPanel
+            } else if let symbol = item.chartSymbol {
+                StockWidget(symbol: symbol, quote: false)
             } else {
                 unavailableChart.padding(.horizontal, 12)
                 Spacer()
@@ -795,3 +799,93 @@ private struct LiveTrendPoint: View {
     }
 }
 #endif
+
+import WebKit
+
+// TradingView owns the rendered data and attribution. No script bridge or quote scraping.
+struct StockTickerRow: View {
+    let symbol: String
+    let openChart: () -> Void
+    @State private var visible = false
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            if visible {
+                StockWidget(symbol: symbol, quote: true)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            Button(action: openChart) {
+                Image(systemName: "chart.xyaxis.line")
+                    .frame(width: 42, height: 36).contentShape(Rectangle())
+            }
+            .accessibilityLabel(tr("查看走势", "View trend") + " " + symbol)
+            .buttonStyle(.plain).foregroundStyle(MarketPalette.accent)
+        }
+        .frame(height: 110)
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
+    }
+}
+
+#if os(macOS)
+private typealias StockPlatformView = NSViewRepresentable
+#else
+private typealias StockPlatformView = UIViewRepresentable
+#endif
+
+private struct StockWidget: StockPlatformView {
+    let symbol: String
+    let quote: Bool
+    @Environment(\.colorScheme) var scheme
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        var options: String?
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if action.targetFrame?.isMainFrame == false || (action.targetFrame != nil && action.navigationType == .other && action.request.url?.absoluteString == "https://island.nosce.xyz/") {
+                decisionHandler(.allow)
+                return
+            }
+            decisionHandler(.cancel)
+            guard let url = action.request.url, url.scheme == "https", let host = url.host,
+                  host == "tradingview.com" || host.hasSuffix(".tradingview.com") || host == "finance.yahoo.com" else { return }
+            #if os(macOS)
+            NSWorkspace.shared.open(url)
+            #else
+            UIApplication.shared.open(url)
+            #endif
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    private func makeWeb(_ context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: .zero, configuration: config)
+        web.navigationDelegate = context.coordinator
+        #if os(iOS)
+        web.scrollView.isScrollEnabled = !quote
+        web.scrollView.bounces = false
+        #endif
+        return web
+    }
+
+    private func update(_ web: WKWebView, _ context: Context) {
+        let options = "symbol=\(symbol)&amp;lang=\(IslandLanguage.code)&amp;dark=\(scheme == .dark ? 1 : 0)&amp;view=\(quote ? "quote" : "chart")"
+        guard context.coordinator.options != options,
+              let url = Bundle.main.url(forResource: "stock", withExtension: "html"),
+              let html = try? String(contentsOf: url, encoding: .utf8) else { return }
+        context.coordinator.options = options
+        web.loadHTMLString(html.replacingOccurrences(of: "<body>", with: "<body data-options=\"\(options)\">"),
+                           baseURL: URL(string: "https://island.nosce.xyz/"))
+    }
+
+    #if os(macOS)
+    func makeNSView(context: Context) -> WKWebView { makeWeb(context) }
+    func updateNSView(_ web: WKWebView, context: Context) { update(web, context) }
+    #else
+    func makeUIView(context: Context) -> WKWebView { makeWeb(context) }
+    func updateUIView(_ web: WKWebView, context: Context) { update(web, context) }
+    #endif
+}

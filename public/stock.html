@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>Nosce Island</title>
+<style>
+  html,body,#panel{height:100%;margin:0}
+  body{font:13px system-ui,sans-serif;color:#506863;background:#fff;overflow:hidden}
+  body.dark{background:#101615;color:#adc5c0;color-scheme:dark}
+  main{display:grid;place-content:center;gap:8px;text-align:center;height:100%}
+  a{color:#267c68;text-decoration:none}
+  .dark a{color:#87f5d0}
+  #panel{width:100%}
+  .tradingview-widget-container__widget{height:calc(100% - 32px);width:100%}
+  .tradingview-widget-copyright{font:12px/32px system-ui;text-align:center}
+</style>
+</head>
+<body>
+<div id="panel" class="tradingview-widget-container">
+  <div class="tradingview-widget-container__widget"><main id="state"></main></div>
+  <div class="tradingview-widget-copyright"><a target="_blank" rel="noopener nofollow" id="credit"><span class="blue-text"></span></a><span class="trademark"> by TradingView</span></div>
+</div>
+<script>
+(() => {
+  // The installed apps supply only a validated exchange/ticker and display options.
+  const params = new URLSearchParams(document.body.dataset.options || location.hash.slice(1));
+  const symbol = params.get("symbol") || "";
+  const lang = params.get("lang") || navigator.language.split("-")[0];
+  const locale = ({zh:"zh_CN",ko:"kr",fr:"fr",es:"es"})[lang] || "en";
+  const quote = params.get("view") === "quote";
+  const dark = params.has("dark") ? params.get("dark") === "1" : matchMedia("(prefers-color-scheme:dark)").matches;
+  const theme = dark ? "dark" : "light";
+  document.body.classList.toggle("dark",dark);
+  const panel = document.getElementById("panel");
+  if (!/^(NASDAQ|NYSE):[A-Z][A-Z0-9.\-]{0,15}$/.test(symbol)) {
+    panel.textContent = lang === "zh" ? "无效的美股代码" : "Invalid US stock symbol";
+    return;
+  }
+  const ticker = symbol.split(":")[1];
+  document.title = ticker + " · Nosce Island";
+  const credit = document.getElementById("credit");
+  credit.href = "https://www.tradingview.com/symbols/" + symbol.replace(":", "-").replaceAll(".", "-") + "/";
+  credit.firstElementChild.textContent = ticker + (quote ? "" : " chart");
+  document.getElementById("state").textContent = ticker + " …";
+  const original = panel.innerHTML;
+  function load() {
+    const script = document.createElement("script");
+    script.src = "https://s3.tradingview.com/external-embedding/embed-widget-" +
+      (quote ? "single-quote" : "advanced-chart") + ".js";
+    script.async = true;
+    script.textContent = JSON.stringify(quote ? {
+      symbol, locale, width:"100%", isTransparent:true, colorTheme:theme
+    } : {
+      symbol, locale, theme, autosize:true, width:"100%",height:"100%", timezone:"America/New_York",
+      style:"1",interval:"D", allow_symbol_change:false, hide_side_toolbar:true,
+      save_image:false, withdateranges:true, calendar:false
+    });
+    function unavailable() {
+      const notice = document.createElement("main");
+      notice.textContent = ticker + " · " + (({zh:"暂无报价",es:"Sin cotización",ko:"시세 없음",fr:"Sans cours"})[lang] || "No quote");
+      const retry = document.createElement("a");
+      retry.href = "#";
+      retry.textContent = ({zh:"重试",es:"Reintentar",fr:"Réessayer",ko:"재시도"})[lang] || "Retry";
+      retry.onclick = e => { e.preventDefault(); panel.innerHTML = original; load(); };
+      const alternate = document.createElement("a");
+      alternate.href = "https://finance.yahoo.com/quote/" + ticker.replaceAll(".", "-") + "/chart/";
+      alternate.target = "_blank";
+      alternate.rel = "noopener noreferrer";
+      alternate.textContent = ticker + " · Yahoo Finance";
+      notice.append(retry, alternate);
+      panel.replaceChildren(notice);
+    }
+    script.onerror = unavailable;
+    panel.append(script);
+    setTimeout(() => { if (script.isConnected && !panel.querySelector("iframe")) unavailable(); }, 15000);
+  }
+  load();
+})();
+</script>
+</body>
+</html>

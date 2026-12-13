@@ -20,6 +20,7 @@ import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -226,6 +227,7 @@ public final class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         active = true;
+        scheduleVisiblePrices();
         data.observe(quoteListener);
         handler.postDelayed(benefitTick, 60_000);
         refreshQuotes();
@@ -233,6 +235,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onStop() {
         active = false;
+        releaseStockViews();
         data.stopObserving(quoteListener);
         handler.removeCallbacks(expireQuotes);
         handler.removeCallbacks(tick);
@@ -495,6 +498,7 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(expireQuotes);
         gestures.close();
         if (next != Screen.MARKET) hideKeyboard();
+        releaseStockViews();
         screen = next;
         updatePullPage();
         redraw();
@@ -544,6 +548,7 @@ public final class MainActivity extends Activity {
     private void renderList(boolean resetScroll) {
         if (gestures.interacting()) return;
         int offset = resetScroll ? 0 : scroll.getScrollY();
+        releaseStockViews();
         list.removeAllViews();
         quoteCards.clear();
         if (screen == Screen.MARKET) {
@@ -676,7 +681,7 @@ public final class MainActivity extends Activity {
         LinearLayout identity = assetIdentity(asset, 34, true);
         card.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
         boolean unavailable = companyNames.containsKey(asset.id) && !quotedStocks.contains(asset.id);
-        TextView rankValue = unavailable ? ui.text(IslandLanguage.text(this, "暂无报价"), 12, ui.secondary, false)
+        TextView rankValue = unavailable ? ui.text(IslandLanguage.text(this, StockWidget.supports(asset.id) ? "查看行情" : "暂无报价"), 12, ui.secondary, false)
                 : ui.numeric(StockFeed.isStock(asset.id) ? (StockFeed.isHK(asset.id) ? "HKD" : "USD")
                     : rankings.label(asset, marketSort, IslandLanguage.locale(this)), 13, ui.ink, true);
         rankValue.setMaxWidth(ui.dp(105));
@@ -737,7 +742,21 @@ public final class MainActivity extends Activity {
         wrapper.addView(card, new FrameLayout.LayoutParams(-1, -2));
         gestures.attach(wrapper, card, delete, id);
         ui.add(list, wrapper, 0);
-        quoteCards.put(id, new QuoteCard(wrapper, amount, change));
+        QuoteCard binding = new QuoteCard(wrapper, amount, change);
+        if (StockWidget.supports(id)) {
+            binding.ticker = new FrameLayout(this);
+            binding.ticker.setVisibility(View.GONE);
+            card.addView(binding.ticker, new LinearLayout.LayoutParams(0, ui.dp(110), 1));
+            binding.chartLink = ui.text(IslandLanguage.text(this, "K 线"), 12, ui.accent, true);
+            binding.chartLink.setGravity(Gravity.CENTER);
+            binding.chartLink.setSingleLine(true);
+            binding.chartLink.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+            binding.chartLink.setContentDescription(IslandLanguage.text(this, "查看行情"));
+            binding.chartLink.setVisibility(View.GONE);
+            card.addView(binding.chartLink, new LinearLayout.LayoutParams(ui.dp(52), -1));
+            binding.showTicker(quotes.get(id) == null || quotes.get(id).stale());
+        }
+        quoteCards.put(id, binding);
     }
 
     private void scheduleVisiblePrices() {
@@ -771,7 +790,12 @@ public final class MainActivity extends Activity {
         if (active && expiresIn != Long.MAX_VALUE) handler.postDelayed(expireQuotes, expiresIn);
     }
 
+    private void releaseStockViews() {
+        for (QuoteCard card : quoteCards.values()) card.unload();
+    }
+
     private void refreshQuoteViews() {
+        if (!active) return;
         if (screen != Screen.WATCHLIST || quoteCards.isEmpty() || gestures.dragging()
                 || scroll.getHeight() == 0) return;
         int top = scroll.getScrollY() - ui.dp(140);
@@ -779,11 +803,23 @@ public final class MainActivity extends Activity {
         for (Map.Entry<String, QuoteCard> entry : quoteCards.entrySet()) {
             QuoteCard card = entry.getValue();
             View row = card.row;
-            if (row.getHeight() == 0 || row.getBottom() < top || row.getTop() > bottom) continue;
+            if (row.getHeight() == 0 || row.getBottom() < top || row.getTop() > bottom) {
+                card.unload();
+                continue;
+            }
             String id = entry.getKey();
             MarketData.Quote quote = quotes.get(id);
             boolean reconnecting = !online || reconnectingQuotes.contains(id);
             boolean stale = quote != null && quote.stale();
+            if (card.ticker != null) {
+                boolean useTicker = quote == null || stale;
+                card.showTicker(useTicker);
+                if (useTicker && card.widget == null) {
+                    card.widget = new StockWidget(this, id, true, ui);
+                    card.ticker.addView(card.widget, new FrameLayout.LayoutParams(-1, -1));
+                }
+                if (useTicker) continue;
+            }
             if (card.bound && card.quote == quote && card.reconnecting == reconnecting && card.stale == stale) continue;
             card.bound = true;
             card.quote = quote;
@@ -817,6 +853,25 @@ public final class MainActivity extends Activity {
         MarketData.Quote quote;
         boolean bound, reconnecting, stale;
         int chipColor;
+
+        FrameLayout ticker;
+        TextView chartLink;
+        StockWidget widget;
+
+        void showTicker(boolean show) {
+            if (!show) unload();
+            ViewGroup card = (ViewGroup) ticker.getParent();
+            card.getChildAt(0).setVisibility(show ? View.GONE : View.VISIBLE);
+            card.getChildAt(1).setVisibility(show ? View.GONE : View.VISIBLE);
+            ticker.setVisibility(show ? View.VISIBLE : View.GONE);
+            chartLink.setVisibility(show ? View.VISIBLE : View.GONE);
+        }
+
+        void unload() {
+            if (widget == null) return;
+            widget.release();
+            widget = null;
+        }
 
         QuoteCard(View row, TextView amount, TextView change) {
             this.row = row;

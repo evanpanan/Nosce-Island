@@ -289,8 +289,18 @@ struct Instrument: Codable, Identifiable, Hashable {
         settlementCurrency = settlement; exchange = ""; delaySeconds = 0
     }
     var missingPrice: String { id.hasPrefix("stock:") ? tr("暂无报价", "No quote") : "—" }
+    // Only exchange-qualified cash equities. Never substitute a futures or crypto ticker.
+    var chartSymbol: String? {
+        guard market == "US", currency == "USD", id.hasPrefix("stock:"),
+              symbol.range(of: #"^[A-Z][A-Z0-9.-]{0,15}\z"#, options: .regularExpression) != nil else { return nil }
+        let venue = id.split(separator: ":").dropFirst().first.map(String.init) ?? ""
+        guard ["NASDAQ", "NYSE"].contains(venue), id == "stock:\(venue):\(symbol)",
+              exchange.isEmpty || exchange == venue else { return nil }
+        return venue + ":" + symbol.replacingOccurrences(of: "-", with: ".")
+    }
     func marketStockLabel(unavailable: Bool) -> String {
-        provider == "sec" || unavailable ? missingPrice : currency
+        if chartSymbol != nil { return tr("查看行情", "View chart") }
+        return provider == "sec" || unavailable ? missingPrice : currency
     }
     func matchesMarketSearch(_ query: String) -> Bool {
         if query.isEmpty { return true }

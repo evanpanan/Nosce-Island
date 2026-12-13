@@ -95,8 +95,12 @@ struct ContentView: View {
             Section {
                 ForEach(store.chosen) { item in
                     watchlistActions(item) {
-                        Button { detailInstrument = item } label: { quoteRow(item) }
-                            .buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
+                        if let symbol = item.chartSymbol, store.quotes[item.id]?.isStale(at: .now) != false {
+                            StockTickerRow(symbol: symbol) { detailInstrument = item }
+                        } else {
+                            Button { detailInstrument = item } label: { quoteRow(item) }
+                                .buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
+                        }
                     }
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
                     .listRowBackground(MarketPalette.surface)

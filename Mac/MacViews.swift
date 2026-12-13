@@ -315,6 +315,14 @@ struct MacMainView: View {
             .help(tr("悬浮卡片", "Floating card"))
     }
 
+    @ViewBuilder private func watchPriceRow(_ item: Instrument) -> some View {
+        if let symbol = item.chartSymbol, store.quotes[item.id]?.isStale(at: .now) != false {
+            StockTickerRow(symbol: symbol) { store.requestTrend(item) }
+        } else {
+            MacQuoteRow(store: store, item: item).equatable()
+        }
+    }
+
     private var watchlistPane: some View {
         let breadth = store.watchlistBreadth
         return VStack(spacing: 9) {
@@ -325,7 +333,7 @@ struct MacMainView: View {
             ScrollView {
                 LazyVStack(spacing: 3) {
                     ForEach(store.savedItems) { item in
-                        MacQuoteRow(store: store, item: item).equatable()
+                        watchPriceRow(item)
                         .modifier(QuoteSelection(selected: displayedTrend.id == item.id))
                         .help(item.typeLabel + " · " + item.quoteSourceName)
                         .onTapGesture { store.requestTrend(item) }

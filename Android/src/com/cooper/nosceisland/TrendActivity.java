@@ -122,6 +122,10 @@ public final class TrendActivity extends Activity {
             finish();
             return;
         }
+        if (StockWidget.supports(id)) {
+            showStockChart();
+            return;
+        }
         if (StockFeed.isStock(id)) {
             showStockSnapshot();
             return;
@@ -133,6 +137,40 @@ public final class TrendActivity extends Activity {
         showAsset();
         applyChartTheme();
         load(range);
+    }
+
+    private StockWidget stockChart;
+
+    private void showStockChart() {
+        LinearLayout root = ui.column();
+        root.setBackgroundColor(ui.surface);
+        if (Build.VERSION.SDK_INT >= 30) {
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return insets;
+            });
+        }
+        LinearLayout header = ui.row();
+        header.setPadding(ui.dp(8), ui.dp(5), ui.dp(8), ui.dp(5));
+        TextView back = ui.button("‹", 22, this::finish);
+        back.setContentDescription(IslandLanguage.text(this, "返回"));
+        header.addView(back);
+        TextView name = ui.bold("  " + new MarketData.Asset(id).symbol + " · USD", 16, ui.ink);
+        header.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        stockChart = new StockWidget(this, id, false, ui);
+        TextView theme = ui.button(ui.dark ? "☀" : "☾", 18, () -> {
+            DisplayOptions.settings(this).edit().putString(CHART_THEME, ui.dark ? "light" : "dark").apply();
+            recreate();
+        });
+        theme.setContentDescription(IslandLanguage.text(this, ui.dark ? "切换浅色图表" : "切换深色图表"));
+        header.addView(theme);
+        TextView refresh = ui.button("↻", 18, stockChart::refresh);
+        refresh.setContentDescription(IslandLanguage.text(this, "刷新"));
+        header.addView(refresh);
+        root.addView(header);
+        root.addView(stockChart, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(root);
     }
 
     private void showStockSnapshot() {
@@ -187,6 +225,7 @@ public final class TrendActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (stockChart != null) stockChart.onResume();
         if (column == null) return;
         resumed = true;
         data.observe(quoteListener);
@@ -203,6 +242,7 @@ public final class TrendActivity extends Activity {
         handler.removeCallbacks(candleRefresh);
         handler.removeCallbacks(clockTick);
         data.stopObserving(quoteListener);
+        if (stockChart != null) stockChart.onPause();
         super.onPause();
     }
 
@@ -900,6 +940,7 @@ public final class TrendActivity extends Activity {
         if (job != null) job.cancel(true);
         quoteWorker.shutdownNow();
         worker.shutdownNow();
+        if (stockChart != null) stockChart.release();
         super.onDestroy();
     }
 

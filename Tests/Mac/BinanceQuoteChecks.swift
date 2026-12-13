@@ -45,6 +45,10 @@ import Foundation
         let listings = USStockDirectory(tsv: try! String(contentsOfFile: "Shared/us_listings.tsv", encoding: .utf8))
         precondition(listings.byID.count > 5000)
         let xmax = listings.byID["stock:NASDAQ:XMAX"]!
+        precondition(xmax.chartSymbol == "NASDAQ:XMAX" && tencent.chartSymbol == nil)
+        precondition(Instrument(id: "stock:NYSE:BRK-B").chartSymbol == "NYSE:BRK.B")
+        precondition(Instrument(id: "stock:NASDAQ:XMAX&bad").chartSymbol == nil)
+        precondition(Instrument(id: "hl:XMAX").chartSymbol == nil)
         precondition(xmax.name == "XMax Inc." && xmax.exchange == "NASDAQ" && xmax.currency == "USD")
         for term in ["xmax", " XMAX.US ", "xmax inc."] {
             precondition(listings.matches(catalog: [], market: "US", query: term).first == xmax)
