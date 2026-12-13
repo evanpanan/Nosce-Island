@@ -221,10 +221,10 @@ struct CandleTimeline {
 }
 
 enum CandleAxisDate {
-    private static func formatter(_ pattern: String) -> DateFormatter {
+    private static func formatter(_ pattern: String, zone: TimeZone = .autoupdatingCurrent) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .autoupdatingCurrent
+        formatter.timeZone = zone
         formatter.dateFormat = pattern
         return formatter
     }
@@ -232,8 +232,13 @@ enum CandleAxisDate {
     private static let day = formatter("yyyy-MM-dd")
     private static let minute = formatter("yyyy-MM-dd HH:mm")
 
-    static func label(_ date: Date, includeTime: Bool) -> String {
-        (includeTime ? minute : day).string(from: date)
+    private static let exchange = TimeZone(identifier: "America/New_York")!
+    private static let sessionDay = formatter("yyyy-MM-dd", zone: exchange)
+    private static let sessionMinute = formatter("yyyy-MM-dd HH:mm", zone: exchange)
+
+    static func label(_ date: Date, includeTime: Bool, usStock: Bool = false) -> String {
+        if usStock { return (includeTime ? sessionMinute : sessionDay).string(from: date) }
+        return (includeTime ? minute : day).string(from: date)
     }
 }
 
@@ -394,9 +399,13 @@ struct MacCandleChart: View {
     private var displayedIndex: Int { cursor ?? points.count - 1 }
     private var timeline: CandleTimeline { CandleTimeline(points: points, interval: range.candleDuration) }
 
+    private let usStock: Bool
+    private var sessionBar: Bool { usStock && (range == .day || range == .week) }
+
     init(points: [MarketTrendPoint], range: MarketTrendRange, currencySuffix: String, redUp: Bool,
          indicators: Set<CandleIndicator>, drawing: Binding<Bool>, trendLines: Binding<[CandleTrendLine]>,
-         fillHeight: Bool = false) {
+         fillHeight: Bool = false, usStock: Bool = false) {
+        self.usStock = usStock
         self.points = points
         self.range = range
         self.currencySuffix = currencySuffix
@@ -485,6 +494,7 @@ struct MacCandleChart: View {
                 .font(.caption2.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.75)
             } else {
                 Text((point.isOpen() ? tr("当前 K 线", "Current candle")
+                      : usStock ? CandleAxisDate.label(point.time, includeTime: !sessionBar, usStock: true)
                       : point.time.formatted(.dateTime.year().month().day().hour().minute().locale(locale))) + " ·" + currencySuffix)
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -730,8 +740,8 @@ struct MacCandleChart: View {
     #endif
 
     private func cursorTimeLabel(at index: Int) -> some View {
-        let openedAt = points[index].time.addingTimeInterval(0.001 - range.candleDuration)
-        let label = CandleAxisDate.label(openedAt, includeTime: true)
+        let openedAt = points[index].time.addingTimeInterval(sessionBar ? 0 : 0.001 - range.candleDuration)
+        let label = CandleAxisDate.label(openedAt, includeTime: !sessionBar, usStock: usStock)
         return GeometryReader { geometry in
             let marker = timeMarker(at: index, width: geometry.size.width)
             Text(label)
@@ -755,7 +765,7 @@ struct MacCandleChart: View {
         let marker = edgeToEdge ? cursor.map { timeMarker(at: $0, width: width) } : nil
         let intraday = range != .week && range != .day
         func tickLabel(_ date: Date) -> GraphicsContext.ResolvedText {
-            context.resolve(Text(CandleAxisDate.label(date, includeTime: intraday))
+            context.resolve(Text(CandleAxisDate.label(date, includeTime: intraday, usStock: usStock))
                 .font(.caption2.monospacedDigit()).foregroundColor(.secondary))
         }
         // Equal-width digits allow measuring once and keeping the edges inside the plot.
@@ -767,7 +777,7 @@ struct MacCandleChart: View {
             let x = inset + fraction * (width - 2 * inset)
             if let marker, marker.overlapsTick(at: x, textWidth: textWidth) { continue }
             let stamp = timeline.time(at: viewport.slot(at: x / width))
-                .addingTimeInterval(edgeToEdge ? 0.001 - range.candleDuration : 0)
+                .addingTimeInterval(edgeToEdge && !sessionBar ? 0.001 - range.candleDuration : 0)
             let tick = tickLabel(stamp)
             context.draw(tick, at: CGPoint(x: x, y: 10))
         }

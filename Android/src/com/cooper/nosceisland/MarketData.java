@@ -378,6 +378,7 @@ final class MarketData {
         for (String id : ids) {
             JSONObject entry = store.optJSONObject(id);
             if (entry == null) continue;
+            if (StockWidget.supports(id) && PersonalEquities.enabled(app) != entry.optBoolean("personalIEX")) continue;
             double price = entry.optDouble("price", Double.NaN);
             double change = entry.optDouble("change", Double.NaN);
             long receivedAt = entry.optLong("receivedAt", 0);
@@ -463,6 +464,20 @@ final class MarketData {
                 updated.add(id);
                 return true;
             });
+            if (PersonalEquities.enabled(app)) {
+                List<String> personal = new ArrayList<>();
+                for (String id : stocks) if (StockWidget.supports(id)) personal.add(id);
+                stocks.removeIf(StockWidget::supports);
+                for (int i = 0; i < personal.size(); i += 100) {
+                    try {
+                        Map<String, Quote> direct = PersonalEquities.snapshots(app,
+                                personal.subList(i, Math.min(i + 100, personal.size())));
+                        if (!PersonalEquities.enabled(app)) break;
+                        saveQuotes(direct, true);
+                        updated.addAll(direct.keySet());
+                    } catch (IOException | JSONException ignored) { break; }
+                }
+            }
             for (int start = 0; start < stocks.size(); start += 8) {
                 try {
                     Map<String, Quote> result = feed.quotes(stocks.subList(start, Math.min(start + 8, stocks.size())));
@@ -570,6 +585,10 @@ final class MarketData {
     static String source(String id) { return StockFeed.isStock(id) ? StockFeed.exchange(id) : isBinance(id) ? "Binance Futures" : "Hyperliquid"; }
 
     private void saveQuotes(Map<String, Quote> quotes) throws JSONException {
+        saveQuotes(quotes, false);
+    }
+
+    private void saveQuotes(Map<String, Quote> quotes, boolean personal) throws JSONException {
         if (quotes.isEmpty()) return;
         synchronized (CACHE_LOCK) {
             JSONObject store = readObject(preferences.getString(QUOTES_KEY, "{}"));
@@ -577,9 +596,15 @@ final class MarketData {
             for (String id : watchlist()) {
                 Quote quote = quotes.get(id);
                 JSONObject original = store.optJSONObject(id);
+                if (StockWidget.supports(id)) {
+                    boolean local = PersonalEquities.enabled(app);
+                    if (original != null && original.optBoolean("personalIEX") != local) original = null;
+                    if (personal != local) quote = null;
+                }
                 if (quote != null && (original == null || quote.supersedes(original.optLong("receivedAt"),
                         original.optLong("tradedAt"), original.optString("stockSource"), original.optInt("delay")))) {
                     JSONObject entry = new JSONObject().put("price", quote.price).put("receivedAt", quote.receivedAt);
+                    if (personal) entry.put("personalIEX", true);
                     if (StockFeed.isStock(id)) entry.put("tradedAt", quote.tradedAt)
                             .put("delay", quote.delay).put("closed", quote.closed).put("stockSource", quote.stockSource);
                     if (quote.change != null) entry.put("change", quote.change);

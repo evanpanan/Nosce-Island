@@ -142,13 +142,20 @@ import WidgetKit
             }
         }
     }
+    private var serverWidgetStocks: [String] {
+        let personal = PersonalEquities.enabled
+        return activityIDs.filter { $0.hasPrefix("stock:") && (!personal || PersonalEquities.ticker($0) == nil) }.sorted()
+    }
+
     private func refreshWidgetAccess() {
         refreshWidgetEntitlement()
-        let ids = activityIDs.filter { $0.hasPrefix("stock:") }.sorted()
+        let ids = serverWidgetStocks
         if ids.isEmpty {
             widgetAccessTask?.cancel(); widgetAccessTask = nil; widgetAccessID = UUID()
             WidgetStockAccessStore.clear()
-            widgetStockStatus = tr("未选择股票", "No stocks selected")
+            widgetStockStatus = activityIDs.contains(where: { PersonalEquities.ticker($0) != nil })
+                ? tr("美股小组件使用本机行情快照", "US widgets use app snapshots")
+                : tr("未选择股票", "No stocks selected")
             return
         }
         guard foreground else { return }
@@ -167,7 +174,7 @@ import WidgetKit
             do {
                 let access = try await self.api.widgetStockAccess(symbols: ids)
                 guard !Task.isCancelled, self.widgetAccessID == job,
-                      self.activityIDs.filter({ $0.hasPrefix("stock:") }).sorted() == ids else { return }
+                      self.serverWidgetStocks == ids else { return }
                 guard WidgetStockAccessStore.write(access) else {
                     self.widgetStockStatus = tr("小组件共享空间不可用，请检查 App Group 签名配置", "Widget storage unavailable; check App Group signing")
                     return
@@ -246,6 +253,13 @@ import WidgetKit
         message = tr("请先结束后台盯盘，再将个人测试美股加入灵动岛。", "Stop background watching before adding a personal-test stock to the Island.")
         return false
     }
+    func personalFeedChanged() {
+        quotes = quotes.filter { PersonalEquities.ticker($0.key) == nil }
+        liveMovements = liveMovements.filter { PersonalEquities.ticker($0.key) == nil }
+        activeStockProvider = nil
+        startRefreshing()
+    }
+
     func startRefreshing() {
         stopRefreshing()
         foreground = true
@@ -350,7 +364,7 @@ import WidgetKit
     private func acceptQuote(_ quote: IslandQuote) {
         guard selected.contains(quote.id), !Task.isCancelled else { return }
         if let previous = quotes[quote.id], !quote.supersedes(previous) { return }
-        let changed = quote.stockProvider != nil && activeStockProvider != quote.stockProvider
+        let changed = !(PersonalEquities.enabled && quote.source == PersonalEquities.source) && quote.stockProvider != nil && activeStockProvider != quote.stockProvider
         if changed { activeStockProvider = quote.stockProvider }
         liveMovements[quote.id] = quote.livePriceChange(from: quotes[quote.id], lastMovement: liveMovements[quote.id])
         quotes[quote.id] = quote; errors[quote.id] = nil

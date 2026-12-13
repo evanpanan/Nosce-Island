@@ -151,6 +151,23 @@ enum ServiceError: LocalizedError {
         var succeeded = false
         var delay: Int?
         var failure: Error?
+        var symbols = symbols
+        if PersonalEquities.enabled {
+            let personal = symbols.filter { PersonalEquities.ticker($0) != nil }
+            symbols.removeAll { PersonalEquities.ticker($0) != nil }
+            for start in stride(from: 0, to: personal.count, by: 100) {
+                try Task.checkCancellation()
+                do {
+                    let batch = Array(personal[start..<min(start + 100, personal.count)])
+                    quotes += try await PersonalEquities.snapshots(batch)
+                    succeeded = true
+                } catch {
+                    try Task.checkCancellation()
+                    failure = error
+                    break
+                }
+            }
+        }
         let batchSize = 8
         for start in stride(from: 0, to: symbols.count, by: batchSize) {
             try Task.checkCancellation()

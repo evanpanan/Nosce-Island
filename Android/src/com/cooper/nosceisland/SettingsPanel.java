@@ -125,6 +125,9 @@ final class SettingsPanel extends ScrollView {
         });
 
         LinearLayout tools = group(body, tr("桌面与更新"), Section.TOOLS);
+        addAction(tools, tr("美股原生图表"), ui.text(PersonalEquities.enabled(activity)
+                ? PersonalEquities.SOURCE : tr("连接"), 12, ui.accent, true), this::editEquities);
+        divider(tools);
         addAction(tools, IslandLanguage.text(activity, "添加桌面小组件"), null, () -> WidgetSetup.show(activity));
         divider(tools);
         updateVersion = ui.text("", 12, ui.secondary, false);
@@ -425,6 +428,60 @@ final class SettingsPanel extends ScrollView {
         control.setChecked(value);
         parent.addView(control, new LinearLayout.LayoutParams(-1, -2));
         return control;
+    }
+
+    private EditText equityField(String hint) {
+        EditText field = new EditText(activity);
+        field.setHint(hint);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        field.setSaveEnabled(false);
+        field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        return field;
+    }
+
+    private void editEquities() {
+        boolean connected = PersonalEquities.enabled(activity);
+        EditText key = equityField("API Key ID");
+        EditText secret = equityField("API Secret");
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity)
+                .setTitle(connected ? PersonalEquities.SOURCE : tr("连接个人 Alpaca 账户"))
+                .setMessage(tr("仅 IEX 成交。建议使用模拟账户密钥，仅存本机，只请求行情。"))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(connected ? tr("断开并删除密钥") : tr("验证并连接"), null);
+        if (!connected) {
+            LinearLayout form = ui.column();
+            form.setPadding(dp(24), dp(8), dp(24), 0);
+            form.addView(key);
+            form.addView(secret);
+            builder.setView(form);
+        }
+        AlertDialog dialog = builder.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            String token = key.getText().toString().trim();
+            String password = secret.getText().toString().trim();
+            button.setEnabled(false);
+            dialog.setCancelable(false);
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+            new Thread(() -> {
+                try {
+                    if (connected) PersonalEquities.disconnect(activity);
+                    else PersonalEquities.connect(activity, token, password);
+                    activity.runOnUiThread(() -> {
+                        if (activity.isDestroyed() || activity.isFinishing()) return;
+                        dialog.dismiss();
+                        activity.recreate();
+                    });
+                } catch (Exception failure) {
+                    activity.runOnUiThread(() -> {
+                        if (activity.isDestroyed() || activity.isFinishing()) return;
+                        button.setEnabled(true);
+                        dialog.setCancelable(true);
+                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
+                        toast(tr(connected ? "无法更新本机钥匙串。" : "无法验证行情，请检查密钥、权限和网络。"));
+                    });
+                }
+            }, "personal-market-data").start();
+        });
     }
 
     private void addAction(LinearLayout parent, String title, TextView value, Runnable action) {

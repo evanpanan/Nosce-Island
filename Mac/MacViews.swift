@@ -161,6 +161,7 @@ struct MacQuoteRow: View, Equatable {
 enum MacRightTab: Hashable { case watchlist, market, settings }
 
 struct MacMainView: View {
+    @AppStorage(PersonalEquities.preference) private var personalFeed = false
     @ObservedObject var store: MacMarketStore
     @Binding var rightTab: MacRightTab
     @Binding var sidebarVisible: Bool
@@ -316,7 +317,7 @@ struct MacMainView: View {
     }
 
     @ViewBuilder private func watchPriceRow(_ item: Instrument) -> some View {
-        if let symbol = item.chartSymbol, store.quotes[item.id]?.isStale(at: .now) != false {
+        if !personalFeed, let symbol = item.chartSymbol, store.quotes[item.id]?.isStale(at: .now) != false {
             StockTickerRow(symbol: symbol, selected: displayedTrend.id == item.id) { store.requestTrend(item) }
         } else {
             MacQuoteRow(store: store, item: item).equatable()
@@ -335,7 +336,7 @@ struct MacMainView: View {
                     ForEach(store.savedItems) { item in
                         watchPriceRow(item)
                         .modifier(QuoteSelection(selected: displayedTrend.id == item.id))
-                        .help(item.typeLabel + " · " + (item.chartSymbol != nil && store.quotes[item.id]?.isStale(at: .now) != false ? "TradingView" : item.quoteSourceName))
+                        .help(item.typeLabel + " · " + (item.chartSymbol == nil ? item.quoteSourceName : personalFeed ? PersonalEquities.source : "TradingView"))
                         .onTapGesture { store.requestTrend(item) }
                         .accessibilityAction(named: Text(tr("查看走势", "View trend"))) { store.requestTrend(item) }
                         .padding(.top, showsInsertion(before: item.id) ? 10 : 0)
@@ -629,6 +630,7 @@ struct MacSettingsView: View {
     var body: some View {
         Form {
             IslandBenefitSection(commerce: store.commerce)
+            PersonalEquitySettings { store.personalFeedChanged() }
             Section(tr("显示", "Display")) {
                 Picker(tr("语言", "Language"), selection: $language) {
                     Text(tr("跟随系统", "System")).tag("system")

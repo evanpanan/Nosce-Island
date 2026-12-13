@@ -122,13 +122,18 @@ public final class TrendActivity extends Activity {
             finish();
             return;
         }
-        if (StockWidget.supports(id)) {
+        if (StockWidget.supports(id) && !PersonalEquities.enabled(this)) {
             showStockChart();
             return;
         }
-        if (StockFeed.isStock(id)) {
+        if (StockFeed.isStock(id) && !PersonalEquities.supports(this, id)) {
             showStockSnapshot();
             return;
+        }
+        if (StockFeed.isStock(id)) {
+            java.util.TimeZone exchange = java.util.TimeZone.getTimeZone("America/New_York");
+            dates.setTimeZone(exchange);
+            longDates.setTimeZone(exchange);
         }
         readChartPreferences();
         if (state != null) range = readRange(state.getString("range",
@@ -256,7 +261,8 @@ public final class TrendActivity extends Activity {
 
     private void readChartPreferences() {
         SharedPreferences prefs = DisplayOptions.settings(this);
-        range = readRange(prefs.getString("chart_period/" + id, MarketData.TrendRange.QUARTER_HOUR.name()));
+        range = readRange(prefs.getString("chart_period/" + id,
+                (StockFeed.isStock(id) ? MarketData.TrendRange.DAY : MarketData.TrendRange.QUARTER_HOUR).name()));
         studiesMask = prefs.getInt("chart_studies/" + id, prefs.getInt("candle_studies", 4));
     }
 
@@ -562,7 +568,8 @@ public final class TrendActivity extends Activity {
         badge = ui.coin(asset, 32);
         assetHeading.addView(badge, 0);
         title.setText(asset.symbol);
-        source.setText(MarketData.isBinance(id) ? "Binance Futures" : "Hyperliquid");
+        source.setText(StockFeed.isStock(id) ? PersonalEquities.SOURCE + " · USD · ET"
+                : MarketData.isBinance(id) ? "Binance Futures" : "Hyperliquid");
     }
 
     private void chooseStudies() {
@@ -722,10 +729,12 @@ public final class TrendActivity extends Activity {
         String asset = id;
         job = worker.submit(() -> {
             try {
-                List<MarketData.TrendPoint> points = MarketData.trend(asset, next);
+                List<MarketData.TrendPoint> points = StockFeed.isStock(asset)
+                        ? PersonalEquities.history(this, asset, next) : MarketData.trend(asset, next);
                 runOnUiThread(() -> { if (current(request)) render(points); });
             } catch (Exception failure) {
-                runOnUiThread(() -> { if (current(request)) showError(IslandLanguage.text(this, "暂时无法加载走势")); });
+                runOnUiThread(() -> { if (current(request)) showError(IslandLanguage.text(this,
+                        StockFeed.isStock(asset) ? "IEX 暂无 K 线，请检查行情授权或切换周期。" : "暂时无法加载走势")); });
             }
         });
     }
@@ -741,7 +750,7 @@ public final class TrendActivity extends Activity {
     private void render(List<MarketData.TrendPoint> points) {
         history = points;
         showHistory(-1, false);
-        if (resumed) handler.postDelayed(candleRefresh, CANDLE_REFRESH_MS);
+        if (resumed) handler.postDelayed(candleRefresh, StockFeed.isStock(id) ? 30_000 : CANDLE_REFRESH_MS);
     }
 
     private void refreshCandles() {
@@ -753,7 +762,8 @@ public final class TrendActivity extends Activity {
         job = worker.submit(() -> {
             List<MarketData.TrendPoint> recent;
             try {
-                recent = MarketData.trend(asset, requestedRange, latestClose);
+                recent = StockFeed.isStock(asset) ? PersonalEquities.history(this, asset, requestedRange)
+                        : MarketData.trend(asset, requestedRange, latestClose);
             } catch (Exception failure) {
                 recent = Collections.emptyList();
             }
@@ -775,8 +785,8 @@ public final class TrendActivity extends Activity {
                             updated = true;
                         }
                     }
-                    long oldest = System.currentTimeMillis() - requestedRange.window;
-                    while (!merged.isEmpty() && merged.firstKey() < oldest) {
+                    long oldest = StockFeed.isStock(asset) ? 0 : System.currentTimeMillis() - requestedRange.window;
+                    while (!merged.isEmpty() && (merged.firstKey() < oldest || (StockFeed.isStock(asset) && merged.size() > 512))) {
                         merged.pollFirstEntry();
                         updated = true;
                     }
@@ -791,7 +801,7 @@ public final class TrendActivity extends Activity {
                     updateLiveQuote();
                 }
                 handler.removeCallbacks(candleRefresh);
-                handler.postDelayed(candleRefresh, CANDLE_REFRESH_MS);
+                handler.postDelayed(candleRefresh, StockFeed.isStock(id) ? 30_000 : CANDLE_REFRESH_MS);
             });
         });
     }
@@ -803,7 +813,8 @@ public final class TrendActivity extends Activity {
             amount.setText("");
             dailyChange.setVisibility(View.GONE);
             setChartVisible(false);
-            showError(localized.getString(R.string.trend_candles_insufficient));
+            showError(StockFeed.isStock(id) ? IslandLanguage.text(this, "IEX 暂无 K 线，请检查行情授权或切换周期。")
+                    : localized.getString(R.string.trend_candles_insufficient));
             return;
         }
         progress.setVisibility(View.GONE);
@@ -846,7 +857,7 @@ public final class TrendActivity extends Activity {
 
         boolean hasChange = quote != null && !quoteStale && quote.change != null;
         dailyChange.setVisibility(hasChange ? View.VISIBLE : View.GONE);
-        String change = hasChange ? quote.changeLabel() : "";
+        String change = hasChange ? (StockFeed.isStock(id) ? quote.stockChange(this) : quote.changeLabel()) : "";
         if (!change.contentEquals(dailyChange.getText())) dailyChange.setText(change);
         int changeColor = hasChange ? DisplayOptions.changeColor(this, quote.change, ui.dark, ui.secondary) : ui.secondary;
         if (changeColor != dailyChange.getCurrentTextColor() || dailyChange.getBackground() == null) {
@@ -1314,7 +1325,8 @@ public final class TrendActivity extends Activity {
                     ? View.INVISIBLE : View.VISIBLE);
             if (visible) {
                 cursorTime.setTranslationX(labelX);
-                cursorTime.setText(dates.format(new Date(point.time + 1 - range.duration)));
+                boolean sessionBar = StockFeed.isStock(id) && (range == MarketData.TrendRange.DAY || range == MarketData.TrendRange.WEEK);
+                cursorTime.setText(sessionBar ? pointDate(point.time) : dates.format(new Date(point.time + 1 - range.duration)));
             }
         }
 

@@ -663,7 +663,8 @@ public final class MainActivity extends Activity {
         ticker.setMaxLines(2);
         ticker.setEllipsize(TextUtils.TruncateAt.END);
         description.addView(ticker);
-        String descriptionText = showVenue ? asset.label(this) : MarketData.source(asset.id);
+        String descriptionText = showVenue ? asset.label(this)
+                : PersonalEquities.supports(this, asset.id) ? PersonalEquities.SOURCE : MarketData.source(asset.id);
         if (showVenue && companyNames.containsKey(asset.id)) descriptionText = companyNames.get(asset.id) + " · " + descriptionText;
         TextView venue = ui.text(descriptionText, 11, ui.secondary, false);
         venue.setMaxLines(2);
@@ -743,7 +744,7 @@ public final class MainActivity extends Activity {
         gestures.attach(wrapper, card, delete, id);
         ui.add(list, wrapper, 0);
         QuoteCard binding = new QuoteCard(wrapper, amount, change);
-        if (StockWidget.supports(id)) {
+        if (StockWidget.supports(id) && !PersonalEquities.enabled(this)) {
             binding.ticker = new FrameLayout(this);
             binding.ticker.setVisibility(View.GONE);
             card.addView(binding.ticker, new LinearLayout.LayoutParams(0, ui.dp(104), 1));

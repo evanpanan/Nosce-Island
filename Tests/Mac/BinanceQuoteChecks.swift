@@ -2,6 +2,7 @@ import Foundation
 
 @main struct BinanceQuoteChecks {
     @MainActor static func main() {
+        try! PersonalEquityChecks.main()
         let now = Date(timeIntervalSince1970: 1_700_000_025)
         let end = PublicMarketFeed.BinanceMarkReference.endTime(for: now)
         precondition(end == 1_699_913_579_999)

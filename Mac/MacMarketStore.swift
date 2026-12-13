@@ -306,6 +306,13 @@ import ServiceManagement
             }
         }
     }
+    func personalFeedChanged() {
+        quotes = quotes.filter { PersonalEquities.ticker($0.key) == nil }
+        livePriceChanges = livePriceChanges.filter { PersonalEquities.ticker($0.key) == nil }
+        restartFeeds()
+        panel?.update()
+    }
+
     func restartFeeds() {
         quoteUpdate?.cancel()
         quoteUpdate = nil

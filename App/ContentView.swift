@@ -2,6 +2,7 @@ import SwiftUI
 import StoreKit
 
 struct ContentView: View {
+    @AppStorage(PersonalEquities.preference) private var personalFeed = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -95,7 +96,7 @@ struct ContentView: View {
             Section {
                 ForEach(store.chosen) { item in
                     watchlistActions(item) {
-                        if let symbol = item.chartSymbol, store.quotes[item.id]?.isStale(at: .now) != false {
+                        if !personalFeed, let symbol = item.chartSymbol, store.quotes[item.id]?.isStale(at: .now) != false {
                             StockTickerRow(symbol: symbol) { detailInstrument = item }
                         } else {
                             Button { detailInstrument = item } label: { quoteRow(item) }
@@ -568,6 +569,7 @@ struct ContentView: View {
             membershipSection
             IslandBenefitSection(commerce: commerce)
                 .listRowBackground(MarketPalette.surface)
+            PersonalEquitySettings { store.personalFeedChanged() }
             Section(tr("外观", "Appearance")) {
                 Picker(selection: $language) {
                     Text(tr("跟随系统", "System")).tag("system")

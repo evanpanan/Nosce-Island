@@ -3,6 +3,13 @@ import Charts
 
 struct MarketTrendView: View {
     let item: Instrument
+    @AppStorage(PersonalEquities.preference) private var personalFeed = false
+    private var nativeStock: Bool { personalFeed && item.chartSymbol != nil }
+    private var nativeChart: Bool { nativeStock || MarketTrendHistory.source(for: item.id) != nil }
+    private var chartSource: String {
+        if nativeStock { return PersonalEquities.source + " · USD · ET" }
+        return item.chartSymbol == nil ? item.quoteSourceName : "TradingView · USD"
+    }
     @State private var range: MarketTrendRange
     var plotHeight: CGFloat? = 230
     var redUp = false
@@ -48,7 +55,7 @@ struct MarketTrendView: View {
         self.onLatestTrade = onLatestTrade
         let defaults = UserDefaults.standard
         let savedPeriod = defaults.string(forKey: "chart.period." + item.id)
-        _range = State(initialValue: savedPeriod.flatMap(MarketTrendRange.init(rawValue:)) ?? .quarterHour)
+        _range = State(initialValue: savedPeriod.flatMap(MarketTrendRange.init(rawValue:)) ?? (item.chartSymbol == nil ? .quarterHour : .day))
         #if os(macOS) || os(iOS)
         _indicatorSelection = State(initialValue: defaults.string(forKey: "chart.indicators." + item.id))
         #endif
@@ -92,8 +99,13 @@ struct MarketTrendView: View {
         #if os(macOS)
         .onChange(of: candlesticks) { _ in drawing = false }
         #endif
-        .task(id: "\(item.id)-\(range.rawValue)-\(retry)") {
+        .task(id: "\(item.id)-\(range.rawValue)-\(retry)-\(personalFeed && item.chartSymbol != nil)") {
             onLatestTrade?(item.id, nil)
+            if item.chartSymbol != nil {
+                if nativeStock { await loadPersonalHistory(range) }
+                else { phase = .loading }
+                return
+            }
             guard MarketTrendHistory.source(for: item.id) != nil else { return }
             let requestedRange = range
             if latest == nil { phase = .loading }
@@ -112,6 +124,28 @@ struct MarketTrendView: View {
         }
     }
 
+    // Stock bars have exchange sessions and do not use either crypto WebSocket.
+    @MainActor private func loadPersonalHistory(_ requested: MarketTrendRange) async {
+        if latest == nil { phase = .loading }
+        candleConnectionLost = false
+        var loaded = false
+        while !Task.isCancelled {
+            do {
+                let points = try await PersonalEquities.history(item.id, range: requested)
+                guard !Task.isCancelled, range == requested, nativeStock else { return }
+                guard !points.isEmpty else { throw PersonalEquities.Failure.unavailable }
+                phase = .complete(points, requested)
+                candleConnectionLost = false
+                loaded = true
+            } catch {
+                guard !Task.isCancelled, range == requested else { return }
+                if loaded { candleConnectionLost = true }
+                else { phase = .failed; return }
+            }
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+        }
+    }
+
     @ViewBuilder private var chartLayout: some View {
         #if os(iOS)
         mobileChart
@@ -122,7 +156,7 @@ struct MarketTrendView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(marketName).font(.system(size: 18, weight: .bold))
                         .lineLimit(1).minimumScaleFactor(0.65)
-                    Text(item.chartSymbol == nil ? item.quoteSourceName : "TradingView · USD").font(.caption)
+                    Text(chartSource).font(.caption)
                         .foregroundStyle(MarketPalette.muted).lineLimit(1)
                 }
                 if let latest {
@@ -130,7 +164,7 @@ struct MarketTrendView: View {
                     tradeSummary(latest)
                 }
                 Spacer(minLength: 0)
-                if MarketTrendHistory.source(for: item.id) != nil {
+                if nativeChart {
                     IslandChoiceStrip(title: tr("图表类型", "Chart type"), selection: $candlesticks, options: [
                         (false, tr("折线", "Line")), (true, tr("K 线", "Candles"))
                     ]).frame(width: 128)
@@ -149,7 +183,7 @@ struct MarketTrendView: View {
                 }
             }
             .frame(height: 44)
-            if MarketTrendHistory.source(for: item.id) != nil {
+            if nativeChart {
                 HStack(spacing: 8) {
                     intervalPicker.frame(maxWidth: 390)
                     Spacer(minLength: 0)
@@ -270,7 +304,7 @@ struct MarketTrendView: View {
                 #if os(macOS) || os(iOS)
                 if candlesticks {
                     MacCandleChart(points: points, range: displayed, currencySuffix: currencySuffix, redUp: redUp,
-                                   indicators: indicators, drawing: $drawing, trendLines: trendLines, fillHeight: expanded)
+                                   indicators: indicators, drawing: $drawing, trendLines: trendLines, fillHeight: expanded, usStock: nativeStock)
                         .id(displayed)
                         #if os(iOS)
                         .frame(height: expanded ? nil : max(340, (plotHeight ?? 230) + 115))
@@ -287,7 +321,8 @@ struct MarketTrendView: View {
                     : tr("所选时间段内的历史收盘数据不足", "Not enough closed data for this period"))
             }
         case .failed:
-            message(tr("暂时无法加载走势", "Trend is temporarily unavailable"))
+            message(nativeStock ? tr("IEX 暂无 K 线，请检查行情授权或切换周期。", "No IEX bars. Check data access or try another interval.")
+                                : tr("暂时无法加载走势", "Trend is temporarily unavailable"))
         }
     }
 
@@ -311,7 +346,7 @@ struct MarketTrendView: View {
                 AssetLogo(item: item, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.symbol).font(.headline).lineLimit(1)
-                    Text(item.chartSymbol == nil ? item.quoteSourceName : "TradingView · USD").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(chartSource).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Button { chartTheme = chartScheme == .dark ? "light" : "dark" } label: {
@@ -333,7 +368,7 @@ struct MarketTrendView: View {
                 tradeSummary(latest).padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 9)
             }
             Divider()
-            if MarketTrendHistory.source(for: item.id) != nil {
+            if nativeChart {
                 HStack(spacing: 10) {
                     indicatorMenu
                     drawingMenu
@@ -570,6 +605,9 @@ struct MarketTrendView: View {
         VStack(spacing: 10) {
             Text(text).foregroundStyle(.secondary)
             Button(tr("重试", "Retry")) { retry += 1 }
+            if nativeStock, let symbol = item.chartSymbol, let url = URL(string: "https://island.nosce.xyz/stock.html#symbol=" + symbol) {
+                Link("TradingView", destination: url)
+            }
         }.frame(maxWidth: .infinity, minHeight: 200, maxHeight: .infinity)
     }
 
@@ -912,4 +950,72 @@ private struct StockWidget: StockPlatformView {
     func makeUIView(context: Context) -> WKWebView { makeWeb(context) }
     func updateUIView(_ web: WKWebView, context: Context) { update(web, context) }
     #endif
+}
+
+/// Keys are entered on the device and never sent to the Island service.
+struct PersonalEquitySettings: View {
+    let changed: () -> Void
+    @AppStorage(PersonalEquities.preference) private var enabled = false
+    @State private var editing = false
+    @State private var key = ""
+    @State private var secret = ""
+    @State private var busy = false
+    @State private var error = ""
+
+    var body: some View {
+        Section(tr("美股原生图表", "Native US stock charts")) {
+            if enabled {
+                Label(PersonalEquities.source, systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(MarketPalette.accent)
+                Button(tr("断开并删除密钥", "Disconnect and delete keys"), role: .destructive) {
+                    save(nil)
+                }
+            } else if editing {
+                SecureField("API Key ID", text: $key)
+                SecureField("API Secret", text: $secret)
+                HStack {
+                    Button(tr("验证并连接", "Verify and connect")) {
+                        let keys = PersonalEquities.Keys(id: key.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                         secret: secret.trimmingCharacters(in: .whitespacesAndNewlines))
+                        busy = true
+                        error = ""
+                        Task {
+                            defer { busy = false }
+                            do {
+                                try await PersonalEquities.verify(keys)
+                                save(keys)
+                            } catch {
+                                self.error = tr("无法验证行情，请检查密钥、权限和网络。", "Check your keys, market data access and connection.")
+                            }
+                        }
+                    }.disabled(key.isEmpty || secret.isEmpty)
+                    if busy { ProgressView().controlSize(.small) }
+                    Button(tr("取消", "Cancel")) { clear() }
+                }.buttonStyle(.borderless)
+            } else {
+                Button(tr("连接个人 Alpaca 账户", "Connect personal Alpaca account")) { editing = true }
+            }
+            Text(tr("仅 IEX 成交。建议使用模拟账户密钥，仅存本机，只请求行情。", "IEX trades only. Use paper account keys. Stored locally for market data only."))
+                .font(.caption).foregroundStyle(.secondary)
+            if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.red) }
+        }
+        .disabled(busy)
+    }
+
+    private func clear() {
+        editing = false
+        key = ""
+        secret = ""
+        error = ""
+    }
+
+    private func save(_ keys: PersonalEquities.Keys?) {
+        do {
+            try PersonalEquities.save(keys)
+            clear()
+            changed()
+        } catch {
+            self.error = tr("无法更新本机钥匙串。", "Could not update the device keychain.")
+        }
+    }
 }

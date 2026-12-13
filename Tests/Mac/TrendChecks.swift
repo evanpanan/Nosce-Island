@@ -23,6 +23,8 @@ struct Instrument {
 
 @main struct TrendChecks {
     @MainActor static func main() async throws {
+        let usClose = try Date("2026-12-11T21:00:00Z", strategy: .iso8601)
+        precondition(CandleAxisDate.label(usClose, includeTime: true, usStock: true) == "2026-12-11 16:00")
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .autoupdatingCurrent
         let newYear = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 0))!

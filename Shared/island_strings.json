@@ -1,4 +1,13 @@
 {
+  "美股原生图表": {"en": "Native US stock charts", "fr": "Graphiques américains natifs", "ko": "미국 주식 기본 차트", "es": "Gráficos nativos de EE. UU."},
+  "连接个人 Alpaca 账户": {"en": "Connect personal Alpaca account", "fr": "Connecter mon compte Alpaca", "ko": "개인 Alpaca 계정 연결", "es": "Conectar mi cuenta de Alpaca"},
+  "断开并删除密钥": {"en": "Disconnect and delete keys", "fr": "Déconnecter et supprimer les clés", "ko": "연결 해제 및 키 삭제", "es": "Desconectar y eliminar claves"},
+  "验证并连接": {"en": "Verify and connect", "fr": "Vérifier et connecter", "ko": "인증 및 연결", "es": "Verificar y conectar"},
+  "仅 IEX 成交。建议使用模拟账户密钥，仅存本机，只请求行情。": {"en": "IEX trades only. Use paper account keys. Stored locally for market data only.", "fr": "Transactions IEX uniquement. Utilisez des clés de simulation. Stockées localement, elles servent uniquement aux cotations.", "ko": "IEX 체결만 표시합니다. 모의 계정 키를 권장합니다. 이 기기에만 저장하고 시세 조회에만 사용합니다.", "es": "Solo operaciones de IEX. Usa claves de simulación. Se guardan en el dispositivo y solo se usan para cotizaciones."},
+  "无法验证行情，请检查密钥、权限和网络。": {"en": "Check your keys, market data access and connection.", "fr": "Vérifiez les clés, les droits et la connexion.", "ko": "키, 시세 조회 권한 및 네트워크를 확인하세요.", "es": "Comprueba las claves, los permisos y la conexión."},
+  "无法更新本机钥匙串。": {"en": "Could not update the device keychain.", "fr": "Impossible de modifier le trousseau local.", "ko": "기기 키체인을 업데이트할 수 없습니다.", "es": "No se pudo actualizar el llavero local."},
+  "IEX 暂无 K 线，请检查行情授权或切换周期。": {"en": "No IEX bars. Check data access or try another interval.", "fr": "Aucune bougie IEX. Vérifiez les droits ou changez de période.", "ko": "IEX 캔들이 없습니다. 권한을 확인하거나 주기를 변경하세요.", "es": "Sin velas IEX. Comprueba los permisos o cambia el intervalo."},
+  "美股小组件使用本机行情快照": {"en": "US widgets use app snapshots", "fr": "Les widgets américains utilisent les données locales", "ko": "미국 주식 위젯은 앱 스냅샷을 사용합니다", "es": "Los widgets de EE. UU. usan datos locales"},
   "延迟 {0} 分钟": {"en": "Delayed {0}m", "fr": "Différé de {0} min", "ko": "{0}분 지연", "es": "Retraso de {0} min"},
   "查看行情": {"en": "View chart", "fr": "Voir le cours", "ko": "시세 보기", "es": "Ver gráfico"},
   "暂无报价": {"en": "No quote", "fr": "Sans cours", "ko": "시세 없음", "es": "Sin cotización"},
