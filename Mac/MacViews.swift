@@ -2,7 +2,6 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import ServiceManagement
-import StoreKit
 
 private struct SidebarTab: View {
     let title: String
@@ -753,20 +752,6 @@ struct MacMembershipView: View {
                     Text(tr("悬浮卡片和菜单栏轮播最多显示 8 个自选。",
                             "Up to 8 watchlist assets on the floating card, with rotation in the menu bar."))
                         .foregroundStyle(.secondary)
-                    if commerce.profile?.pro == true {
-                        Label(tr("Pro 已启用", "Pro is active"), systemImage: "checkmark.seal")
-                        Link(tr("管理订阅", "Manage subscription"), destination: URL(string: "https://apps.apple.com/account/subscriptions")!)
-                    }
-                    Button(tr("恢复购买", "Restore purchases")) {
-                        Task { await commerce.restore() }
-                    }.disabled(commerce.busy)
-                    if let notice = commerce.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
-                    if let raw = commerce.profile?.privacyURL, let url = URL(string: raw) {
-                        Link(tr("隐私政策", "Privacy"), destination: url)
-                    }
-                    if let raw = commerce.profile?.termsURL, let url = URL(string: raw) {
-                        Link(tr("订阅条款", "Terms"), destination: url)
-                    }
                 }
             }.formStyle(.grouped).scrollContentBackground(.hidden)
         }.frame(width: 460, height: 520).background(MarketPalette.paper)

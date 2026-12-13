@@ -35,6 +35,17 @@ import LocalAuthentication
         precondition(!ServiceCredentials.canReadSecret(interactive: false, current: current, saved: nil))
         precondition(ServiceCredentials.canReadSecret(interactive: true, current: current, saved: previous))
         precondition(ServiceCredentials.canReadSecret(interactive: false, current: current, saved: current))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let session = MacIslandSession(directory: folder)
+        let initial = try session.read()
+        precondition(initial == nil)
+        let token = String(repeating: "a", count: 64)
+        try session.save(token)
+        let restored = try MacIslandSession(directory: folder).read()
+        precondition(restored == token)
+        let attrs = try FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent("device").path)
+        precondition(attrs[.posixPermissions] as? Int == 0o600)
         let store = CommerceStore(api: NosceAPI())
         let ticket = """
         {"url":"https://t.me/testbot?start=island_abc","expiresAt":2100000000,"code":"08AF1C"}
@@ -63,10 +74,10 @@ import LocalAuthentication
                                            expiresAt: 2_050_000_000, verificationEnabled: true,
                                            purchaseEnabled: false, productIds: [], privacyURL: nil, termsURL: nil)
             store.applyDeviceAccess(free)
-            precondition(observed?.timeIntervalSince1970 == 2_050_000_000)
+            precondition(observed == nil)
             store.profile = nil
             precondition(observed == nil)
         }
-        print("Plus, Pro, removal and independent purchase access passed")
+        print("Telegram session, Plus, Pro, removal and Mac purchase isolation passed")
     }
 }

@@ -145,6 +145,33 @@ actor ServiceCredentials {
     }
 }
 
+#if os(macOS)
+// An Island-only, revocable device token. Never store a Telegram or trading session here.
+struct MacIslandSession {
+    let directory: URL
+    private var file: URL { directory.appendingPathComponent("device") }
+
+    func read() throws -> String? {
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        let value = try String(contentsOf: file, encoding: .utf8)
+        guard value.utf8.count == 64, value.allSatisfy({ $0.isHexDigit }) else { throw ServiceError.credentials }
+        return value
+    }
+
+    func save(_ value: String) throws {
+        let manager = FileManager.default
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true,
+                                    attributes: [.posixPermissions: 0o700])
+        var folder = directory
+        var flags = URLResourceValues()
+        flags.isExcludedFromBackup = true
+        try folder.setResourceValues(flags)
+        try Data(value.utf8).write(to: file, options: .withoutOverwriting)
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
+}
+#endif
+
 @MainActor final class NosceAPI {
     private(set) var stockStatus: String?
     var isConfigured: Bool { (try? base) != nil }
@@ -328,6 +355,7 @@ actor ServiceCredentials {
     func unregister(activityID: String) async throws {
         _ = try await request("v1/sessions/" + activityID, method: "DELETE")
     }
+    #if !os(macOS)
     func deleteInstallation() async throws {
         if try await secrets.read(service, account: deviceAccount, interactive: true) != nil {
             let status = try await benefits()
@@ -341,6 +369,7 @@ actor ServiceCredentials {
         _ = try await request("v1/installation", method: "DELETE")
         try await forgetToken()
     }
+    #endif
     func widgetEntitlementAccess() async throws -> WidgetEntitlementAccess {
         struct Grant: Decodable { let token: String; let expiresAt: Double }
         let data = try await request("v1/widget-entitlement-access", method: "POST")
@@ -351,14 +380,28 @@ actor ServiceCredentials {
         try JSONDecoder().decode(AccountProfile.self,from:await request("v1/me"))
     }
     // Dedicated device key. Never send the Island installation token or a web cookie to Nosce.
+    #if os(macOS)
+    private let macSession = MacIslandSession(directory: FileManager.default.urls(for: .applicationSupportDirectory,
+        in: .userDomainMask)[0].appendingPathComponent(Bundle.main.bundleIdentifier ?? "NosceIsland")
+        .appendingPathComponent("Telegram", isDirectory: true))
+    private func deviceToken() async throws -> String? { try macSession.read() }
+    #else
     private let deviceAccount = "nosce-device-v2"
+    private func deviceToken() async throws -> String? {
+        try await secrets.read(service, account: deviceAccount, interactive: false)
+    }
+    #endif
     private func deviceRequest(_ suffix: String = "", method: String = "GET", body: Data? = nil) async throws -> Data {
-        var key = try await secrets.read(service, account: deviceAccount, interactive: suffix == "/start")
+        var key = try await deviceToken()
         if key == nil && suffix == "/start" {
             let secret = SymmetricKey(size: .bits256).withUnsafeBytes { bytes in
                 bytes.map { String(format: "%02x", $0) }.joined()
             }
+            #if os(macOS)
+            try macSession.save(secret)
+            #else
             try await secrets.save(secret, service: service, account: deviceAccount)
+            #endif
             key = secret
         }
         guard let key else { throw ServiceError.credentials }
@@ -375,13 +418,8 @@ actor ServiceCredentials {
         guard code == 200 else { throw ServiceError.unavailable(code) }
         return data
     }
-    #if os(macOS)
-    func authorizeInstallation() async throws {
-        _ = try await credentials(interactive: true)
-    }
-    #endif
-    func benefits(interactive: Bool = false) async throws -> IslandBenefitStatus {
-        if try await secrets.read(service, account: deviceAccount, interactive: interactive) == nil {
+    func benefits() async throws -> IslandBenefitStatus {
+        if try await deviceToken() == nil {
             return IslandBenefitStatus(nosceAvailable: true, redeemAvailable: false, deviceLimit: 4,
                                        accounts: [], accessUntil: nil)
         }
@@ -397,11 +435,6 @@ actor ServiceCredentials {
     }
     func finishNosceLink() async throws -> IslandBenefitStatus {
         let data = try await deviceRequest("/finish", method: "POST")
-        return try JSONDecoder().decode(IslandBenefitStatus.self, from: data)
-    }
-    func redeemBenefit(code: String, label: String) async throws -> IslandBenefitStatus {
-        let body = try JSONEncoder().encode(["code": code, "label": label])
-        let data = try await request("v1/benefits/redeem", method: "POST", body: body)
         return try JSONDecoder().decode(IslandBenefitStatus.self, from: data)
     }
     func removeBenefitDevice(account: String, device: String) async throws -> IslandBenefitStatus {

@@ -1,6 +1,8 @@
 import Foundation
 import Combine
+#if !os(macOS)
 import StoreKit
+#endif
 import SwiftUI
 
 struct AccountProfile: Decodable {
@@ -22,18 +24,28 @@ struct AccountProfile: Decodable {
         didSet { onAccessChange?(accessExpiry) }
     }
     var accessExpiry: Date? {
+        #if os(macOS)
+        return deviceAccess?.accessUntil.map(Date.init(timeIntervalSince1970:))
+        #else
         let original = profile?.pro == true ? profile?.expiresAt : nil
         return [original, deviceAccess?.accessUntil].compactMap { $0 }.max().map(Date.init(timeIntervalSince1970:))
+        #endif
     }
     func applyDeviceAccess(_ status: IslandBenefitStatus) {
         deviceAccess = status
     }
-    func refreshDeviceAccess(interactive: Bool = false) async throws {
+    func refreshDeviceAccess() async throws {
         let previous = deviceAccess
-        let result = try await api.benefits(interactive: interactive)
+        let result = try await api.benefits()
         // An explicit link or removal may have completed during this read.
         if previous == deviceAccess { applyDeviceAccess(result) }
     }
+    #if os(macOS)
+    let api: NosceAPI
+    init(api: NosceAPI) { self.api = api }
+    func start() async { await refresh() }
+    func refresh() async { try? await refreshDeviceAccess() }
+    #else
     @Published var products: [Product] = []
     @Published var busy = false
     @Published var notice: String?
@@ -125,9 +137,6 @@ struct AccountProfile: Decodable {
         defer { busy = false }
         do {
             notice = nil
-            #if os(macOS)
-            try await api.authorizeInstallation()
-            #endif
             await refresh()
             guard profile?.verificationEnabled == true else {
                 notice = tr("购买服务暂不可用，请稍后重试。", "Purchases are temporarily unavailable. Please try again later.")
@@ -140,15 +149,22 @@ struct AccountProfile: Decodable {
         }
         catch { notice = error.localizedDescription }
     }
+    #endif
     // Keep the one-time link in memory only, including while navigating between tabs.
     @Published var pendingLogin: IslandBenefitLogin?
     func clearLocalProfile() {
         pendingLogin = nil
+        #if os(macOS)
+        UserDefaults.standard.removeObject(forKey: "macTelegramLoginUntil")
+        #else
         UserDefaults.standard.removeObject(forKey: "islandDeviceLoginUntilV2")
+        #endif
         deviceAccess = nil
         profile = nil
+        #if !os(macOS)
         products = []
         notice = nil
+        #endif
     }
 }
 
@@ -212,12 +228,15 @@ struct IslandBenefitSection: View {
     @Environment(\.openURL) private var openURL
     private var status: IslandBenefitStatus? { commerce.deviceAccess }
     @State private var notice: String?
+    #if os(macOS)
+    @AppStorage("macTelegramLoginUntil") private var deadlineSeconds: Double = 0
+    #else
     @AppStorage("islandDeviceLoginUntilV2") private var deadlineSeconds: Double = 0
+    #endif
     private var expires: Date? {
         get { deadlineSeconds > 0 ? Date(timeIntervalSince1970: deadlineSeconds) : nil }
         nonmutating set { deadlineSeconds = newValue?.timeIntervalSince1970 ?? 0 }
     }
-    @State private var code = ""
     @State private var busy = false
 
     private var label: String {
@@ -228,7 +247,6 @@ struct IslandBenefitSection: View {
         #endif
     }
 
-    @State private var needsAuthorization = false
     @State private var switching = false
     private var active: Bool { status?.accounts.contains(where: \.active) == true }
 
@@ -280,13 +298,7 @@ struct IslandBenefitSection: View {
 
     var body: some View {
         Section(tr("高级权益", "Premium access")) {
-            if needsAuthorization {
-                Text(tr("更新后，macOS 可能要求授权读取本机登录凭证。行情可直接使用。", "After an update, macOS may ask to access your saved sign-in. Quotes work without it."))
-                    .font(.caption).foregroundStyle(.secondary)
-                Button(tr("恢复本机登录", "Restore saved sign-in")) {
-                    Task { await load(interactive: true) }
-                }.disabled(busy)
-            } else if let expires {
+            if let expires {
                 confirmation(until: expires)
             } else if status?.nosceAvailable == true {
                 if !active || switching {
@@ -312,20 +324,6 @@ struct IslandBenefitSection: View {
             } else {
                 Button(tr("重试", "Retry")) { Task { await load() } }.disabled(busy)
             }
-            #if os(macOS)
-            if status?.redeemAvailable == true {
-                TextField(tr("兑换码", "Redemption code"), text: $code)
-                Button(tr("兑换权益", "Redeem access")) {
-                    Task {
-                        await update {
-                            let result = try await commerce.api.redeemBenefit(code: code, label: label)
-                            code = ""
-                            return result
-                        }
-                    }
-                }.disabled(busy || code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            #endif
             if let notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
             ForEach(status?.accounts ?? []) { account in
                 VStack(alignment: .leading, spacing: 10) {
@@ -372,24 +370,20 @@ struct IslandBenefitSection: View {
             }
         }
         .task(id: suspended) { if !suspended { await load() } }
-        .task(id: suspended || needsAuthorization ? nil : expires) {
-            if !suspended && !needsAuthorization { await checkLogin() }
+        .task(id: suspended ? nil : expires) {
+            if !suspended { await checkLogin() }
         }
     }
 
-    private func load(interactive: Bool = false) async {
+    private func load() async {
         guard !busy else { return }
         busy = true
         notice = nil
         defer { busy = false }
         do {
-            try await commerce.refreshDeviceAccess(interactive: interactive)
-            needsAuthorization = false
-        } catch ServiceCredentials.Failure.authorizationRequired {
-            needsAuthorization = true
+            try await commerce.refreshDeviceAccess()
         } catch {
             if !Task.isCancelled {
-                needsAuthorization = false
                 notice = IslandBenefitCopy.serviceUnavailable
             }
         }
@@ -448,8 +442,8 @@ struct IslandBenefitSection: View {
             } catch {
                 guard expires == deadline, !Task.isCancelled else { return }
                 switch error {
-                case ServiceCredentials.Failure.authorizationRequired:
-                    needsAuthorization = true
+                case ServiceError.credentials:
+                    endLogin()
                     return
                 case ServiceError.unavailable(404):
                     notice = nil
@@ -491,7 +485,7 @@ struct IslandBenefitSection: View {
         case ServiceError.unavailable(409):
             notice = tr("已达设备上限，请先在已激活的设备上移除一台。", "Device limit reached. Remove a device from an activated installation first.")
         case ServiceError.unavailable(404):
-            notice = tr("兑换码无效或权益已失效。", "The code is invalid or access has expired.")
+            notice = tr("权益未生效", "Access is inactive")
         default:
             notice = IslandBenefitCopy.serviceUnavailable
         }
