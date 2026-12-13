@@ -746,7 +746,7 @@ public final class MainActivity extends Activity {
         if (StockWidget.supports(id)) {
             binding.ticker = new FrameLayout(this);
             binding.ticker.setVisibility(View.GONE);
-            card.addView(binding.ticker, new LinearLayout.LayoutParams(0, ui.dp(110), 1));
+            card.addView(binding.ticker, new LinearLayout.LayoutParams(0, ui.dp(104), 1));
             binding.chartLink = ui.text(IslandLanguage.text(this, "K 线"), 12, ui.accent, true);
             binding.chartLink.setGravity(Gravity.CENTER);
             binding.chartLink.setSingleLine(true);

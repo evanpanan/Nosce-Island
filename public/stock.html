@@ -8,18 +8,71 @@
 <link rel="icon" href="data:,">
 <title>Nosce Island</title>
 <style>
-  html,body,#panel{height:100%;margin:0}
-  body{font:13px system-ui,sans-serif;color:#506863;background:#fff;overflow:hidden}
-  body.dark{background:#101615;color:#adc5c0;color-scheme:dark}
+  html,body{height:100%;margin:0}
+  body {
+    --surface:#fff; --paper:#f3f7f7; --ink:#10272c; --muted:#536b72;
+    --rule:#dce6e8; --tint:#ddf5ec; --accent:#007960;
+    display:flex; flex-direction:column; font:13px system-ui,sans-serif;
+    color:var(--muted); background:var(--surface); overflow:hidden
+  }
+  body.dark {
+    --surface:#142128; --paper:#0c141a; --ink:#f1f8f8; --muted:#9fb4bb;
+    --rule:#273940; --tint:#193c39; --accent:#52e0b1; color-scheme:dark
+  }
+  body.sidebar{background:var(--paper)}
+  body.selected{background:var(--tint)}
+  nav{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+  [hidden]{display:none!important}
+  .strip{display:flex;background:var(--paper);gap:2px;border-radius:10px;padding:3px}
+  #periods{flex:1;max-width:390px;margin-right:auto}
+  button{border:0;font:500 12px system-ui;color:var(--muted);background:none;cursor:pointer;
+         white-space:nowrap;min-height:26px;border-radius:7px;flex:1;padding:0 6px}
+  button:hover{background:var(--rule)}
+  button[aria-pressed=true]{background:var(--accent);color:var(--surface);font-weight:650}
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  #styles button{min-width:47px}
+  #tools{flex:none;display:flex;align-items:center;justify-content:center;gap:6px;
+         background:var(--paper);color:var(--accent);height:32px;border-radius:9px;padding:0 11px}
+  #tools:hover,#tools[aria-pressed=true]{background:var(--tint)}
+  #identity{margin-right:auto;font-weight:650;color:var(--ink)}
+  #panel{flex:1;min-height:0}
+  #panel:not(.ticker) .tradingview-widget-container__widget {
+    border-radius:10px;overflow:hidden;outline:1px solid var(--rule);outline-offset:-1px
+  }
+  @media(max-width:540px) {
+    nav{gap:5px;margin:0 5px 8px}
+    #tools{padding:0 9px;height:40px}
+    #tools[aria-pressed=false] span{display:none}
+    button{min-height:34px;padding:0 3px}
+    #styles button{min-width:33px}
+    #periods{max-width:none}
+  }
+  @media(max-width:350px) {
+    nav{margin-inline:0;gap:3px}
+    button{font-size:11px}
+    #styles button{min-width:28px}
+  }
+  @media(max-width:264px){#panel.ticker{zoom:.9}}
+  @media(max-width:232px){#panel.ticker{zoom:.82}}
   main{display:grid;place-content:center;gap:8px;text-align:center;height:100%}
   a{color:#267c68;text-decoration:none}
   .dark a{color:#87f5d0}
-  #panel{width:100%}
   .tradingview-widget-container__widget{height:calc(100% - 32px);width:100%}
   .tradingview-widget-copyright{font:12px/32px system-ui;text-align:center}
 </style>
 </head>
 <body>
+<nav hidden>
+  <div id="periods" class="strip" role="group"></div>
+  <div id="styles" class="strip" role="group"></div>
+  <span id="identity" hidden></span>
+  <button id="tools" type="button" aria-pressed="false">
+    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+      <path d="M2 6h5m4 0h7M2 14h9m4 0h3"/><circle cx="9" cy="6" r="2"/><circle cx="13" cy="14" r="2"/>
+    </svg>
+    <span></span>
+  </button>
+</nav>
 <div id="panel" class="tradingview-widget-container">
   <div class="tradingview-widget-container__widget"><main id="state"></main></div>
   <div class="tradingview-widget-copyright"><a target="_blank" rel="noopener nofollow" id="credit"><span class="blue-text"></span></a><span class="trademark"> by TradingView</span></div>
@@ -29,13 +82,15 @@
   // The installed apps supply only a validated exchange/ticker and display options.
   const params = new URLSearchParams(document.body.dataset.options || location.hash.slice(1));
   const symbol = params.get("symbol") || "";
-  const lang = params.get("lang") || navigator.language.split("-")[0];
+  const requested = params.get("lang") || navigator.language.split("-")[0];
+  const lang = ["zh","ko","fr","es"].includes(requested) ? requested : "en";
+  document.documentElement.lang = lang;
   const locale = ({zh:"zh_CN",ko:"kr",fr:"fr",es:"es"})[lang] || "en";
   const quote = params.get("view") === "quote";
   const dark = params.has("dark") ? params.get("dark") === "1" : matchMedia("(prefers-color-scheme:dark)").matches;
   const theme = dark ? "dark" : "light";
   document.body.classList.toggle("dark",dark);
-  const panel = document.getElementById("panel");
+  let panel = document.getElementById("panel");
   if (!/^(NASDAQ|NYSE):[A-Z][A-Z0-9.\-]{0,15}$/.test(symbol)) {
     panel.textContent = lang === "zh" ? "无效的美股代码" : "Invalid US stock symbol";
     return;
@@ -46,8 +101,76 @@
   credit.href = "https://www.tradingview.com/symbols/" + symbol.replace(":", "-").replaceAll(".", "-") + "/";
   credit.firstElementChild.textContent = ticker + (quote ? "" : " chart");
   document.getElementById("state").textContent = ticker + " …";
+  panel.classList.toggle("ticker",quote);
+  document.body.classList.toggle("sidebar",quote && params.has("sidebar"));
+  document.body.classList.toggle("selected",quote && params.has("selected"));
   const original = panel.innerHTML;
+  let interval = "D", style = "1", toolsOpen = false;
+  if (!quote) {
+    const labels = ({
+      zh:["15 分钟","1 小时","4 小时","日","周","折线","K 线","工具","收起工具","周期","图表类型"],
+      es:["15m","1h","4h","1D","1S","Línea","Velas","Más","Volver","Intervalo","Gráfico"],
+      fr:["15m","1h","4h","1J","1S","Ligne","Bougies","Outils","Retour","Période","Graphique"],
+      ko:["15분","1시간","4시간","일","주","선","캔들","도구","돌아가기","주기","차트"]
+    })[lang] || ["15m","1h","4h","1D","1W","Line","Candles","Tools","Back","Interval","Chart type"];
+    const nav = document.querySelector("nav");
+    const periods = document.getElementById("periods");
+    const styles = document.getElementById("styles");
+    const tools = document.getElementById("tools");
+    const identity = document.getElementById("identity");
+    const compact = matchMedia("(max-width:540px)");
+    identity.textContent = ticker + " · " + symbol.split(":")[0];
+    nav.hidden = false;
+    function choices(group, values, names, title, current, changed) {
+      group.setAttribute("aria-label",title);
+      values.forEach((value,i) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = names[i];
+        button.setAttribute("aria-label",names[i]);
+        button.setAttribute("aria-pressed",String(current === value));
+        button.onclick = () => {
+          if (current === value) return;
+          current = value;
+          for (const other of group.children) other.setAttribute("aria-pressed", String(other === button));
+          changed(value);
+          load();
+        };
+        group.append(button);
+      });
+    }
+    choices(periods, ["15","60","240","D","W"], labels, labels[9], interval, value => interval = value);
+    choices(styles, ["2","1"], labels.slice(5), labels[10], style, value => style = value);
+    function sizeControls() {
+      const names = compact.matches && lang === "zh" ? ["15分","1时","4时","日","周"] : labels;
+      Array.from(periods.children).forEach((button, i) => button.textContent = names[i]);
+      Array.from(styles.children).forEach((button, i) => {
+        if (compact.matches && lang !== "zh" && lang !== "ko") {
+          const icon = i ? '<path d="M5 1v3m0 8v5m8-16v5m0 8v3"/><rect x="3" y="4" width="4" height="8"/><rect x="11" y="6" width="4" height="8"/>'
+            : '<path d="M1 15l6-8 4 4 6-9"/>';
+          button.innerHTML = '<svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">' + icon + '</svg>';
+        } else button.textContent = labels[i+5];
+        button.title = labels[i+5];
+      });
+    }
+    sizeControls();
+    compact.addEventListener("change",sizeControls);
+    function updateTools() {
+      periods.hidden = styles.hidden = toolsOpen;
+      identity.hidden = !toolsOpen;
+      tools.setAttribute("aria-pressed",String(toolsOpen));
+      tools.title = tools.querySelector("span").textContent = labels[toolsOpen ? 8 : 7];
+      tools.setAttribute("aria-label",tools.title);
+    }
+    updateTools();
+    tools.onclick = () => { toolsOpen = !toolsOpen; updateTools(); load(); };
+  }
   function load() {
+    // A new host isolates any late load/error event from a previous interval.
+    const next = panel.cloneNode(false);
+    next.innerHTML = original;
+    panel.replaceWith(next);
+    panel = next;
     const script = document.createElement("script");
     script.src = "https://s3.tradingview.com/external-embedding/embed-widget-" +
       (quote ? "single-quote" : "advanced-chart") + ".js";
@@ -56,16 +179,19 @@
       symbol, locale, width:"100%", isTransparent:true, colorTheme:theme
     } : {
       symbol, locale, theme, autosize:true, width:"100%",height:"100%", timezone:"America/New_York",
-      style:"1",interval:"D", allow_symbol_change:false, hide_side_toolbar:true,
-      save_image:false, withdateranges:true, calendar:false
+      style, interval, allow_symbol_change:false, hide_side_toolbar:true, hide_top_toolbar:!toolsOpen,
+      backgroundColor:dark ? "#142128" : "#ffffff",
+      gridColor:dark ? "rgba(159,180,187,0.12)" : "rgba(83,107,114,0.10)",
+      save_image:false, withdateranges:toolsOpen, calendar:false
     });
     function unavailable() {
+      if (!next.isConnected) return;
       const notice = document.createElement("main");
       notice.textContent = ticker + " · " + (({zh:"暂无报价",es:"Sin cotización",ko:"시세 없음",fr:"Sans cours"})[lang] || "No quote");
       const retry = document.createElement("a");
       retry.href = "#";
       retry.textContent = ({zh:"重试",es:"Reintentar",fr:"Réessayer",ko:"재시도"})[lang] || "Retry";
-      retry.onclick = e => { e.preventDefault(); panel.innerHTML = original; load(); };
+      retry.onclick = e => { e.preventDefault(); load(); };
       const alternate = document.createElement("a");
       alternate.href = "https://finance.yahoo.com/quote/" + ticker.replaceAll(".", "-") + "/chart/";
       alternate.target = "_blank";

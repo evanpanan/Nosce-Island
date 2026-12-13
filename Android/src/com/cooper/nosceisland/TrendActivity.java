@@ -156,8 +156,11 @@ public final class TrendActivity extends Activity {
         TextView back = ui.button("‹", 22, this::finish);
         back.setContentDescription(IslandLanguage.text(this, "返回"));
         header.addView(back);
-        TextView name = ui.bold("  " + new MarketData.Asset(id).symbol + " · USD", 16, ui.ink);
-        header.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout info = ui.column();
+        info.setPadding(ui.dp(10), 0, ui.dp(4), 0);
+        info.addView(ui.bold(new MarketData.Asset(id).symbol, 16, ui.ink));
+        info.addView(ui.text("TradingView · USD", 11, ui.secondary, false));
+        header.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
         stockChart = new StockWidget(this, id, false, ui);
         TextView theme = ui.button(ui.dark ? "☀" : "☾", 18, () -> {
             DisplayOptions.settings(this).edit().putString(CHART_THEME, ui.dark ? "light" : "dark").apply();

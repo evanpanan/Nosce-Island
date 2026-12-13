@@ -805,13 +805,14 @@ import WebKit
 // TradingView owns the rendered data and attribution. No script bridge or quote scraping.
 struct StockTickerRow: View {
     let symbol: String
+    var selected = false
     let openChart: () -> Void
     @State private var visible = false
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             if visible {
-                StockWidget(symbol: symbol, quote: true)
+                StockWidget(symbol: symbol, quote: true, selected: selected)
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -822,7 +823,11 @@ struct StockTickerRow: View {
             .accessibilityLabel(tr("查看走势", "View trend") + " " + symbol)
             .buttonStyle(.plain).foregroundStyle(MarketPalette.accent)
         }
-        .frame(height: 110)
+        .frame(height: 104)
+        #if os(macOS)
+        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .padding(.horizontal, -9)
+        #endif
         .onAppear { visible = true }
         .onDisappear { visible = false }
     }
@@ -837,10 +842,21 @@ private typealias StockPlatformView = UIViewRepresentable
 private struct StockWidget: StockPlatformView {
     let symbol: String
     let quote: Bool
+    var selected = false
     @Environment(\.colorScheme) var scheme
 
     final class Coordinator: NSObject, WKNavigationDelegate {
         var options: String?
+        var selected = false
+
+        // Only update the host surface. Selecting a row must not reload the quote.
+        func setHighlight(_ web: WKWebView) {
+            let script = "document.body?.classList.toggle('selected', \(selected))"
+            web.evaluateJavaScript(script, in: nil, in: .defaultClient, completionHandler: nil)
+        }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            if options?.contains("sidebar=1") == true { setHighlight(webView) }
+        }
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             if action.targetFrame?.isMainFrame == false || (action.targetFrame != nil && action.navigationType == .other && action.request.url?.absoluteString == "https://island.nosce.xyz/") {
@@ -872,11 +888,19 @@ private struct StockWidget: StockPlatformView {
     }
 
     private func update(_ web: WKWebView, _ context: Context) {
-        let options = "symbol=\(symbol)&amp;lang=\(IslandLanguage.code)&amp;dark=\(scheme == .dark ? 1 : 0)&amp;view=\(quote ? "quote" : "chart")"
+        var options = "symbol=\(symbol)&amp;lang=\(IslandLanguage.code)&amp;dark=\(scheme == .dark ? 1 : 0)&amp;view=\(quote ? "quote" : "chart")"
+        #if os(macOS)
+        if quote { options += "&amp;sidebar=1" }
+        #endif
+        if context.coordinator.selected != selected {
+            context.coordinator.selected = selected
+            if context.coordinator.options == options { context.coordinator.setHighlight(web) }
+        }
         guard context.coordinator.options != options,
               let url = Bundle.main.url(forResource: "stock", withExtension: "html"),
               let html = try? String(contentsOf: url, encoding: .utf8) else { return }
         context.coordinator.options = options
+        if selected { options += "&amp;selected=1" }
         web.loadHTMLString(html.replacingOccurrences(of: "<body>", with: "<body data-options=\"\(options)\">"),
                            baseURL: URL(string: "https://island.nosce.xyz/"))
     }

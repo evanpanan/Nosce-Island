@@ -317,7 +317,7 @@ struct MacMainView: View {
 
     @ViewBuilder private func watchPriceRow(_ item: Instrument) -> some View {
         if let symbol = item.chartSymbol, store.quotes[item.id]?.isStale(at: .now) != false {
-            StockTickerRow(symbol: symbol) { store.requestTrend(item) }
+            StockTickerRow(symbol: symbol, selected: displayedTrend.id == item.id) { store.requestTrend(item) }
         } else {
             MacQuoteRow(store: store, item: item).equatable()
         }
@@ -335,7 +335,7 @@ struct MacMainView: View {
                     ForEach(store.savedItems) { item in
                         watchPriceRow(item)
                         .modifier(QuoteSelection(selected: displayedTrend.id == item.id))
-                        .help(item.typeLabel + " · " + item.quoteSourceName)
+                        .help(item.typeLabel + " · " + (item.chartSymbol != nil && store.quotes[item.id]?.isStale(at: .now) != false ? "TradingView" : item.quoteSourceName))
                         .onTapGesture { store.requestTrend(item) }
                         .accessibilityAction(named: Text(tr("查看走势", "View trend"))) { store.requestTrend(item) }
                         .padding(.top, showsInsertion(before: item.id) ? 10 : 0)
