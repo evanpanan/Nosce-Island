@@ -263,7 +263,7 @@ struct MacMainView: View {
             switch rightTab {
             case .watchlist: watchlistPane
             case .market: marketPane
-            case .settings: MacSettingsView(store: store)
+            case .settings: MacSettingsView(store: store, membershipPresented: showMembership)
             }
 
             Divider()
@@ -303,13 +303,7 @@ struct MacMainView: View {
     private var footerActions: some View {
         HStack(spacing: 8) {
             MacUpdateControl()
-            Button { showMembership = true } label: {
-                Label(store.isPro ? "Pro" : tr("查看 Pro", "View Pro"), systemImage: "sparkles")
-                    .font(.caption.weight(.semibold)).lineLimit(1).fixedSize()
-                    .padding(.horizontal, 9).padding(.vertical, 6)
-                    .foregroundStyle(MarketPalette.accent)
-                    .background(MarketPalette.tint, in: RoundedRectangle(cornerRadius: 8))
-            }.buttonStyle(.plain)
+            MacMembershipButton(commerce: store.commerce, isPro: store.isPro) { showMembership = true }
         }
     }
 
@@ -662,11 +656,12 @@ struct MacFloatingView: View {
 struct MacSettingsView: View {
     @AppStorage(IslandLanguage.preference) private var language = "system"
     @ObservedObject var store: MacMarketStore
+    let membershipPresented: Bool
     @State private var showFeedback = false
     @State private var installationNotice: String?
     var body: some View {
         Form {
-            IslandBenefitSection(commerce: store.commerce)
+            IslandBenefitSection(commerce: store.commerce, suspended: membershipPresented)
             PersonalEquitySettings { store.personalFeedChanged() }
             Section(tr("显示", "Display")) {
                 Picker(tr("语言", "Language"), selection: $language) {
@@ -743,31 +738,60 @@ struct MacSettingsView: View {
     }
 }
 
-struct MacMembershipView: View {
+private struct MacMembershipButton: View {
     @ObservedObject var commerce: CommerceStore
-    @Environment(\.dismiss) private var dismiss
+    let isPro: Bool
+    let open: () -> Void
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack { Text("Nosce Island Pro").font(.title2.weight(.semibold)); Spacer(); Button(tr("完成", "Done")) { dismiss() } }
-            Text(tr("悬浮卡片和菜单栏轮播最多显示 8 个自选。",
-                    "Up to 8 watchlist assets on the floating card, with rotation in the menu bar.")).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(tr("Nosce 会员", "Nosce membership")).font(.headline)
-                Text(IslandBenefitCopy.eligibility).font(.callout).foregroundStyle(.secondary)
-                Text(IslandBenefitCopy.settingsGuide).font(.callout).foregroundStyle(.secondary)
-            }
-            if let expiry = commerce.accessExpiry, expiry > Date() { Label(tr("Pro 已启用", "Pro is active"), systemImage: "checkmark.seal") }
-            Button(tr("恢复购买", "Restore purchases")) { Task { await commerce.restore() } }.disabled(commerce.busy)
-            if let notice = commerce.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
-            HStack {
-                if let raw = commerce.profile?.privacyURL, let url = URL(string: raw) { Link(tr("隐私政策", "Privacy"), destination: url) }
-                if let raw = commerce.profile?.termsURL, let url = URL(string: raw) { Link(tr("订阅条款", "Terms"), destination: url) }
-                if commerce.profile?.pro == true { Link(tr("管理订阅", "Manage subscription"), destination: URL(string: "https://apps.apple.com/account/subscriptions")!) }
-            }.font(.caption)
-        }.padding(28).frame(width: 440).task { await commerce.refresh() }
+        let plan = commerce.deviceAccess?.accounts.first(where: \.active)?.planName
+        Button(action: open) {
+            Label(isPro ? (plan ?? "Pro") : tr("高级权益", "Premium access"),
+                  systemImage: isPro ? "crown.fill" : "sparkles")
+                .font(.caption.weight(.semibold)).lineLimit(1).fixedSize()
+                .padding(.horizontal, 9).padding(.vertical, 6)
+                .foregroundStyle(MarketPalette.accent)
+                .background(MarketPalette.tint, in: RoundedRectangle(cornerRadius: 8))
+        }.buttonStyle(.plain)
     }
 }
 
+struct MacMembershipView: View {
+    @ObservedObject var commerce: CommerceStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Nosce Island").font(.title2.weight(.semibold))
+                Spacer()
+                Button(tr("完成", "Done")) { dismiss() }.keyboardShortcut(.cancelAction)
+            }.padding(.horizontal, 22).padding(.top, 18)
+            Form {
+                IslandBenefitSection(commerce: commerce)
+                Section {
+                    Text(tr("悬浮卡片和菜单栏轮播最多显示 8 个自选。",
+                            "Up to 8 watchlist assets on the floating card, with rotation in the menu bar."))
+                        .foregroundStyle(.secondary)
+                    if commerce.profile?.pro == true {
+                        Label(tr("Pro 已启用", "Pro is active"), systemImage: "checkmark.seal")
+                        Link(tr("管理订阅", "Manage subscription"), destination: URL(string: "https://apps.apple.com/account/subscriptions")!)
+                    }
+                    Button(tr("恢复购买", "Restore purchases")) {
+                        Task { await commerce.restore() }
+                    }.disabled(commerce.busy)
+                    if let notice = commerce.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
+                    if let raw = commerce.profile?.privacyURL, let url = URL(string: raw) {
+                        Link(tr("隐私政策", "Privacy"), destination: url)
+                    }
+                    if let raw = commerce.profile?.termsURL, let url = URL(string: raw) {
+                        Link(tr("订阅条款", "Terms"), destination: url)
+                    }
+                }
+            }.formStyle(.grouped).scrollContentBackground(.hidden)
+        }.frame(width: 460, height: 520).background(MarketPalette.paper)
+    }
+}
 
 struct MacUpdateControl: View {
     @EnvironmentObject private var updates: MacUpdateStore

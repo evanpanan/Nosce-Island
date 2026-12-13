@@ -207,6 +207,8 @@ enum IslandBenefitCopy {
 
 struct IslandBenefitSection: View {
     @ObservedObject var commerce: CommerceStore
+    // Only the foreground surface should claim the one-time Telegram approval.
+    var suspended = false
     @Environment(\.openURL) private var openURL
     private var status: IslandBenefitStatus? { commerce.deviceAccess }
     @State private var notice: String?
@@ -369,8 +371,10 @@ struct IslandBenefitSection: View {
                 }
             }
         }
-        .task { await load() }
-        .task(id: needsAuthorization ? nil : expires) { if !needsAuthorization { await checkLogin() } }
+        .task(id: suspended) { if !suspended { await load() } }
+        .task(id: suspended || needsAuthorization ? nil : expires) {
+            if !suspended && !needsAuthorization { await checkLogin() }
+        }
     }
 
     private func load(interactive: Bool = false) async {
