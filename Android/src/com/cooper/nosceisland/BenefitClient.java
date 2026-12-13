@@ -69,16 +69,23 @@ final class BenefitClient {
         return result;
     }
 
-    String startLogin() throws IOException, JSONException {
+    JSONObject startLogin(boolean qr) throws IOException, JSONException {
         if (!preferences.contains(DEVICE_KEY)) {
             byte[] bytes = new byte[32];
             new java.security.SecureRandom().nextBytes(bytes);
             String key = String.format(java.util.Locale.ROOT, "%064x", new java.math.BigInteger(1, bytes));
             if (!preferences.edit().putString(DEVICE_KEY, key).commit()) throw new IOException("Device key unavailable");
         }
-        JSONObject result = deviceRequest("/start", "POST", new JSONObject().put("label", "Android"));
+        JSONObject result = deviceRequest("/start", "POST", new JSONObject().put("label", "Android")
+                .put("mode", qr ? "qr" : "telegram"));
         preferences.edit().putLong(LINK_UNTIL, (long) (result.getDouble("expiresAt") * 1000)).apply();
-        return result.getString("url");
+        return result;
+    }
+
+    JSONObject cancelLogin() throws IOException, JSONException {
+        deviceRequest("/cancel", "POST", null);
+        clearLink();
+        return refresh();
     }
 
     JSONObject finishLogin() throws IOException, JSONException {

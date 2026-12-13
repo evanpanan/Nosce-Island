@@ -137,7 +137,10 @@ struct AccountProfile: Decodable {
         }
         catch { notice = error.localizedDescription }
     }
+    // Keep the one-time link in memory only, including while navigating between tabs.
+    @Published var pendingLogin: IslandBenefitLogin?
     func clearLocalProfile() {
+        pendingLogin = nil
         UserDefaults.standard.removeObject(forKey: "islandDeviceLoginUntilV2")
         deviceAccess = nil
         profile = nil
@@ -149,6 +152,17 @@ struct AccountProfile: Decodable {
 struct IslandBenefitLogin: Decodable {
     let url: URL
     let expiresAt: Double
+    let code: String
+    let qrPng: String?
+
+    var qrImage: Image? {
+        guard let qrPng, let data = Data(base64Encoded: qrPng) else { return nil }
+        #if os(macOS)
+        return NSImage(data: data).map { Image(nsImage: $0) }
+        #else
+        return UIImage(data: data).map { Image(uiImage: $0) }
+        #endif
+    }
 }
 
 struct IslandBenefitStatus: Decodable, Equatable {
@@ -179,8 +193,8 @@ enum IslandBenefitCopy {
     }
 
     static var settingsGuide: String {
-        tr("在「设置」的「高级权益」中，用你在 Nosce 使用的 Telegram 账号登录。",
-           "Open Premium access in Settings and sign in with the Telegram account you use for Nosce.")
+        tr("打开「设置」里的「高级权益」，用 Telegram 本机登录，或用另一台手机扫码。",
+           "In Settings, open Premium access. Sign in with Telegram here or scan the QR code with another phone.")
     }
 
     static var serviceUnavailable: String {
@@ -209,16 +223,76 @@ struct IslandBenefitSection: View {
         #endif
     }
 
+    @State private var switching = false
+    private var active: Bool { status?.accounts.contains(where: \.active) == true }
+
+    private func signInButton(qr: Bool) -> some View {
+        Button {
+            Task { await start(qr: qr) }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: qr ? "qrcode" : "paperplane.fill")
+                Text(qr ? tr("扫码登录", "Scan QR") : tr("本机登录", "This device"))
+                    .multilineTextAlignment(.center)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(qr ? Color.primary : Color(red: 0.05, green: 0.17, blue: 0.18))
+            .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 44)
+            .background(qr ? Color.clear : Color(red: 0.32, green: 0.88, blue: 0.69),
+                        in: RoundedRectangle(cornerRadius: 11))
+            .overlay(RoundedRectangle(cornerRadius: 11).stroke(qr ? Color.secondary.opacity(0.4) : .clear))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(busy)
+    }
+
+    private func confirmation(until deadline: Date) -> some View {
+        VStack(spacing: 10) {
+            if let qr = commerce.pendingLogin?.qrImage {
+                qr.resizable().interpolation(.none).scaledToFit().frame(width: 184, height: 184)
+                    .padding(4).background(.white, in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityLabel(tr("扫码登录", "Scan QR"))
+                Text(tr("用另一台手机扫码，在 Telegram 中核对并确认。", "Scan with another phone and confirm the code in Telegram."))
+            } else {
+                Text(tr("请在 Telegram 中核对并确认。", "Check the code and confirm in Telegram."))
+            }
+            HStack(spacing: 8) {
+                if let check = commerce.pendingLogin?.code {
+                    Text(tr("核对码", "Code")).foregroundStyle(.secondary)
+                    Text(check).font(.system(.headline, design: .monospaced)).tracking(2)
+                }
+                TimelineView(.periodic(from: .now, by: 1)) { time in
+                    let left = max(0, Int(ceil(deadline.timeIntervalSince(time.date))))
+                    Text(String(format: "%02d:%02d", left / 60, left % 60))
+                        .monospacedDigit().foregroundStyle(.secondary)
+                }
+            }
+            Button(tr("取消登录", "Cancel sign-in")) { Task { await cancelLogin() } }
+                .buttonStyle(.borderless).disabled(busy)
+        }.font(.subheadline).multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity).padding(.vertical, 6)
+    }
+
     var body: some View {
         Section(tr("高级权益", "Premium access")) {
-            Text(IslandBenefitCopy.eligibility).font(.caption).foregroundStyle(.secondary)
-            if status?.nosceAvailable == true {
-                Button(tr("用 Telegram 登录 Nosce", "Sign in to Nosce with Telegram")) {
-                    Task { await start() }
-                }.disabled(busy)
-                if expires != nil {
-                    Text(tr("请在浏览器完成登录，权益会自动更新。", "Finish signing in in your browser. Access will update automatically."))
-                        .font(.caption).foregroundStyle(.secondary)
+            if let expires {
+                confirmation(until: expires)
+            } else if status?.nosceAvailable == true {
+                if active && !switching {
+                    Button(tr("切换账号", "Switch account")) { switching = true }.buttonStyle(.borderless)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text(tr("用 Telegram 登录 Nosce", "Sign in to Nosce with Telegram")).font(.headline)
+                            Spacer()
+                            if busy { ProgressView().controlSize(.small) }
+                            if active {
+                                Button(tr("取消", "Cancel")) { switching = false }.buttonStyle(.borderless).disabled(busy)
+                            }
+                        }
+                        Text(IslandBenefitCopy.eligibility).font(.subheadline).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 10) { signInButton(qr: false); signInButton(qr: true) }
+                    }.padding(.vertical, 5)
                 }
             } else if status != nil {
                 Text(tr("Nosce 会员登录尚未开放。", "Nosce member sign-in is not available yet."))
@@ -244,8 +318,11 @@ struct IslandBenefitSection: View {
             #endif
             if let notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
             ForEach(status?.accounts ?? []) { account in
-                Text((account.planName.map { "Nosce " + $0 } ?? tr("Nosce 会员", "Nosce membership"))
-                     + " · \(account.devices.count)/\(status?.deviceLimit ?? 4)")
+                HStack {
+                    if account.active { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                    Text((account.planName.map { "Nosce " + $0 } ?? tr("Nosce 会员", "Nosce membership"))
+                     + " · \(account.devices.count)/\(status?.deviceLimit ?? 4)").font(.headline)
+                }
                 if account.active, let until = account.validUntil {
                     Text(tr("有效至 ", "Active through ") + Date(timeIntervalSince1970: until).formatted(date: .abbreviated, time: .shortened))
                         .font(.caption).foregroundStyle(.secondary)
@@ -263,7 +340,7 @@ struct IslandBenefitSection: View {
                                     try await commerce.api.removeBenefitDevice(account: account.id, device: device.id)
                                 }
                             }
-                        }.buttonStyle(.borderless).disabled(busy)
+                        }.buttonStyle(.borderless).disabled(busy || expires != nil)
                     }
                 }
             }
@@ -281,20 +358,43 @@ struct IslandBenefitSection: View {
         catch { if !Task.isCancelled { notice = IslandBenefitCopy.serviceUnavailable } }
     }
 
-    private func start() async {
+    private func start(qr: Bool) async {
+        guard !busy, expires == nil else { return }
         busy = true
         defer { busy = false }
         notice = nil
         do {
-            let login = try await commerce.api.startNosceLink(label: label)
-            guard login.url.scheme == "https", login.url.host == "www.nosce.xyz" else { throw ServiceError.configuration }
+            let login = try await commerce.api.startNosceLink(label: label, qr: qr)
+            guard login.url.scheme == "https", login.url.host == "t.me",
+                  !qr || login.qrImage != nil else { throw ServiceError.configuration }
+            commerce.pendingLogin = login
             expires = Date(timeIntervalSince1970: login.expiresAt)
-            openURL(login.url) { accepted in
-                if !accepted {
-                    expires = nil
-                    notice = tr("无法打开浏览器，请重试。", "Could not open the browser. Try again.")
+            if !qr {
+                openURL(login.url) { accepted in
+                    if !accepted && commerce.pendingLogin?.url == login.url {
+                        notice = tr("无法打开 Telegram，请改用扫码登录。", "Could not open Telegram. Try QR sign-in.")
+                        endLogin()
+                    }
                 }
             }
+        } catch { notice = IslandBenefitCopy.serviceUnavailable }
+    }
+
+    private func endLogin() {
+        commerce.pendingLogin = nil
+        expires = nil
+        switching = false
+    }
+
+    private func cancelLogin() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            try await commerce.api.cancelNosceLink()
+            endLogin()
+            notice = nil
+            try await commerce.refreshDeviceAccess()
         } catch { notice = IslandBenefitCopy.serviceUnavailable }
     }
 
@@ -306,26 +406,33 @@ struct IslandBenefitSection: View {
                 guard expires == deadline else { return }
                 commerce.applyDeviceAccess(result)
                 notice = nil
-                expires = nil
-                return
-            } catch ServiceError.unavailable(404) {
-                notice = nil
-            } catch ServiceError.unavailable(403) {
-                notice = tr("尚未检测到有效的 Nosce Pro 或 Plus 会员。", "No active Nosce Pro or Plus membership was found.")
-                expires = nil
-                return
-            } catch ServiceError.unavailable(409) {
-                show(ServiceError.unavailable(409))
-                expires = nil
+                endLogin()
                 return
             } catch {
-                guard !Task.isCancelled else { return }
-                notice = IslandBenefitCopy.serviceUnavailable
+                guard expires == deadline, !Task.isCancelled else { return }
+                switch error {
+                case ServiceError.unavailable(404):
+                    notice = nil
+                case ServiceError.unavailable(410):
+                    notice = tr("登录已取消或过期，请重新登录。", "Sign-in canceled or expired. Try again.")
+                    endLogin()
+                    return
+                case ServiceError.unavailable(403):
+                    notice = tr("尚未检测到有效的 Nosce Pro 或 Plus 会员。", "No active Nosce Pro or Plus membership was found.")
+                    endLogin()
+                    return
+                case ServiceError.unavailable(409):
+                    show(error)
+                    endLogin()
+                    return
+                default:
+                    notice = IslandBenefitCopy.serviceUnavailable
+                }
             }
-            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
         }
         if !Task.isCancelled && expires == deadline {
-            expires = nil
+            endLogin()
             notice = tr("登录已过期，请重新登录。", "Sign-in expired. Please sign in again.")
         }
     }

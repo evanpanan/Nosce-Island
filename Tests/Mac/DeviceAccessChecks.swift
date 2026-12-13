@@ -3,6 +3,14 @@ import Foundation
 @main struct DeviceAccessChecks {
     @MainActor static func main() throws {
         let store = CommerceStore(api: NosceAPI())
+        let ticket = """
+        {"url":"https://t.me/testbot?start=island_abc","expiresAt":2100000000,"code":"08AF1C"}
+        """
+        let login = try JSONDecoder().decode(IslandBenefitLogin.self, from: Data(ticket.utf8))
+        precondition(login.code == "08AF1C" && login.qrImage == nil)
+        store.pendingLogin = login
+        store.clearLocalProfile()
+        precondition(store.pendingLogin == nil)
         var observed: Date?
         store.onAccessChange = { observed = $0 }
         let free = IslandBenefitStatus(nosceAvailable: true, redeemAvailable: false,

@@ -284,10 +284,13 @@ enum ServiceError: LocalizedError {
         }
         return try JSONDecoder().decode(IslandBenefitStatus.self, from: await deviceRequest())
     }
-    func startNosceLink(label: String) async throws -> IslandBenefitLogin {
-        let body = try JSONEncoder().encode(["label": label])
+    func startNosceLink(label: String, qr: Bool) async throws -> IslandBenefitLogin {
+        let body = try JSONEncoder().encode(["label": label, "mode": qr ? "qr" : "telegram"])
         let data = try await deviceRequest("/start", method: "POST", body: body)
         return try JSONDecoder().decode(IslandBenefitLogin.self, from: data)
+    }
+    func cancelNosceLink() async throws {
+        _ = try await deviceRequest("/cancel", method: "POST")
     }
     func finishNosceLink() async throws -> IslandBenefitStatus {
         let data = try await deviceRequest("/finish", method: "POST")

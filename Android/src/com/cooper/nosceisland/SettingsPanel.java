@@ -7,6 +7,12 @@ import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.BitmapFactory;
+import android.graphics.Bitmap;
+import android.util.Base64;
+import android.view.Gravity;
+import android.widget.ImageView;
+import android.widget.Chronometer;
 import android.graphics.Path;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -34,6 +40,9 @@ final class SettingsPanel extends ScrollView {
     private final TextView updateVersion;
     private boolean benefitBusy;
     private JSONObject benefitStatus;
+    private JSONObject pendingLogin;
+    private boolean switchingAccount;
+    private boolean cancelRequested;
     private String benefitNotice;
     private final Runnable checkBenefitLogin = this::refreshBenefits;
     private final Switch floatingSwitch;
@@ -165,17 +174,26 @@ final class SettingsPanel extends ScrollView {
             activity.runOnUiThread(() -> {
                 benefitBusy = false;
                 if (activity.isDestroyed()) return;
+                if (cancelRequested) {
+                    cancelRequested = false;
+                    if (benefits.linkDeadline() != 0) {
+                        benefitRequest(benefits::cancelLogin);
+                        return;
+                    }
+                }
+                boolean redraw = response != null || failure != null || benefitNotice != null || benefitRows.getChildCount() == 0;
                 benefitNotice = null;
-                if (response != null && response.has("loginUrl")) {
-                    Uri url = Uri.parse(response.optString("loginUrl"));
+                if (response != null && response.has("url")) {
+                    pendingLogin = response;
+                    Uri url = Uri.parse(response.optString("url"));
                     try {
-                        if (!"https".equals(url.getScheme()) || !"www.nosce.xyz".equals(url.getHost())) {
+                        if (!"https".equals(url.getScheme()) || !"t.me".equals(url.getHost())) {
                             throw new ActivityNotFoundException();
                         }
-                        activity.startActivity(new Intent(Intent.ACTION_VIEW, url));
-                    } catch (ActivityNotFoundException missingBrowser) {
+                        if (!response.has("qrPng")) activity.startActivity(new Intent(Intent.ACTION_VIEW, url));
+                    } catch (ActivityNotFoundException missingTelegram) {
                         benefits.clearLink();
-                        benefitNotice = "无法打开浏览器，请重试。";
+                        benefitNotice = "无法打开 Telegram，请改用扫码登录。";
                     }
                 } else if (response != null) {
                     benefitStatus = response;
@@ -185,15 +203,20 @@ final class SettingsPanel extends ScrollView {
                     if (failure instanceof BenefitClient.Failure) {
                         int code = ((BenefitClient.Failure) failure).status;
                         if (code == 403) benefitNotice = "尚未检测到有效的 Nosce Pro 或 Plus 会员。";
+                        if (code == 410) benefitNotice = "登录已取消或过期，请重新登录。";
                         if (code == 409) benefitNotice = "已达设备上限，请先在已激活的设备上移除一台。";
                         if (code == 404) benefitNotice = "兑换码无效或权益已失效。";
                     }
                 }
-                renderBenefits();
-                activity.applyBenefitAccess();
+                if (benefits.linkDeadline() == 0 && pendingLogin != null) {
+                    pendingLogin = null;
+                    switchingAccount = false;
+                }
+                if (redraw) renderBenefits();
+                if (response != null && !response.has("url")) activity.applyBenefitAccess();
                 removeCallbacks(checkBenefitLogin);
                 if (benefits.linkDeadline() > System.currentTimeMillis() && isShown()) {
-                    postDelayed(checkBenefitLogin, 5000);
+                    postDelayed(checkBenefitLogin, 3000);
                 }
             });
         });
@@ -206,7 +229,7 @@ final class SettingsPanel extends ScrollView {
                 try { return benefits.finishLogin(); }
                 catch (BenefitClient.Failure error) {
                     if (error.status == 404) return null;
-                    if (error.status == 403 || error.status == 409) benefits.clearLink();
+                    if (error.status == 403 || error.status == 409 || error.status == 410) benefits.clearLink();
                     throw error;
                 }
             }
@@ -218,18 +241,104 @@ final class SettingsPanel extends ScrollView {
         });
     }
 
+    private void startLogin(boolean qr) {
+        if (benefitBusy) return;
+        benefitRows.removeAllViews();
+        ui.add(benefitRows, ui.text(tr("正在准备登录…"), 14, ui.secondary, false), 10);
+        benefitRequest(() -> benefits.startLogin(qr));
+    }
+
+    private void showLoginOptions() {
+        ui.add(benefitRows, ui.bold(tr("用 Telegram 登录 Nosce"), 16, ui.ink), 8);
+        ui.add(benefitRows, ui.text(tr("Nosce Plus 和 Pro 会员可免费激活高级权益，最多用于 4 台设备。"),
+                13, ui.secondary, false), 6);
+        LinearLayout choices = ui.row();
+        TextView local = ui.button(tr("本机登录"), 14, () -> startLogin(false));
+        local.setBackground(ui.interactive(0xff52e0b1, 11, Color.TRANSPARENT));
+        local.setTextColor(0xff0c292e);
+        choices.addView(local, new LinearLayout.LayoutParams(0, -1, 1));
+        TextView qr = ui.button(tr("扫码登录"), 14, () -> startLogin(true));
+        qr.setBackground(ui.interactive(ui.surface, 11, ui.border));
+        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, -1, 1);
+        second.setMarginStart(dp(10));
+        choices.addView(qr, second);
+        choices.setMinimumHeight(dp(46));
+        ui.add(benefitRows, choices, 12);
+        if (switchingAccount) addAction(benefitRows, tr("取消"), null, () -> {
+            switchingAccount = false;
+            renderBenefits();
+        });
+    }
+
+    private void showConfirmation() {
+        boolean qr = pendingLogin != null && pendingLogin.has("qrPng");
+        if (qr) {
+            Bitmap bitmap = null;
+            try {
+                byte[] data = Base64.decode(pendingLogin.optString("qrPng"), Base64.DEFAULT);
+                bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
+            } catch (IllegalArgumentException ignored) { }
+            if (bitmap == null) {
+                benefitNotice = "权益服务暂不可用，请稍后重试。";
+            } else {
+                ImageView image = new ImageView(activity);
+                image.setImageBitmap(bitmap);
+                image.setContentDescription(tr("扫码登录"));
+                image.setPadding(dp(4), dp(4), dp(4), dp(4));
+                image.setBackground(ui.background(Color.WHITE, 12, Color.TRANSPARENT));
+                LinearLayout.LayoutParams box = new LinearLayout.LayoutParams(dp(192), dp(192));
+                box.gravity = Gravity.CENTER_HORIZONTAL;
+                box.topMargin = dp(10);
+                benefitRows.addView(image, box);
+            }
+        }
+        TextView prompt = ui.text(tr(qr ? "用另一台手机扫码，在 Telegram 中核对并确认。" :
+                "请在 Telegram 中核对并确认。"), 14, ui.ink, false);
+        prompt.setGravity(Gravity.CENTER);
+        ui.add(benefitRows, prompt, 10);
+        LinearLayout check = ui.row();
+        check.setGravity(Gravity.CENTER);
+        if (pendingLogin != null) {
+            check.addView(ui.text(tr("核对码") + "  ", 13, ui.secondary, false));
+            TextView code = ui.bold(pendingLogin.optString("code"), 17, ui.ink);
+            code.setTypeface(android.graphics.Typeface.MONOSPACE);
+            code.setLetterSpacing(.1f);
+            check.addView(code);
+        }
+        long remaining = benefits.linkDeadline() - System.currentTimeMillis();
+        if (Build.VERSION.SDK_INT >= 24 && remaining > 0) {
+            Chronometer clock = new Chronometer(activity);
+            clock.setCountDown(true);
+            clock.setBase(android.os.SystemClock.elapsedRealtime() + remaining);
+            clock.setTextColor(ui.secondary);
+            clock.setTextSize(13);
+            clock.setPadding(dp(14), 0, 0, 0);
+            clock.setOnChronometerTickListener(timer -> {
+                if (timer.getBase() <= android.os.SystemClock.elapsedRealtime()) {
+                    timer.stop();
+                    timer.setText("00:00");
+                    refreshBenefits();
+                }
+            });
+            check.addView(clock);
+            clock.start();
+        }
+        ui.add(benefitRows, check, 8);
+        ui.add(benefitRows, ui.button(tr("取消登录"), 14, () -> {
+            if (benefitBusy) cancelRequested = true;
+            else benefitRequest(benefits::cancelLogin);
+        }), 10);
+    }
+
     private void renderBenefits() {
         benefitRows.removeAllViews();
-        ui.add(benefitRows, ui.text(tr("Nosce Plus 和 Pro 会员可免费激活高级权益，最多用于 4 台设备。"),
-                13, ui.secondary, false), 8);
         boolean pending = benefits.linkDeadline() > System.currentTimeMillis();
-        if (pending) {
-            ui.add(benefitRows, ui.text(tr("请在浏览器完成登录，权益会自动更新。"), 13, ui.secondary, false), 8);
-        }
+        if (pending) showConfirmation();
         if (benefitNotice != null) {
             ui.add(benefitRows, ui.text(tr(benefitNotice), 13, ui.secondary, false), 8);
         }
         JSONObject status = benefitStatus;
+        if (pending) return;
         if (status == null) {
             if (benefitNotice != null) {
                 addAction(benefitRows, tr("重试"), null, this::refreshBenefits);
@@ -239,8 +348,13 @@ final class SettingsPanel extends ScrollView {
             return;
         }
         if (status.optBoolean("nosceAvailable")) {
-            addAction(benefitRows, tr("用 Telegram 登录 Nosce"), null, () -> benefitRequest(
-                    () -> new JSONObject().put("loginUrl", benefits.startLogin())));
+            JSONArray linked = status.optJSONArray("accounts");
+            JSONObject first = linked == null ? null : linked.optJSONObject(0);
+            if (first == null || !first.optBoolean("active") || switchingAccount) showLoginOptions();
+            else addAction(benefitRows, tr("切换账号"), null, () -> {
+                switchingAccount = true;
+                renderBenefits();
+            });
         } else {
             ui.add(benefitRows, ui.text(tr("Nosce 会员登录尚未开放。"), 13, ui.secondary, false), 8);
         }
@@ -257,7 +371,12 @@ final class SettingsPanel extends ScrollView {
             String name = "nosce".equals(account.optString("kind")) ? tr("Nosce 会员") : tr("独立买断");
             if (!account.optString("planName", "").isEmpty()) name = "Nosce " + account.optString("planName");
             ui.add(benefitRows, ui.text(name + " · " + devices.length() + "/" + status.optInt("deviceLimit", 4),
-                    13, ui.secondary, false), 8);
+                    16, account.optBoolean("active") ? ui.accent : ui.ink, true), 8);
+            if (account.optBoolean("active") && account.optLong("validUntil") > 0) {
+                String date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,
+                        java.text.DateFormat.SHORT).format(new java.util.Date(account.optLong("validUntil") * 1000L));
+                ui.add(benefitRows, ui.text(tr("有效至 ") + date, 13, ui.secondary, false), 4);
+            }
             if (!account.optBoolean("active")) {
                 ui.add(benefitRows, ui.text(tr("权益未生效"), 13, ui.secondary, false), 4);
             }
