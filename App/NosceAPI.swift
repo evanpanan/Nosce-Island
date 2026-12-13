@@ -547,10 +547,6 @@ struct MarketRankings: Codable {
         }, onCancel: { ws.cancel(with: .goingAway, reason: nil) })
     }
     private static func binance(_ items: [Instrument], accept: @escaping @MainActor (IslandQuote) -> Void) async throws {
-        @MainActor final class StreamActivity {
-            var lastMark = ContinuousClock.now
-        }
-
         var references: [String: BinanceMarkReference] = [:]
         var latestQuotes: [String: IslandQuote] = [:]
         func publish(_ mark: IslandQuote) {
@@ -611,6 +607,29 @@ struct MarketRankings: Codable {
             }
         }
         defer { refreshSnapshots.cancel() }
+
+        // A socket failure must not cancel in-flight REST quotes, references or other batches.
+        var retryDelay = 1
+        while !Task.isCancelled {
+            do {
+                try await receiveBinanceMarks(items) { mark in
+                    retryDelay = 1
+                    publish(mark)
+                }
+            } catch {
+                try Task.checkCancellation()
+            }
+            try await Task.sleep(for: .seconds(retryDelay))
+            retryDelay = min(retryDelay * 2, 30)
+        }
+    }
+
+    private static func receiveBinanceMarks(_ items: [Instrument],
+                                            publish: @MainActor (IslandQuote) -> Void) async throws {
+        @MainActor final class StreamActivity {
+            var lastMark = ContinuousClock.now
+        }
+
         try Task.checkCancellation()
         let streams = items.map { String($0.id.dropFirst(3)).lowercased() + "@markPrice@1s" }.joined(separator:"/")
         let ws = URLSession.shared.webSocketTask(with:URL(string:"wss://fstream.binance.com/market/stream?streams=" + streams)!)

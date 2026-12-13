@@ -48,6 +48,7 @@ jobs:
           cat > "$RUNNER_TEMP/mac-release-notes.md" <<'NOTES'
           <!-- nosce-macos-minimum: 13.0 -->
 
+          Binance quotes and daily changes keep refreshing during socket reconnects. Failed initial candle history requests retry automatically.
           Candle timestamps include the year. Switching intervals keeps the current chart in place while the next one loads.
 
           MACD now uses solid and outlined histogram bars, a clearer zero line and separate DIF and DEA colors.

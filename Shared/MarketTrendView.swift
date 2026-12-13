@@ -366,11 +366,44 @@ struct MarketTrendView: View {
             }
         }
 
-        // The transport can still be responding to pings while a candle subscription goes quiet.
+        func loadFullHistory() async -> Bool {
+            let requestedAt = ContinuousClock.now
+            do {
+                let snapshot = try await MarketTrendHistory.load(id, range: range, includeOpen: true)
+                guard !Task.isCancelled, self.range == range else { return false }
+                if snapshot.isEmpty {
+                    if history.isEmpty { phase = .complete([], range) }
+                } else {
+                    candleConnectionLost = false
+                    if lastStreamTick > requestedAt {
+                        history = MarketTrendPoint.backfilling(snapshot, preserving: history)
+                        publishHistory()
+                    } else {
+                        mergeSnapshot(snapshot)
+                    }
+                }
+                return true
+            } catch {
+                if !Task.isCancelled, self.range == range, history.isEmpty { phase = .failed }
+                return false
+            }
+        }
+
+        // One live tick doesn't mean the initial history request succeeded.
+        let loaded = await loadFullHistory()
+        guard !Task.isCancelled, self.range == range else { return }
         let fallback = Task { @MainActor in
+            var needsHistory = !loaded
+            var delay = 3
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(3)) }
+                do { try await Task.sleep(for: .seconds(delay)) }
                 catch { return }
+                if needsHistory {
+                    needsHistory = !(await loadFullHistory())
+                    delay = needsHistory ? min(delay * 2, 30) : 3
+                    continue
+                }
+                // The transport can still respond to pings while a subscription goes quiet.
                 let requestedAt = ContinuousClock.now
                 guard let last = history.last, requestedAt - lastStreamTick >= .seconds(6) else { continue }
                 do {
@@ -389,22 +422,6 @@ struct MarketTrendView: View {
         defer { redraw?.cancel(); fallback.cancel() }
 
         while !Task.isCancelled {
-            if history.isEmpty {
-                do {
-                    let snapshot = try await MarketTrendHistory.load(id, range: range, includeOpen: true)
-                    try Task.checkCancellation()
-                    guard self.range == range else { return }
-                    if snapshot.isEmpty {
-                        phase = .complete([], range)
-                    } else {
-                        if candleConnectionLost { candleConnectionLost = false }
-                        mergeSnapshot(snapshot)
-                    }
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    phase = .failed
-                }
-            }
             do {
                 try await MarketTrendHistory.stream(id, range: range) { point in
                     guard !Task.isCancelled, self.range == range else { return }

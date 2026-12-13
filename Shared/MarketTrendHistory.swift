@@ -93,6 +93,13 @@ struct MarketTrendPoint: Identifiable, Equatable {
         return time.timeIntervalSince(before.time) <= after.time.timeIntervalSince(time) ? before : after
     }
 
+    // Preserve candles received while a slower history request was in flight.
+    static func backfilling(_ snapshot: [Self], preserving live: [Self]) -> [Self] {
+        var result = snapshot
+        for point in live { result = merging(point, into: result) }
+        return Array(result.suffix(512))
+    }
+
     static func merging(_ point: Self, into history: [Self]) -> [Self] {
         if let last = history.last {
             if point == last { return history }

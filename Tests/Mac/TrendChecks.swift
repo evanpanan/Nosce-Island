@@ -83,6 +83,9 @@ struct Instrument {
         let next = MarketTrendPoint(time: open.time.addingTimeInterval(900), close: "26",
                                     open: "26", high: "26", low: "26", volume: "1")!
         precondition(MarketTrendPoint.merging(next, into: revised).map(\.close) == [20, 24, 21, 25, 26])
+        let restoredHistory = MarketTrendPoint.backfilling(withOpen, preserving: [liveTick, next])
+        precondition(restoredHistory == revised + [next])
+        precondition(MarketTrendPoint.backfilling(withOpen, preserving: [next]) == withOpen + [next])
         let binanceTick = Data("""
         {"stream":"ethusdt@kline_15m","data":{"e":"kline","k":{"s":"ETHUSDT","i":"15m","T":\(now+60_000),
           "o":"11","h":"12","l":"10","c":"11.5","v":"3","x":false}}}
