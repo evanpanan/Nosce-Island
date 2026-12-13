@@ -1,0 +1,6 @@
+<resources>
+    <string name="float_add">Float</string>
+    <string name="float_remove">Unfloat</string>
+    <string name="float_active">Floating</string>
+    <string name="float_limit">Unfloat an asset first (8 maximum)</string>
+</resources>

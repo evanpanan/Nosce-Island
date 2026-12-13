@@ -97,6 +97,10 @@ public final class FloatingCardService extends Service {
         if (MarketData.QUOTES_KEY.equals(key)) render();
     };
 
+    static List<String> displayedAssets() {
+        return running && activeService != null ? new ArrayList<>(activeService.watchlist) : java.util.Collections.emptyList();
+    }
+
     static boolean isRunning() { return running; }
 
     static boolean restoreFromActivity(Context context) {
@@ -422,6 +426,7 @@ public final class FloatingCardService extends Service {
             }
         }
         watchlist = current;
+        if (visibilityChanged != null) visibilityChanged.run();
         capsuleAsset = next;
         if (card == null) return;
         if (layoutChanged) {

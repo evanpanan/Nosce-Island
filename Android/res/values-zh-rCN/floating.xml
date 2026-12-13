@@ -1,0 +1,6 @@
+<resources>
+    <string name="float_add">悬浮</string>
+    <string name="float_remove">取消悬浮</string>
+    <string name="float_active">悬浮中</string>
+    <string name="float_limit">已悬浮 8 个资产，请先取消一个</string>
+</resources>

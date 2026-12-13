@@ -1,0 +1,6 @@
+<resources>
+    <string name="float_add">띄우기</string>
+    <string name="float_remove">해제</string>
+    <string name="float_active">표시 중</string>
+    <string name="float_limit">최대 8개입니다. 먼저 하나를 해제하세요.</string>
+</resources>

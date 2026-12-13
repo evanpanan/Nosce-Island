@@ -434,7 +434,7 @@ public final class MainActivity extends Activity {
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setVerticalScrollBarEnabled(false);
         list = ui.column();
-        gestures = new WatchlistGestures(list, scroll, ui, this::moveAsset, this::removeFromWatchlist,
+        gestures = new WatchlistGestures(list, scroll, ui, this::moveAsset, this::removeFromWatchlist, this::toggleFloating,
                 this::refreshQuoteViews);
         list.setBackground(ui.background(ui.surface, 16, Color.TRANSPARENT));
         list.setClipToOutline(true);
@@ -505,6 +505,34 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void toggleFloating(String id) {
+        if (!watchlist.contains(id) || settingsPanel.overlayPermissionPending()) return;
+        if (!FloatingCardService.isRunning()) {
+            settingsPanel.enableOverlay(id);
+            return;
+        }
+        List<String> visible = FloatingCardService.displayedAssets();
+        if (visible.remove(id)) {
+            if (visible.isEmpty()) {
+                FloatingCardService.disable(this);
+                return;
+            }
+        } else {
+            int limit = BenefitClient.floatingLimit(this);
+            if (limit == 1) visible.clear();
+            if (visible.size() >= limit) {
+                toast(localized.getString(R.string.float_limit));
+                return;
+            }
+            visible.add(id);
+        }
+        // Keep exactly the selected assets visible. Never reorder or remove favorites.
+        Set<String> hidden = new java.util.LinkedHashSet<>(watchlist);
+        hidden.removeAll(visible);
+        data.saveHiddenFloating(hidden);
+        refreshOverlayControls();
+    }
+
     private void toggleOverlay() {
         if (FloatingCardService.isRunning()) {
             FloatingCardService.disable(this);
@@ -517,6 +545,20 @@ public final class MainActivity extends Activity {
     void refreshOverlayControls() {
         updateOverlayButton();
         settingsPanel.reflectOverlay();
+        updateFloatingBadges();
+    }
+
+    private void updateFloatingBadges() {
+        List<String> visible = FloatingCardService.displayedAssets();
+        for (Map.Entry<String, QuoteCard> entry : quoteCards.entrySet()) {
+            QuoteCard card = entry.getValue();
+            boolean active = visible.contains(entry.getKey());
+            card.badge.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
+            card.action.setText(localized.getString(active ? R.string.float_remove : R.string.float_add));
+            if (Build.VERSION.SDK_INT >= 30) {
+                card.card.setStateDescription(active ? localized.getString(R.string.float_active) : null);
+            }
+        }
     }
 
     private void updateOverlayButton() {
@@ -602,6 +644,7 @@ public final class MainActivity extends Activity {
             readSnapshot();
             if (watchlist.isEmpty()) ui.add(list, ui.button(IslandLanguage.text(this, "去市场添加自选"), 16, () -> switchScreen(Screen.MARKET)), 10);
             for (String id : watchlist) addWatchlistRow(id);
+            updateFloatingBadges();
         }
         scroll.post(() -> {
             scroll.scrollTo(0, offset);
@@ -796,6 +839,28 @@ public final class MainActivity extends Activity {
         startActivity(TrendActivity.intent(this, id));
     }
 
+    private View floatingBadge() {
+        View badge = new View(this) {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas) {
+                canvas.scale(getWidth() / 18f, getHeight() / 18f);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(ui.surface);
+                canvas.drawCircle(9, 9, 9, paint);
+                paint.setColor(0xff007960);
+                canvas.drawCircle(9, 9, 7.5f, paint);
+                paint.setColor(Color.WHITE);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(1.2f);
+                canvas.drawRoundRect(4.6f, 5.7f, 13.4f, 12.3f, 1.2f, 1.2f, paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawRoundRect(8.6f, 8.6f, 12, 11, .5f, .5f, paint);
+            }
+        };
+        badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return badge;
+    }
+
     private void addWatchlistRow(String id) {
         MarketData.Asset asset = new MarketData.Asset(id);
         LinearLayout card = ui.row();
@@ -835,9 +900,21 @@ public final class MainActivity extends Activity {
         delete.setVisibility(View.INVISIBLE);
         wrapper.addView(delete, new FrameLayout.LayoutParams(-1, -1));
         wrapper.addView(card, new FrameLayout.LayoutParams(-1, -2));
-        gestures.attach(wrapper, card, delete, id);
+        TextView action = ui.text("", 13, Color.WHITE, true);
+        action.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        action.setPadding(ui.dp(10), 0, 0, 0);
+        action.setBackground(ui.background(0xff007960, 15, Color.TRANSPARENT));
+        action.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        action.setVisibility(View.INVISIBLE);
+        wrapper.addView(action, 0, new FrameLayout.LayoutParams(-1, -1));
+        View badge = floatingBadge();
+        FrameLayout.LayoutParams position = new FrameLayout.LayoutParams(ui.dp(18), ui.dp(18), Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        position.leftMargin = ui.dp(6);
+        position.bottomMargin = ui.dp(16);
+        wrapper.addView(badge, position);
+        gestures.attach(wrapper, card, delete, action, badge, id);
         ui.add(list, wrapper, 0);
-        QuoteCard binding = new QuoteCard(wrapper, amount, change, quoteSource);
+        QuoteCard binding = new QuoteCard(wrapper, amount, change, quoteSource, card, badge, action);
         quoteCards.put(id, binding);
     }
 
@@ -919,13 +996,16 @@ public final class MainActivity extends Activity {
     }
 
     private static final class QuoteCard {
-        final View row;
-        final TextView amount, change, venue;
+        final View row, card, badge;
+        final TextView amount, change, venue, action;
         MarketData.Quote quote;
         boolean bound, reconnecting, stale;
         int chipColor;
 
-        QuoteCard(View row, TextView amount, TextView change, TextView venue) {
+        QuoteCard(View row, TextView amount, TextView change, TextView venue, View card, View badge, TextView action) {
+            this.card = card;
+            this.badge = badge;
+            this.action = action;
             this.venue = venue;
             this.row = row;
             this.amount = amount;

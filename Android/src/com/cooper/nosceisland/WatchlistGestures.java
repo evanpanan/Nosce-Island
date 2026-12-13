@@ -17,6 +17,7 @@ import java.util.function.Consumer;
 final class WatchlistGestures {
     private static final int MOVE_UP = View.generateViewId();
     private static final int MOVE_DOWN = View.generateViewId();
+    private static final int FLOAT = View.generateViewId();
     private static final int REMOVE = View.generateViewId();
     private final ViewGroup rows;
     private final ScrollView viewport;
@@ -25,7 +26,7 @@ final class WatchlistGestures {
     private final int scrollEdge;
     private final int scrollStep;
     private final BiConsumer<String, String> move;
-    private final Consumer<String> remove;
+    private final Consumer<String> remove, toggleFloating;
     private final Runnable finished;
     private final Runnable autoScroll = this::advanceScroll;
     private Row selected;
@@ -36,7 +37,7 @@ final class WatchlistGestures {
     private boolean touching;
 
     WatchlistGestures(ViewGroup rows, ScrollView viewport, IslandUi ui,
-            BiConsumer<String, String> move, Consumer<String> remove, Runnable finished) {
+            BiConsumer<String, String> move, Consumer<String> remove, Consumer<String> toggleFloating, Runnable finished) {
         this.rows = rows;
         this.viewport = viewport;
         this.ui = ui;
@@ -44,6 +45,7 @@ final class WatchlistGestures {
         scrollStep = ui.dp(8);
         this.move = move;
         this.remove = remove;
+        this.toggleFloating = toggleFloating;
         this.finished = finished;
         slop = ViewConfiguration.get(rows.getContext()).getScaledTouchSlop();
     }
@@ -51,10 +53,10 @@ final class WatchlistGestures {
     boolean interacting() { return touching || selected != null; }
     boolean dragging() { return selected != null; }
 
-    void attach(View wrapper, View card, View delete, String id) {
+    void attach(View wrapper, View card, View delete, android.widget.TextView floating, View badge, String id) {
         Row row = new Row(id, wrapper, card, delete, card.getBackground());
         wrapper.setTag(row);
-        Gesture gesture = new Gesture(row);
+        Gesture gesture = new Gesture(row, floating, badge);
         card.setOnTouchListener(gesture);
         card.setOnLongClickListener(view -> gesture.select());
         card.setAccessibilityDelegate(new View.AccessibilityDelegate() {
@@ -62,10 +64,12 @@ final class WatchlistGestures {
                 super.onInitializeAccessibilityNodeInfo(view, info);
                 if (adjacent(row, -1) != null) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(MOVE_UP, IslandLanguage.text(rows.getContext(), "向上移动")));
                 if (adjacent(row, 1) != null) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(MOVE_DOWN, IslandLanguage.text(rows.getContext(), "向下移动")));
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(FLOAT, floating.getText()));
                 info.addAction(new AccessibilityNodeInfo.AccessibilityAction(REMOVE, IslandLanguage.text(rows.getContext(), "删除")));
             }
 
             @Override public boolean performAccessibilityAction(View view, int action, Bundle args) {
+                if (action == FLOAT) { toggleFloating.accept(id); return true; }
                 if (action == REMOVE) {
                     remove.accept(id);
                     return true;
@@ -180,9 +184,10 @@ final class WatchlistGestures {
         private final Row row;
         private float startX, startY, currentY;
         private boolean swiping;
-        private boolean crossed;
+        private boolean crossed, right;
+        private final View floating, badge;
 
-        Gesture(Row row) { this.row = row; }
+        Gesture(Row row, View floating, View badge) { this.badge = badge; this.row = row; this.floating = floating; }
 
         boolean select() {
             if (!touching || swiping || rows.getChildCount() < 2) return false;
@@ -215,8 +220,9 @@ final class WatchlistGestures {
                         return true;
                     }
                     float dx = event.getRawX() - startX;
-                    if (!swiping && dx < -slop && -dx > 1.25f * Math.abs(currentY - startY)) {
+                    if (!swiping && Math.abs(dx) > slop && Math.abs(dx) > 1.25f * Math.abs(currentY - startY)) {
                         swiping = true;
+                        right = dx > 0;
                         view.getParent().requestDisallowInterceptTouchEvent(true);
                         MotionEvent cancel = MotionEvent.obtain(event);
                         cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -224,11 +230,13 @@ final class WatchlistGestures {
                         cancel.recycle();
                     }
                     if (!swiping) return false;
-                    float distance = Math.max(0f, Math.min(row.wrapper.getWidth(), -dx));
-                    row.card.setTranslationX(-distance);
-                    row.delete.setVisibility(distance > 0 ? View.VISIBLE : View.INVISIBLE);
-                    row.delete.setAlpha(distance < ui.dp(48) ? .6f : 1f);
-                    boolean beyond = distance >= deleteThreshold();
+                    float distance = Math.max(0f, Math.min(right ? ui.dp(128) : row.wrapper.getWidth(), right ? dx : -dx));
+                    row.card.setTranslationX(right ? distance : -distance);
+                    badge.setTranslationX(row.card.getTranslationX());
+                    View action = right ? floating : row.delete;
+                    action.setVisibility(distance > 0 ? View.VISIBLE : View.INVISIBLE);
+                    boolean beyond = distance >= threshold();
+                    action.setAlpha(beyond ? 1f : .65f);
                     if (beyond && !crossed) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     crossed = beyond;
                     return true;
@@ -242,12 +250,15 @@ final class WatchlistGestures {
                         return true;
                     }
                     if (!swiping) return false;
-                    boolean delete = commit && startX - event.getRawX() >= deleteThreshold();
+                    boolean triggered = commit && (right ? event.getRawX() - startX : startX - event.getRawX()) >= threshold();
                     row.card.setTranslationX(0f);
+                    badge.setTranslationX(0f);
                     row.delete.setVisibility(View.INVISIBLE);
+                    floating.setVisibility(View.INVISIBLE);
                     view.getParent().requestDisallowInterceptTouchEvent(false);
                     swiping = false;
-                    if (delete) remove.accept(row.id);
+                    if (triggered && right) toggleFloating.accept(row.id);
+                    else if (triggered) remove.accept(row.id);
                     else finished.run();
                     return true;
                 default:
@@ -255,7 +266,8 @@ final class WatchlistGestures {
             }
         }
 
-        private float deleteThreshold() {
+        private float threshold() {
+            if (right) return Math.min(row.wrapper.getWidth() * .26f, ui.dp(88));
             return Math.min(row.wrapper.getWidth() * .32f, ui.dp(112));
         }
     }

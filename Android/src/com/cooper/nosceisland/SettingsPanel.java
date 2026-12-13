@@ -49,6 +49,7 @@ final class SettingsPanel extends ScrollView {
     private final Switch floatingSwitch;
     private boolean updatingSwitch;
     private boolean waitingForOverlayPermission;
+    private String requestedAsset;
     private boolean overlayPermissionDialog;
     private boolean overlayActionFailed;
     private final Runnable onOverlayStyleChanged;
@@ -59,7 +60,10 @@ final class SettingsPanel extends ScrollView {
         this.ui = ui;
         options = DisplayOptions.settings(activity);
         benefits = new BenefitClient(activity);
-        if (state != null) waitingForOverlayPermission = state.getBoolean("waiting_overlay");
+        if (state != null && state.getBoolean("waiting_overlay")) {
+            waitingForOverlayPermission = true;
+            requestedAsset = state.getString("requested_asset");
+        }
 
         setVerticalScrollBarEnabled(false);
         LinearLayout body = ui.column();
@@ -491,10 +495,13 @@ final class SettingsPanel extends ScrollView {
         return true;
     }
 
-    void saveState(Bundle state) { state.putBoolean("waiting_overlay", waitingForOverlayPermission); }
+    void saveState(Bundle state) { state.putBoolean("waiting_overlay", waitingForOverlayPermission); state.putString("requested_asset", requestedAsset); }
 
-    void enableOverlay() {
+    void enableOverlay() { enableOverlay(null); }
+
+    void enableOverlay(String asset) {
         if (overlayPermissionPending()) return;
+        requestedAsset = asset;
         overlayActionFailed = false;
         if (Settings.canDrawOverlays(activity)) {
             startCard();
@@ -525,13 +532,30 @@ final class SettingsPanel extends ScrollView {
     }
 
     private void startCard() {
+        MarketData market = new MarketData(activity);
+        java.util.Set<String> before = market.hiddenFloating();
+        java.util.List<String> ids = market.watchlist();
+        if (requestedAsset != null && ids.contains(requestedAsset)) {
+            ids.remove(requestedAsset);
+            market.saveHiddenFloating(new java.util.LinkedHashSet<>(ids));
+        } else if (!ids.isEmpty() && market.floatingWatchlist().isEmpty()) {
+            before = market.hiddenFloating();
+            java.util.Set<String> restored = market.hiddenFloating();
+            restored.remove(ids.get(0));
+            market.saveHiddenFloating(restored);
+        }
+        requestedAsset = null;
         DisplayOptions.setOverlayEnabled(activity, true);
         overlayActionFailed = !FloatingCardService.startFromActivity(activity);
-        if (overlayActionFailed) DisplayOptions.setOverlayEnabled(activity, false);
+        if (overlayActionFailed) {
+            market.saveHiddenFloating(before);
+            DisplayOptions.setOverlayEnabled(activity, false);
+        }
         activity.refreshOverlayControls();
     }
 
     void reflectOverlay() {
+        updateAssetChoices();
         setOverlayChecked(DisplayOptions.overlayEnabled(activity) && Settings.canDrawOverlays(activity));
     }
     private void setOverlayChecked(boolean value) {
