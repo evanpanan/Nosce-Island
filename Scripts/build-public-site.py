@@ -36,4 +36,9 @@ if android is None:
 android_name = Path(android['path']).name
 shutil.copyfile(SOURCE / android_name, assets / android_name)
 (assets / 'android-release.json').write_text(json.dumps(android, ensure_ascii=False) + '\n')
+for code in ('', *website_languages.LANGUAGES):
+    folder = OUTPUT / code / 'invite'
+    folder.mkdir(exist_ok=True)
+    page = website_languages.render_invite(code or website_languages.SOURCE_LANGUAGE, android, release)
+    (folder / 'index.html').write_text(page, encoding='utf-8')
 print('Built all website languages and verified Mac and Android releases without database access')

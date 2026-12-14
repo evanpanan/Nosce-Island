@@ -103,7 +103,10 @@
   width: min(100%, 291px);
   gap: 10px;
 }
-.plan-actions button {
+.plan-actions :is(button, a) {
+  display: grid;
+  place-items: center;
+  text-align: center;
   min-height: 52px;
   padding: 11px 6px;
   border: 1px solid #cfdee1;
@@ -121,7 +124,7 @@
   color: #005445;
   background: #cefaed;
 }
-.plan-actions button:active {
+.plan-actions :is(button, a):active {
   transform: scale(0.97);
 }
 .upgrade-dialog {
@@ -147,20 +150,6 @@
   font-size: 14px;
   line-height: 1.65;
 }
-#island-invite:not([hidden]) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 24px;
-  padding: 20px;
-  background: #e4f5ee;
-  color: #102e2d;
-  border-radius: 18px;
-}
-#island-invite div { flex: 1 1 340px; }
-#island-invite code { user-select: all; font-size: 16px; letter-spacing: .06em; }
-#island-invite p { margin: 8px 0 0; font-size: 14px; line-height: 1.6; }
 .upgrade-dialog-close {
   min-height: 40px;
   margin-top: 12px;
@@ -413,7 +402,7 @@
     transition: none !important;
   }
   .pricing-download:is(:hover, :active),
-  .plan-actions button:active {
+  .plan-actions :is(button, a):active {
     transform: none;
   }
 }
@@ -423,7 +412,7 @@
 .pricing-section .pricing-amount { font-weight: 580; color: var(--upgrade-muted); }
 .pricing-section .pro-card .pricing-amount { color: var(--green); }
 .pricing-section .pricing-card li::before { color: var(--green); }
-.plan-actions button[aria-pressed="true"][data-plan="island"] {
+.upgrade-shell[data-plan="island"] #invite-benefits {
   background: var(--ink);
   border-color: var(--ink);
   color: #fff;

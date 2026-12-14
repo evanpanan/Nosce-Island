@@ -10,10 +10,19 @@
     try { return localStorage.getItem(preference); }
     catch { return null; }
   };
-  if (location.pathname === '/' || location.pathname === '/index.html') {
+  const onInvite = document.body.classList.contains('invitation');
+  const root = /^\/(?:invite\/?)?(?:index\.html)?$/.test(location.pathname);
+  // Existing clients share /?invite=…#download. Keep the original installation's code.
+  const legacy = !onInvite && new URLSearchParams(location.search).has('invite');
+  if (root || legacy) {
     const detected = (navigator.languages?.length ? navigator.languages : [navigator.language])
       .filter(Boolean).map(locale => locale.toLowerCase().split('-')[0]).find(code => routes.has(code));
     const preferred = routes.get(stored()) || routes.get(detected) || routes.get('en');
+    if (legacy) {
+      const base = root ? preferred : routes.get(document.documentElement.lang.split('-')[0]);
+      location.replace(base + 'invite' + location.search);
+      return;
+    }
     if (preferred && preferred !== routes.get('zh')) {
       location.replace(preferred + location.search + location.hash);
       return;

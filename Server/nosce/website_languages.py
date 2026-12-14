@@ -80,12 +80,12 @@ class LocalizedHTML(HTMLParser):
     def handle_decl(self, declaration):
         self.parts.append(f'<!{declaration}>')
 
-def language_menu(code, label):
+def language_menu(code, label, page=''):
     native = LANGUAGES[code][1]
     links = []
     for key, (locale, name) in LANGUAGES.items():
         current = ' aria-current="page"' if key == code else ''
-        links.append(f'<li><a href="/{key}/" lang="{locale}" hreflang="{locale}"{current}>{name}</a></li>')
+        links.append(f'<li><a href="/{key}/{page}" lang="{locale}" hreflang="{locale}"{current}>{name}</a></li>')
     return (f'<details class="site-languages"><summary aria-label="{escape(label + " · " + native, quote=True)}">'
             '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">'
             '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><ellipse cx="12" cy="12" rx="4" ry="9"/></svg>'
@@ -112,5 +112,21 @@ def render_home(code):
     return (output.replace('<html lang="zh-CN">', f'<html lang="{locale}">', 1)
             .replace('<!-- SITE_LANGUAGE_MENU -->', language_menu(code, messages['语言']))
             .replace('<!-- SITE_LOCALIZED_METADATA -->', language_links(code))
+            .replace('href="/invite"', f'href="/{code}/invite"')
             .replace('<!-- SITE_LOCALIZED_STRINGS -->', f'<template id="site-copy">{escape(json.dumps(localized, ensure_ascii=False), quote=False)}</template>')
             .replace('support.apple.com/zh-cn/102445', f'support.apple.com/{locale.lower()}/102445'))
+
+def render_invite(code, android, mac):
+    """Use the same validated downloads as the home page, without requiring a database."""
+    messages = catalog()[code]
+    renderer = LocalizedHTML(messages)
+    renderer.feed((PUBLIC / 'invite.html').read_text(encoding='utf-8'))
+    renderer.close()
+    return (''.join(renderer.parts)
+            .replace('<html lang="zh-CN">', f'<html lang="{LANGUAGES[code][0]}">', 1)
+            .replace('<!-- SITE_LANGUAGE_MENU -->', language_menu(code, messages['语言'], 'invite'))
+            .replace('href="/"', f'href="/{code}/"')
+            .replace('href="/#download"', f'href="/{code}/#download"')
+            .replace('href="/invite"', f'href="/{code}/invite"')
+            .replace('ANDROID_URL', escape(android['path']) if android else f'/{code}/#download')
+            .replace('MAC_URL', escape(mac['url']) if mac else f'/{code}/#download'))

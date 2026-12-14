@@ -1,14 +1,7 @@
 (() => {
-  const invite = new URLSearchParams(location.search).get("invite");
-  if (/^[a-f0-9]{12}$/.test(invite || "")) {
-    document.querySelector("#invite-code").textContent = invite;
-    document.querySelector("#open-island").href = "nosceisland://invite/" + invite;
-    document.querySelector("#island-invite").hidden = false;
-  }
-
   const root = document.querySelector("#upgrade");
   if (!root) return;
-  const actions = [...root.querySelectorAll(".plan-actions button")];
+  const actions = [...root.querySelectorAll(".plan-actions [data-plan]")];
   const stage = root.querySelector(".upgrade-stage");
   const pass = root.querySelector(".stage-pass");
   const heading = root.querySelector("#pass-title");
@@ -21,7 +14,6 @@
     nosce: [fullAccess, "Nosce Pro/Plus", root.querySelector("#pass-membership-badge").content.textContent.trim()],
   };
   const dialog = root.querySelector("#upgrade-dialog");
-  const steps = [...dialog.querySelectorAll("[data-upgrade-step]")];
   const canvas = root.querySelector("canvas");
   const context = canvas.getContext("2d");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -84,7 +76,7 @@
     if (root.dataset.plan === key) return;
     root.dataset.plan = key;
     for (const item of actions) {
-      item.setAttribute("aria-pressed", String(item === action));
+      if (item.matches("button")) item.setAttribute("aria-pressed", String(item === action));
     }
     [heading.textContent, subtitle.textContent, badge.textContent] = cardText[key];
     if (!reduced.matches) {
@@ -100,20 +92,11 @@
     }
   }
 
-  function showStep(key) {
-    const current = steps.find(step => step.dataset.upgradeStep === key);
-    for (const step of steps) step.hidden = step !== current;
-    dialog.setAttribute("aria-labelledby", current.querySelector("h3").id);
-  }
-
   bindDemoOptions(actions, select);
   for (const action of actions) {
     action.addEventListener("focus", () => select(action));
-    action.addEventListener("click", () => {
-      showStep(action.dataset.plan);
-      dialog.showModal();
-    });
   }
+  root.querySelector("#redeem-benefits").addEventListener("click", () => dialog.showModal());
   dialog.querySelector("#close-upgrade-dialog").addEventListener("click", () => dialog.close());
 
   reduced.addEventListener("change", () => {

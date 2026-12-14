@@ -15,7 +15,7 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
   ios:width===430?'https://testflight.apple.com/join/fixture':null,
   android:width===1024?'https://example.com/official-android.apk':null,
   privacy:width===430?'https://example.com/privacy':null,
-  terms:'javascript:alert(1)'}});if(p.startsWith('/api/'))return route.fulfill({json:{}});let file=path.join(__dirname,'../../public',p.endsWith('/')?p+'index.html':p);if(!fs.existsSync(file))return route.abort();return route.fulfill({path:file});};
+  terms:'javascript:alert(1)'}});if(p.startsWith('/api/'))return route.fulfill({json:{}});if(p.endsWith("/invite"))p+="/";let file=path.join(__dirname,'../../public',p.endsWith('/')?p+'index.html':p);if(!fs.existsSync(file))return route.abort();return route.fulfill({path:file});};
  await page.routeWebSocket('wss://api.hyperliquid.xyz/ws',()=>{});
  await page.route('**/*',serve);
  await page.goto('http://nosce.test/?source=test');
@@ -201,6 +201,24 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
   if(process.env.MAC_DEMO_SCREENSHOT)await page.locator('#mac').screenshot({path:process.env.MAC_DEMO_SCREENSHOT});
  }
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Page overflows at '+width);
+ if(width===390 || width===1440){
+  const code='012345abcdef';
+  await page.goto('http://nosce.test/zh/invite');
+  assert(await page.locator('#compose [data-guest]:visible').count()===0);
+  await page.fill('#entry','not-a-code');
+  await page.click('#invite-form button');
+  assert(await page.isVisible('#invalid'));
+  await page.fill('#entry','https://island.nosce.xyz/?invite='+code+'#download');
+  await page.click('#invite-form button');
+  assert.equal(await page.inputValue('#share-url'),'https://island.nosce.xyz/invite?invite='+code);
+  assert(await page.isVisible('#qr'));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.goto('http://nosce.test/?invite='+code+'#download',{waitUntil:'commit'});
+  await page.waitForSelector('#open-island');
+  assert.equal(await page.getAttribute('#open-island','href'),'nosceisland://invite/'+code);
+  assert(await page.isHidden('#compose'));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ }
  console.log(width+': widgets, Island logos and Universal Mac download fit');await page.close();
 }
 await browser.close();

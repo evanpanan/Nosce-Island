@@ -22,8 +22,14 @@ def test_public_home_assets_and_live_downloads_are_separate_from_admin(tmp_path)
         assert 'class="nav-download-full">下载 Island</span>' in home.text
         assert 'id="android-phone-download" class="button primary" href="#android-download-card">下载 Android 测试版' in home.text
         assert 'id="invite-benefits"' in home.text
-        assert 'id="open-island"' in home.text and 'id="invite-code"' in home.text
+        assert 'href="/zh/invite"' in home.text
         assert '其他设备需分别邀请' in home.text and '会员到期后仍可使用' in home.text
+        invite = client.get('/invite?invite=012345abcdef')
+        assert invite.status_code == 200 and '012345abcdef' not in invite.text
+        assert invite.headers['Referrer-Policy'] == 'no-referrer'
+        assert 'id="open-island"' in invite.text and 'id="invite-code"' in invite.text
+        for asset in ['invite-art.svg', 'invite.js', 'qr.min.js', 'invite.css']:
+            assert client.get('/site-assets/' + asset).status_code == 200
         assert 'demo-checkout' not in home.text and '$30' not in home.text
         assert 'iPhone 版暂未开放' in home.text
         assert 'iOS 下载准备中' in home.text
@@ -92,6 +98,12 @@ def test_localized_home_pages_have_static_copy_and_shared_downloads(tmp_path):
             assert f'href="{release["path"]}" download' in response.text
             assert f'rel="canonical" href="https://island.nosce.xyz/{code}/"' in response.text
             assert response.text.count('rel="alternate" hreflang=') == 6
+            assert f'id="invite-benefits" href="/{code}/invite"' in response.text
+            invite = client.get(f'/{code}/invite')
+            assert f'<html lang="{locale}">' in invite.text
+            assert f'href="{release["path"]}" download' in invite.text
+            assert f'href="{mac_release()["url"]}"' in invite.text
+            assert 'id="invite-form"' in invite.text and 'id="qr"' in invite.text
             assert "script-src 'self'" in response.headers['Content-Security-Policy']
 
 

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f6fafa">
+  <meta name="referrer" content="no-referrer">
+  <title>邀请好友 · Nosce Island</title>
+  <meta name="description" content="邀请一位好友安装并打开 Nosce Island，永久解锁本机高级权益。">
+  <meta property="og:title" content="来自好友的 Nosce Island 邀请">
+  <meta property="og:description" content="将自选行情放在桌面、手机悬浮窗和菜单栏。">
+  <meta property="og:image" content="https://island.nosce.xyz/site-assets/island-touch.png">
+  <link rel="icon" href="/site-assets/mark.svg?v=3">
+  <link rel="stylesheet" href="/site-assets/site.css?v=37">
+  <link rel="stylesheet" href="/site-assets/invite.css?v=1">
+  <script src="/site-assets/site-language.js?v=3" defer></script>
+  <script src="/site-assets/qr.min.js?v=1" defer></script>
+  <script src="/site-assets/invite.js?v=1" defer></script>
+</head>
+<body class="invitation">
+  <header class="invite-nav">
+    <a href="/" class="invite-brand"><img width="34" height="34" src="/site-assets/mark.svg?v=3" alt="">Nosce Island</a>
+    <a href="/#download" class="home-link" data-host>下载 Island</a>
+    <a href="/" class="home-link" data-guest hidden>返回官网</a>
+    <!-- SITE_LANGUAGE_MENU -->
+  </header>
+  <main>
+    <section class="invite-hero">
+      <div class="pitch">
+        <div class="kicker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1Q13 11 23 12Q13 13 12 23Q11 13 1 12Q11 11 12 1"/></svg> Nosce Island</div>
+        <div data-host>
+          <h1>邀请一位好友，<br><em>本机永久免费。</em></h1>
+          <p>好友通过邀请安装并打开 Island，你就能在发起邀请的设备上永久使用高级权益。</p>
+        </div>
+        <div data-guest hidden>
+          <h1>好友邀你体验<br><em>Nosce Island</em></h1>
+          <p>将自选行情放在桌面、手机悬浮窗和菜单栏。</p>
+        </div>
+        <img class="invite-art" src="/site-assets/invite-art.svg" width="480" height="204" alt="">
+      </div>
+      <div class="ticket">
+        <div class="ticket-head">
+          <div class="ticket-brand"><img src="/site-assets/mark.svg?v=3" width="28" height="28" alt="">Nosce Island <span>INVITE PASS</span></div>
+          <h2 id="ticket-title">我的邀请卡</h2>
+          <div id="ticket-code" hidden>
+            <div data-guest>好友邀请码</div><div data-host>我的邀请码</div>
+            <button type="button" id="copy-code" aria-label="复制邀请码"><bdi id="invite-code"></bdi>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="ticket-body">
+          <div id="compose">
+            <p data-host>在想要解锁的设备上，用 Telegram 登录 Island。前往「设置 → 高级权益」，复制邀请码或邀请链接。</p>
+            <p data-guest hidden>请粘贴好友发来的邀请码或链接。</p>
+            <form id="invite-form">
+              <label for="entry">邀请码或邀请链接</label>
+              <input id="entry" required autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="512" aria-describedby="invalid">
+              <p id="invalid" role="alert" hidden>请填写 12 位邀请码或完整的 Island 邀请链接。</p>
+              <button class="invite-button" type="submit"><span data-host>生成邀请卡</span><span data-guest hidden>查看邀请</span></button>
+            </form>
+            <button type="button" class="text-link" data-host id="accept">我收到了好友邀请码</button>
+            <a class="text-link" href="/invite" data-guest hidden>邀请好友</a>
+          </div>
+          <div id="share-card" hidden>
+            <canvas id="qr" role="img" aria-label="邀请二维码"></canvas>
+            <p>让好友扫码，或将链接发给好友。</p>
+            <input id="share-url" aria-label="邀请链接" readonly>
+            <div class="actions">
+              <button type="button" class="invite-button" id="copy-link">复制链接</button>
+              <button type="button" class="invite-button light" id="save">保存邀请卡</button>
+            </div>
+            <button type="button" class="invite-button" id="share" hidden>分享邀请</button>
+            <button type="button" class="text-link" id="edit">更换邀请码</button>
+          </div>
+          <div id="activate" hidden>
+            <h3><span>1</span>下载并安装</h3>
+            <div class="actions" id="platforms">
+              <a class="invite-button light" href="ANDROID_URL" download>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 4 2 3m10-3-2 3M2 17a10 10 0 1 1 20 0Z"/><path d="M8 12h.1M16 12h.1" stroke-width="3"/></svg>Android
+              </a>
+              <a class="invite-button light" id="mac-link" href="MAC_URL" rel="noreferrer">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>Mac
+              </a>
+            </div>
+            <p class="fine">Android 8.0+ · macOS 13+ · iOS 暂未开放</p>
+            <p class="fine" id="mac-note" hidden>Mac 测试版尚未公证。请先将 Island 拖入「应用程序」。</p>
+            <h3><span>2</span>安装后回到此页</h3>
+            <a class="invite-button" id="open-island">打开 Island</a>
+            <p>无需登录。也可在首次打开后 24 小时内，前往「设置 → 高级权益」填写好友邀请码。</p>
+          </div>
+          <p id="notice" role="status"></p>
+        </div>
+      </div>
+    </section>
+    <section class="guide" data-host>
+      <h2>如何解锁高级权益？</h2>
+      <ol>
+        <li><h3>登录 Island</h3><p>打开「设置 → 高级权益」，用 Telegram 登录。</p></li>
+        <li><h3>分享专属邀请</h3><p>直接分享应用内的邀请链接，或在这里生成邀请卡。</p></li>
+        <li><h3>本机永久解锁</h3><p>一位新好友通过邀请安装并打开 Island 后，回到设置刷新权益。</p></li>
+      </ol>
+    </section>
+    <section class="rules">
+      <h2>常见问题</h2>
+      <div>
+        <details><summary>怎样才算邀请成功？</summary><p>好友安装后，回到邀请页点击「打开 Island」，或在首次打开后 24 小时内填写邀请码。好友无需登录。</p><p>每次新安装只能确认一份邀请，不能邀请自己。奖励属于邀请人。</p></details>
+        <details><summary>换设备后还能使用吗？</summary><p>邀请奖励绑定发起邀请的账号和本机安装。其他设备需分别邀请，重装或清除数据后也可能需要重新邀请。</p></details>
+        <details><summary>Nosce Pro / Plus 也需要邀请吗？</summary><p>用 Nosce Pro 或 Plus 账号在 Island 设置中通过 Telegram 登录，即可永久解锁最多 4 台设备。会员到期后仍可使用。</p></details>
+        <details><summary>高级权益包含什么？</summary><p>解锁多资产悬浮窗、菜单栏轮播和中、大号桌面小组件。基础行情和自选无需登录。</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="invite-footer">© 2026 Nosce Island <a data-guest hidden href="/invite">邀请好友</a><a href="/">返回官网</a></footer>
+  <template id="copied">已复制。</template>
+  <template id="manual">请手动复制选中的内容。</template>
+</body>
+</html>
