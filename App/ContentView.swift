@@ -792,10 +792,12 @@ struct ProMembershipView: View {
     private var introduction: some View {
         VStack(alignment: .leading, spacing: 12) {
             Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(MarketPalette.accent).accessibilityHidden(true)
-            Text("Nosce Island Pro").font(.largeTitle.bold())
+            Text(tr("高级权益", "Premium access")).font(.largeTitle.bold())
             Text(tr("多资产轮播，全尺寸小组件。", "Multi-asset rotation. Every widget size."))
                 .font(.subheadline).foregroundStyle(.secondary)
-            if store.isPro, let expiry = commerce.deviceAccess?.accounts.first?.validUntil.map(Date.init(timeIntervalSince1970:)) ?? store.proExpiresAt {
+            if commerce.deviceAccess?.accounts.first?.lifetime == true {
+                Label(tr("永久有效", "Lifetime access"), systemImage: "checkmark.seal")
+            } else if store.isPro, let expiry = commerce.deviceAccess?.accounts.first?.validUntil.map(Date.init(timeIntervalSince1970:)) ?? store.proExpiresAt {
                 Label(tr("有效至 ", "Active through ") + expiry.formatted(date: .abbreviated, time: .omitted), systemImage: "checkmark.seal")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -849,7 +851,7 @@ struct ProMembershipView: View {
                 .font(.caption).foregroundStyle(.secondary)
             DisclosureGroup(tr("关于权益与更新", "About access and updates")) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(tr("Pro 到期后仍可使用全部自选。灵动岛恢复单资产，中、大号小组件需 Pro。", "Your full watchlist stays available when Pro ends. The Island shows one asset, and medium and large widgets require Pro."))
+                    Text(tr("基础权益可使用全部自选。多资产轮播和中、大号小组件需高级权益。", "Watchlists are unlimited. Rotation and larger widgets require premium access."))
                     Text(tr("后台推送和小组件刷新受 iOS 调度影响，不承诺逐秒送达。两版均可调整自选顺序、涨跌配色与外观。", "iOS controls background delivery and widget refreshes; second-by-second delivery is not guaranteed. Both plans support reordering, gain/loss colors and themes."))
                     Text(tr("本期不含价格提醒、持仓盈亏、跨设备同步和公开美股数据服务。个人 Alpaca IEX 测试资格与 Pro 分开。", "Price alerts, portfolio P&L, cross-device sync and public US stock data are not included. Personal Alpaca IEX testing is separate from Pro."))
                 }.font(.caption).foregroundStyle(.secondary).padding(.top, 12)

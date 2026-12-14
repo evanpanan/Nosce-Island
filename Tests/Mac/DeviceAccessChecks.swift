@@ -59,6 +59,19 @@ import LocalAuthentication
         store.onAccessChange = { observed = $0 }
         let free = IslandBenefitStatus(nosceAvailable: true, redeemAvailable: false,
                                        deviceLimit: 4, accounts: [], accessUntil: nil)
+        for unlocked in [false, true] {
+            let payload = """
+            {"nosceAvailable":true,"redeemAvailable":false,"deviceLimit":4,
+            "accounts":[{"id":"a","kind":"nosce","active":\(unlocked),"planName":null,
+            "lifetime":\(unlocked),"inviteCode":"012345abcdef","validUntil":null,"devices":[]}],
+            "accessUntil":\(unlocked ? "2000000000" : "null")}
+            """
+            let status = try JSONDecoder().decode(IslandBenefitStatus.self, from: Data(payload.utf8))
+            precondition(status.accounts.first?.inviteCode == "012345abcdef")
+            precondition(status.accounts.first?.lifetime == unlocked)
+            store.applyDeviceAccess(status)
+            precondition((observed != nil) == unlocked)
+        }
         for plan in ["Plus", "Pro"] {
             let payload = """
             {"nosceAvailable":true,"redeemAvailable":false,"deviceLimit":4,

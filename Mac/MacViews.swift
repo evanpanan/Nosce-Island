@@ -725,7 +725,7 @@ private struct MacMembershipButton: View {
     var body: some View {
         let plan = commerce.deviceAccess?.accounts.first(where: \.active)?.planName
         Button(action: open) {
-            Label(isPro ? (plan ?? "Pro") : tr("高级权益", "Premium access"),
+            Label(plan ?? tr("高级权益", "Premium access"),
                   systemImage: isPro ? "crown.fill" : "sparkles")
                 .font(.caption.weight(.semibold)).lineLimit(1).fixedSize()
                 .padding(.horizontal, 9).padding(.vertical, 6)

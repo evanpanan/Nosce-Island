@@ -16,6 +16,7 @@ import AppKit
                 .environment(\.locale, locale).preferredColorScheme(store.colorScheme)
                 .frame(minWidth: 850, minHeight: 525)
                 .background(MainWindowFrame(store: store))
+                .modifier(IslandInvitationHandler(commerce: store.commerce))
                 .task { startWatching() }
         }.defaultSize(width: 1180, height: 700)
             .commands { CommandGroup(replacing: .appSettings) {

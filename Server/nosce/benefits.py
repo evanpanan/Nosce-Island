@@ -63,10 +63,6 @@ class Start(Payload):
     label: str = Field(min_length=1, max_length=60)
 
 
-class Redeem(Start):
-    code: str = Field(min_length=22, max_length=80)
-
-
 class NosceEvent(Payload):
     subject: str = Field(min_length=1, max_length=200)
     tier: Literal["pro", "plus"] | None
@@ -111,7 +107,7 @@ def mount_benefits(app, settings, store, authenticate):
     def options():
         return {
             "nosceAvailable": settings.nosce_login_available,
-            "redeemAvailable": bool(settings.island_payment_key),
+            "redeemAvailable": False,
             "deviceLimit": DEVICE_LIMIT,
         }
 
@@ -246,41 +242,21 @@ def mount_benefits(app, settings, store, authenticate):
     @app.post("/internal/benefits/payment")
     async def fulfill(value: PaymentEvent, authorization: str | None = Header(default=None)):
         authorize_provider(settings.island_payment_key, authorization)
-        account = identifier("order", value.reference)
+        # Retire issuance even if a legacy payment key is still configured.
+        if value.status != "refunded":
+            raise HTTPException(410, "Standalone purchases have ended")
         with transaction():
-            previous = db.execute("SELECT * FROM benefit_accounts WHERE id=?", (account,)).fetchone()
-            if not previous or previous["revision"] < value.revision:
-                code = None
-                if value.status == "paid" and (not previous or not previous["code_hash"]):
-                    code = "ISL-" + secrets.token_hex(12).upper()
-                db.execute(
-                    """INSERT INTO benefit_accounts(id,kind,revision,active,code_hash,code_secret)
-                       VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,
-                       active=excluded.active,code_hash=COALESCE(excluded.code_hash,benefit_accounts.code_hash),
-                       code_secret=COALESCE(excluded.code_secret,benefit_accounts.code_secret)""",
-                    (account, "purchase", value.revision, int(value.status == "paid"),
-                     identifier("code", code) if code else None, store.seal(code, account) if code else None),
-                )
-            issued = db.execute("SELECT * FROM benefit_accounts WHERE id=?", (account,)).fetchone()
-            result = store.unseal(issued["code_secret"], account) if issued["active"] and value.status == "paid" else None
-        return {"code": result, "deviceLimit": DEVICE_LIMIT}
+            db.execute(
+                """UPDATE benefit_accounts SET active=0, revision=?
+                   WHERE id=? AND kind='purchase' AND revision<?""",
+                (value.revision, identifier("order", value.reference), value.revision),
+            )
+        return {"code": None, "deviceLimit": DEVICE_LIMIT}
 
     @app.post("/v1/benefits/redeem")
-    async def redeem(value: Redeem, authorization: str | None = Header(default=None)):
-        install = authenticate(authorization)
-        if not options()["redeemAvailable"]:
-            raise HTTPException(503, "Code redemption is unavailable")
-        if not store.admin_limit("benefit-redeem:" + install, 10, 600):
-            raise HTTPException(429, "Too many redemption attempts")
-        with transaction():
-            account = db.execute(
-                "SELECT id FROM benefit_accounts WHERE active=1 AND code_hash=?",
-                (identifier("code", value.code.upper()),),
-            ).fetchone()
-            if not account:
-                raise HTTPException(404, {"code": "invalid_redemption_code"})
-            link(account["id"], install, value.label)
-        return summary(install)
+    async def redeem(authorization: str | None = Header(default=None)):
+        authenticate(authorization)
+        raise HTTPException(410, "Use Island invitations instead")
 
     @app.delete("/v1/benefits/{account}/devices/{device}")
     async def remove_device(account: str, device: str, authorization: str | None = Header(default=None)):

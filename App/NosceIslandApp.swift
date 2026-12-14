@@ -9,6 +9,7 @@ import WidgetKit
     var body: some Scene {
         WindowGroup {
             ContentView().environmentObject(store).environmentObject(store.commerce)
+                .modifier(IslandInvitationHandler(commerce: store.commerce))
                 .environment(\.locale, IslandLanguage.locale)
                 .onChange(of: language) { selected in
                     IslandLanguage.sharedDefaults?.set(selected, forKey: IslandLanguage.preference)

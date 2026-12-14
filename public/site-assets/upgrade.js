@@ -1,4 +1,11 @@
 (() => {
+  const invite = new URLSearchParams(location.search).get("invite");
+  if (/^[a-f0-9]{12}$/.test(invite || "")) {
+    document.querySelector("#invite-code").textContent = invite;
+    document.querySelector("#open-island").href = "nosceisland://invite/" + invite;
+    document.querySelector("#island-invite").hidden = false;
+  }
+
   const root = document.querySelector("#upgrade");
   if (!root) return;
   const actions = [...root.querySelectorAll(".plan-actions button")];
@@ -8,16 +15,13 @@
   const subtitle = root.querySelector("#pass-subtitle");
   const badge = root.querySelector(".pass-lifetime");
   const fullAccess = heading.textContent.trim();
-  const purchaseSubtitle = subtitle.textContent.trim();
+  const inviteSubtitle = subtitle.textContent.trim();
   const cardText = {
-    island: [fullAccess, purchaseSubtitle, badge.textContent.trim()],
+    island: [fullAccess, inviteSubtitle, badge.textContent.trim()],
     nosce: [fullAccess, "Nosce Pro/Plus", root.querySelector("#pass-membership-badge").content.textContent.trim()],
   };
   const dialog = root.querySelector("#upgrade-dialog");
   const steps = [...dialog.querySelectorAll("[data-upgrade-step]")];
-  const checkout = dialog.querySelector("#demo-checkout");
-  const code = dialog.querySelector("#demo-redemption-code");
-  const copyStatus = dialog.querySelector("#demo-copy-status");
   const canvas = root.querySelector("canvas");
   const context = canvas.getContext("2d");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -111,32 +115,6 @@
     });
   }
   dialog.querySelector("#close-upgrade-dialog").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => {
-    checkout.reset();
-    code.value = "";
-    copyStatus.textContent = "";
-  });
-  checkout.addEventListener("submit", event => {
-    event.preventDefault();
-    const bytes = crypto.getRandomValues(new Uint8Array(6));
-    const suffix = Array.from(bytes, byte => byte.toString(16).padStart(2, "0"))
-      .join("").toUpperCase().match(/.{4}/g).join("-");
-    code.value = "DEMO-" + suffix;
-    copyStatus.textContent = "";
-    showStep("result");
-    code.focus();
-  });
-  dialog.querySelector("#copy-demo-code").addEventListener("click", async () => {
-    let message = "#demo-copied-message";
-    try {
-      await navigator.clipboard.writeText(code.value);
-    } catch {
-      code.focus();
-      code.select();
-      message = "#demo-copy-fallback";
-    }
-    copyStatus.textContent = dialog.querySelector(message).content.textContent;
-  });
 
   reduced.addEventListener("change", () => {
     clearParticles();

@@ -12,7 +12,7 @@ from test_commerce import cfg
 
 @pytest.mark.parametrize("use_postgres", [False, True])
 @pytest.mark.parametrize("tier", ["pro", "plus"])
-def test_verified_membership_purchase_and_shared_device_limit(tmp_path, use_postgres, tier):
+def test_verified_membership_device_limit_and_retired_checkout(tmp_path, use_postgres, tier):
     db = os.getenv("NOSCE_TEST_POSTGRES") if use_postgres else str(tmp_path / "state.sqlite")
     if not db:
         pytest.skip("Set NOSCE_TEST_POSTGRES for persistent integration tests")
@@ -29,7 +29,7 @@ def test_verified_membership_purchase_and_shared_device_limit(tmp_path, use_post
     membership = {"Authorization": "Bearer " + settings.nosce_bridge_key}
     payments = {"Authorization": "Bearer " + settings.island_payment_key}
     assert client.get("/api/public/benefits").json() == {
-        "nosceAvailable": True, "redeemAvailable": True, "deviceLimit": 4
+        "nosceAvailable": True, "redeemAvailable": False, "deviceLimit": 4
     }
     assert client.get("/api/public/plans").json()["nosceMembership"] == {
         "includesIslandPro": True, "status": "available", "claimEnabled": True
@@ -59,22 +59,12 @@ def test_verified_membership_purchase_and_shared_device_limit(tmp_path, use_post
 
     receipt = {"reference": "verified-order-" + uuid4().hex, "revision": 1, "status": "paid", "amount_cents": 3000, "currency": "USD"}
     assert client.post("/internal/benefits/payment", headers=membership, json=receipt).status_code == 403
-    paid = client.post("/internal/benefits/payment", headers=payments, json=receipt)
-    assert paid.status_code == 200
-    code = paid.json()["code"]
-    assert code.startswith("ISL-")
-    assert client.post("/internal/benefits/payment", headers=payments, json=receipt).json()["code"] == code
-    for index, (_, headers) in enumerate(devices):
-        redeem = client.post("/v1/benefits/redeem", headers=headers, json={"label": f"Device {index}", "code": code})
-        assert redeem.status_code == (200 if index < 4 else 409)
-    redeemed = client.post("/v1/benefits/redeem", headers=devices[0][1], json={"label": "Same device", "code": code})
-    assert redeemed.status_code == 200
-    purchase = next(item for item in redeemed.json()["accounts"] if item["kind"] == "purchase")
-    assert len(purchase["devices"]) == 4
-
+    assert client.post("/internal/benefits/payment", headers=payments, json=receipt).status_code == 410
+    assert client.post("/v1/benefits/redeem", headers=devices[1][1],
+                       json={"label": "Mac", "code": "ISL-" + "a" * 24}).status_code == 410
     refund = {**receipt, "status": "refunded", "revision": 2}
     assert client.post("/internal/benefits/payment", headers=payments, json=refund).json()["code"] is None
-    assert client.post("/internal/benefits/payment", headers=payments, json=receipt).json()["code"] is None
+    assert client.post("/internal/benefits/payment", headers=payments, json=receipt).status_code == 410
     assert client.get("/v1/me", headers=devices[0][1]).json()["pro"]
     assert not client.get("/v1/me", headers=devices[1][1]).json()["pro"]
     assert client.post("/internal/benefits/nosce", headers=membership, json=expired).status_code == 200

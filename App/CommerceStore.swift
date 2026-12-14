@@ -75,12 +75,6 @@ struct AccountProfile: Decodable {
                 try? await self.refreshDeviceAccess()
                 self.profile = try await self.api.profile()
                 if self.profile?.verificationEnabled == true { try await self.linkStore() }
-                if let profile=self.profile, profile.purchaseEnabled, profile.storeLinked {
-                    self.products = try await Product.products(for:profile.productIds).filter { product in
-                        guard product.type == .autoRenewable, let period = product.subscription?.subscriptionPeriod else { return false }
-                        return period.value == 1 && (period.unit == .month || period.unit == .year)
-                    }.sorted { ($0.subscription?.subscriptionPeriod.unit == .month ? 0 : 1) < ($1.subscription?.subscriptionPeriod.unit == .month ? 0 : 1) }
-                } else { self.products = [] }
             } catch { self.products = [] }
         }
         refreshTask=task
@@ -92,27 +86,6 @@ struct AccountProfile: Decodable {
         guard case .verified = result else { throw ServiceError.unavailable(422) }
         // StoreKit verifies this device's App Store identity. No separate app login.
         profile = try await api.linkAppStore(result.jwsRepresentation)
-    }
-    func purchase(_ product: Product) async {
-        guard !busy else { return }
-        busy = true
-        notice = nil
-        defer { busy = false }
-        await refresh()
-        guard let profile, profile.storeLinked, profile.purchaseEnabled,
-              profile.productIds.contains(product.id), products.contains(where: { $0.id == product.id }),
-              let token = UUID(uuidString:profile.userId) else {
-            notice = tr("购买服务暂不可用，请稍后重试。", "Purchases are temporarily unavailable. Please try again later.")
-            return
-        }
-        do {
-            switch try await product.purchase(options:[.appAccountToken(token)]) {
-            case .success(let result): try await deliver(result)
-            case .pending: notice = tr("购买等待批准，批准后将自动更新。", "Purchase is awaiting approval. Access updates after approval.")
-            case .userCancelled: break
-            @unknown default: notice = tr("购买状态待确认。", "Purchase status is pending.")
-            }
-        } catch { notice = error.localizedDescription }
     }
     private func deliver(_ result: VerificationResult<StoreKit.Transaction>) async throws {
         guard case .verified(let transaction) = result else { throw ServiceError.unavailable(422) }
@@ -195,6 +168,8 @@ struct IslandBenefitStatus: Decodable, Equatable {
         let kind: String
         let planName: String?
         let validUntil: Double?
+        let inviteCode: String?
+        let lifetime: Bool?
         let active: Bool
         let devices: [Device]
     }
@@ -207,8 +182,8 @@ struct IslandBenefitStatus: Decodable, Equatable {
 
 enum IslandBenefitCopy {
     static var eligibility: String {
-        tr("Nosce Plus 和 Pro 会员可免费激活高级权益，最多用于 4 台设备。",
-           "Nosce Plus and Pro members can activate premium access on up to 4 devices at no extra cost.")
+        tr("登录后邀请 1 位好友安装并打开 Island，本机永久免费。Nosce Pro / Plus 登录后，账号永久享有最多 4 台设备的高级权益。",
+           "Sign in and invite one friend to install and open Island for lifetime access on this device. Sign in with Nosce Pro or Plus for lifetime access on up to four devices.")
     }
 
     static var settingsGuide: String {
@@ -247,6 +222,7 @@ struct IslandBenefitSection: View {
         #endif
     }
 
+    @State private var invitation = ""
     @State private var switching = false
     private var active: Bool { status?.accounts.contains(where: \.active) == true }
 
@@ -301,13 +277,13 @@ struct IslandBenefitSection: View {
             if let expires {
                 confirmation(until: expires)
             } else if status?.nosceAvailable == true {
-                if !active || switching {
+                if status?.accounts.isEmpty == true || switching {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text(tr("用 Telegram 登录 Nosce", "Sign in to Nosce with Telegram")).font(.headline)
                             Spacer()
                             if busy { ProgressView().controlSize(.small) }
-                            if active {
+                            if switching {
                                 Button(tr("取消", "Cancel")) { switching = false }.buttonStyle(.borderless).disabled(busy)
                             }
                         }
@@ -324,6 +300,15 @@ struct IslandBenefitSection: View {
             } else {
                 Button(tr("重试", "Retry")) { Task { await load() } }.disabled(busy)
             }
+            if expires == nil && !active {
+                DisclosureGroup(tr("填写好友邀请码", "Enter a friend’s code")) {
+                    TextField(tr("邀请码", "Invitation code"), text: $invitation)
+                        .textFieldStyle(.roundedBorder)
+                    Button(tr("确认邀请", "Confirm invitation")) {
+                        Task { notice = await commerce.acceptInvitation(invitation) }
+                    }.disabled(invitation.isEmpty)
+                }
+            }
             if let notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
             ForEach(status?.accounts ?? []) { account in
                 VStack(alignment: .leading, spacing: 10) {
@@ -332,9 +317,11 @@ struct IslandBenefitSection: View {
                         Spacer()
                         Image(systemName: "crown.fill").font(.title2)
                     }.foregroundStyle(Color(red: 0.97, green: 0.85, blue: 0.62))
-                    Text(account.planName.map { "Nosce " + $0 } ?? tr("Nosce 会员", "Nosce membership"))
+                    Text(account.inviteCode != nil ? tr("本机权益", "This device") : (account.planName.map { "Nosce " + $0 } ?? "Nosce Island"))
                         .font(.system(size: 26, weight: .semibold, design: .rounded))
-                    if account.active, let until = account.validUntil {
+                    if account.lifetime == true {
+                        Text(account.inviteCode == nil ? tr("永久有效 · 最多 4 台设备", "Lifetime · Up to 4 devices") : tr("永久有效 · 仅限本机", "Lifetime · This device only")).font(.caption)
+                    } else if account.active, let until = account.validUntil {
                         Text(tr("有效至 ", "Active through ") + Date(timeIntervalSince1970: until).formatted(date: .abbreviated, time: .shortened))
                             .font(.caption).foregroundStyle(.white.opacity(0.8))
                     }
@@ -344,15 +331,22 @@ struct IslandBenefitSection: View {
                         in: RoundedRectangle(cornerRadius: 15))
                     .overlay(RoundedRectangle(cornerRadius: 15).stroke(.yellow.opacity(0.22)))
                 HStack {
-                    Text(tr("已激活设备", "Active devices") + "  \(account.devices.count)/\(status?.deviceLimit ?? 4)")
+                    Text(account.inviteCode == nil ? tr("已激活设备", "Active devices") + "  \(account.devices.count)/\(status?.deviceLimit ?? 4)" : tr("已登录", "Signed in"))
                         .font(.subheadline.weight(.semibold))
                     Spacer()
-                    if account.active && !switching && expires == nil {
+                    if !switching && expires == nil {
                         Button(tr("切换账号", "Switch account")) { switching = true }.buttonStyle(.borderless)
                     }
                 }
-                if !account.active {
-                    Text(tr("权益未生效", "Access is inactive")).font(.caption)
+                if !account.active, let code = account.inviteCode,
+                   let link = URL(string: "https://island.nosce.xyz/?invite=" + code + "#download") {
+                    Text(tr("邀请 1 位好友安装并打开 Island，本机永久解锁。其他设备需分别邀请。", "Invite one friend to install and open Island. Each device needs its own invitation."))
+                        .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                    Text(code).font(.headline.monospaced()).textSelection(.enabled)
+                    ShareLink(item: link) {
+                        Label(tr("邀请好友", "Invite a friend"), systemImage: "square.and.arrow.up")
+                    }.buttonStyle(.borderedProminent)
+                    Button(tr("刷新权益", "Refresh access")) { Task { await load() } }
                 }
                 ForEach(account.devices) { device in
                     HStack {
@@ -452,7 +446,7 @@ struct IslandBenefitSection: View {
                     endLogin()
                     return
                 case ServiceError.unavailable(403):
-                    notice = tr("尚未检测到有效的 Nosce Pro 或 Plus 会员。", "No active Nosce Pro or Plus membership was found.")
+                    notice = tr("当前账号无法登录。", "This account cannot sign in.")
                     endLogin()
                     return
                 case ServiceError.unavailable(409):
@@ -489,5 +483,42 @@ struct IslandBenefitSection: View {
         default:
             notice = IslandBenefitCopy.serviceUnavailable
         }
+    }
+}
+
+extension CommerceStore {
+    func acceptInvitation(_ raw: String) async -> String {
+        let code = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let invalid = tr("邀请码无效或本机不符合条件。", "Invalid code or this installation is not eligible.")
+        guard code.count == 12, code.allSatisfy({ $0.isHexDigit }) else { return invalid }
+        do {
+            try await api.registerOpen(code: code)
+            return tr("邀请成功，好友的设备已解锁。", "Invitation confirmed. Your friend’s device is unlocked.")
+        } catch ServiceError.unavailable(let code) where [400,409,422].contains(code) {
+            return invalid
+        } catch { return IslandBenefitCopy.serviceUnavailable }
+    }
+}
+
+struct IslandInvitationHandler: ViewModifier {
+    let commerce: CommerceStore
+    @AppStorage("island.firstOpen.v1") private var recorded = false
+    @State private var result: String?
+    func body(content: Content) -> some View {
+        content.task {
+            guard !recorded else { return }
+            do {
+                try await commerce.api.registerOpen()
+                recorded = true
+            } catch ServiceError.unavailable(409) { recorded = true }
+            catch { /* Retry next launch. */ }
+        }
+        .onOpenURL { url in
+            guard url.scheme == "nosceisland", url.host == "invite" else { return }
+            Task { result = await commerce.acceptInvitation(url.lastPathComponent) }
+        }
+        .alert("Nosce Island", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } })) {
+            Button("OK") { result = nil }
+        } message: { Text(result ?? "") }
     }
 }

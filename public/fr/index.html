@@ -6,7 +6,7 @@
 <meta name="description" content="Les cours dans la Dynamic Island de l’iPhone, une fenêtre flottante Android et la barre des menus du Mac. Testez la liste de suivi et téléchargez la bêta Android ou Mac.">
 <meta property="og:title" content="Nosce Island — Vos cours en un coup d’œil"><meta property="og:description" content="Gardez vos cours à portée de regard. Découvrez la Dynamic Island, les cours flottants et les widgets d’accueil."><meta property="og:type" content="website">
 <link rel="apple-touch-icon" sizes="180x180" href="/site-assets/island-touch.png?v=2">
-<link rel="icon" href="/site-assets/mark.svg?v=3" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=37"><link rel="stylesheet" href="/site-assets/upgrade.css?v=18"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=5"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=5" defer></script><script src="/site-assets/upgrade.js?v=10" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=28" defer></script><script src="/site-assets/hero-texture.js?v=10" defer></script>
+<link rel="icon" href="/site-assets/mark.svg?v=3" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=37"><link rel="stylesheet" href="/site-assets/upgrade.css?v=19"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=5"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=5" defer></script><script src="/site-assets/upgrade.js?v=11" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=28" defer></script><script src="/site-assets/hero-texture.js?v=10" defer></script>
 <link rel="canonical" href="https://island.nosce.xyz/fr/">
 <link rel="alternate" hreflang="en-US" href="https://island.nosce.xyz/en/">
 <link rel="alternate" hreflang="zh-CN" href="https://island.nosce.xyz/zh/">
@@ -161,7 +161,7 @@
   <div id="upgrade" class="pricing-plans upgrade-shell" data-plan="island">
     <div class="pricing-grid">
       <article class="pricing-card">
-        <h3><span>Avantages de base</span> <span class="pricing-amount">$0</span></h3>
+        <h3><span>Avantages de base</span></h3>
         <ul>
           <li>Liste de suivi sans limite</li>
           <li>Dynamic Island et Activité en direct sur l’écran verrouillé pour un actif</li>
@@ -173,7 +173,7 @@
         <a class="button pricing-download" href="#download">Obtenir gratuitement</a>
       </article>
       <article class="pricing-card pro-card">
-        <h3><span>Avantages premium</span> <span class="pricing-amount">$30</span></h3>
+        <h3><span>Avantages premium</span></h3>
         <ul>
           <li>Liste de suivi sans limite</li>
           <li>Faites défiler jusqu’à 8 actifs dans la Dynamic Island et sur l’écran verrouillé</li>
@@ -184,7 +184,7 @@
         </ul>
         <div class="upgrade-controls">
           <div class="plan-actions" role="group" aria-label="Choisir une option">
-            <button type="button" id="purchase-benefits" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-pressed="true" data-plan="island">Acheter l’accès</button>
+            <button type="button" id="invite-benefits" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-pressed="true" data-plan="island">Inviter un ami</button>
             <button type="button" id="redeem-benefits" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-describedby="nosce-benefit" aria-pressed="false" data-plan="nosce">Accès membre</button>
           </div>
         </div>
@@ -199,9 +199,9 @@
             <img class="pass-mark" src="/site-assets/mark.svg?v=3" alt="" width="34" height="34">
             <span class="pass-owl" data-nosce-owl><img src="/site-assets/nosce-owl.png" width="27" height="27" alt=""></span>
           </div>
-          <div class="pass-plan"><strong id="pass-title">Avantages premium</strong><small id="pass-subtitle">Jusqu’à 4 appareils</small></div>
+          <div class="pass-plan"><strong id="pass-title">Avantages premium</strong><small id="pass-subtitle">Invitez un ami</small></div>
           <span class="pass-lifetime">Accès à vie</span>
-          <template id="pass-membership-badge">Accès gratuit</template>
+          <template id="pass-membership-badge">À vie · 4 appareils</template>
         </div>
         <div class="pass-watchlist">
           <div class="pass-row"><img src="/site-assets/asset-btc.svg" alt="" width="24" height="24"><b>BTC</b><strong data-demo-price="BTC">—</strong><small data-demo-change="BTC">—</small></div>
@@ -212,43 +212,36 @@
       <div class="stage-caption" id="pro-feed-status">Connexion en cours</div>
       <canvas class="upgrade-particles"></canvas>
     </div>
-    <dialog class="upgrade-dialog" id="upgrade-dialog" aria-labelledby="purchase-demo-title">
-      <form method="dialog" class="upgrade-form" id="demo-checkout" data-upgrade-step="island">
-        <h3 id="purchase-demo-title">Paiement simulé</h3>
-        <p class="checkout-price">$30</p>
-        <p>Ce paiement est simulé. Votre adresse e-mail sert uniquement à cet aperçu et aucun montant ne sera débité.</p>
-        <label for="purchase-email">Adresse e-mail du reçu</label>
-        <input id="purchase-email" type="email" inputmode="email" autocomplete="email" maxlength="254" required>
-        <button type="submit" class="upgrade-cta" id="confirm-demo-payment">Confirmer le paiement simulé</button>
-      </form>
-      <div data-upgrade-step="result" hidden>
-        <h3 id="purchase-result-title">Paiement simulé terminé</h3>
-        <p>Après l’achat, utilisez le code affiché ici ou récupérez-le grâce à l’adresse du reçu. Activez jusqu’à 4 appareils dans les réglages d’Island sur Mac ou Android.</p>
-        <p>Ce code de test ne permet pas d’activer un appareil.</p>
-        <div class="upgrade-code">
-          <input id="demo-redemption-code" type="text" readonly aria-label="Code d’activation de test">
-          <button type="button" class="upgrade-cta" id="copy-demo-code">Copier le code</button>
-        </div>
-        <p id="demo-copy-status" role="status"></p>
-        <template id="demo-copied-message">Copié.</template>
-        <template id="demo-copy-fallback">Copiez manuellement le code sélectionné.</template>
+    <dialog class="upgrade-dialog" id="upgrade-dialog" aria-labelledby="invite-title">
+      <div data-upgrade-step="island">
+        <h3 id="invite-title">Inviter un ami</h3>
+        <p>Sur l’appareil à débloquer, ouvrez Island, puis Réglages → Accès premium. Connectez-vous avec Telegram et partagez le lien via Inviter un ami.</p>
+        <p>Après installation, votre ami peut revenir sur la page et choisir Ouvrir Island ou saisir le code dans les 24 h suivant la première ouverture, sans se connecter.</p>
+        <p>Invitez un ami à installer et ouvrir Island pour un accès à vie sur cet appareil. Une invitation par appareil est nécessaire.</p>
       </div>
       <div data-upgrade-step="nosce" hidden>
         <h3 id="redeem-login-title">Se connecter à Nosce avec Telegram</h3>
-        <p>Dans les réglages d’Island, ouvrez Avantages premium. Connectez-vous ici ou scannez le code QR avec un autre téléphone. Confirmez dans Telegram avec votre compte membre Nosce pour activer jusqu’à 4 appareils.</p>
+        <p>Dans les réglages d’Island, connectez-vous via Telegram avec un abonnement Nosce Pro ou Plus actif. L’accès reste valable sur 4 appareils maximum même après expiration.</p>
       </div>
       <button type="button" class="button upgrade-dialog-close" id="close-upgrade-dialog">Fermer</button>
     </dialog>
   </div>
   <details class="pricing-terms">
     <summary>Détails des offres<span aria-hidden="true">+</span></summary>
-    <p id="nosce-benefit">Les membres Nosce Plus et Pro peuvent activer les avantages premium sans frais supplémentaires sur 4 appareils maximum.</p>
-    <p>Si les avantages premium prennent fin, votre liste de suivi est conservée et ses trois premières entrées restent disponibles. Dynamic Island revient à un seul actif. Les widgets moyens et grands font partie des avantages premium. L’admissibilité à la bêta des actions américaines est distincte.</p>
+    <p>Invitez un ami à installer et ouvrir Island pour un accès à vie sur cet appareil. Une invitation par appareil est nécessaire.</p>
+    <p id="nosce-benefit">Dans les réglages d’Island, connectez-vous via Telegram avec un abonnement Nosce Pro ou Plus actif. L’accès reste valable sur 4 appareils maximum même après expiration.</p>
   </details>
 </section>
 <section class="download-section" id="download" aria-labelledby="download-title">
   <div class="wrap">
     <div class="download-heading"><div><h2 id="download-title">Téléchargements et compatibilité</h2></div></div>
+    <aside id="island-invite" hidden>
+      <div>
+        <strong>Code d’invitation</strong> <code id="invite-code"></code>
+        <p>Après installation, revenez ici et touchez Ouvrir Island. Vous pouvez aussi saisir le code dans Réglages → Accès premium dans les 24 h suivant la première ouverture. Connexion non requise.</p>
+      </div>
+      <a class="button primary" id="open-island">Ouvrir Island</a>
+    </aside>
     <div class="download-grid">
       <article class="download-card mac-download-card" id="mac-download-card">
         <div class="platform-top"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="3" width="28" height="19" rx="3"/><path d="M12 22v6m8-6v6M8 28h16"/></svg><span id="mac-status" class="release-tag">En préparation</span></div>
@@ -273,9 +266,9 @@
         <p id="android-description" class="download-description">Cours de la liste de suivi, fenêtre flottante, graphiques et widgets d’accueil.</p>
         <div class="download-meta">
           <p class="download-compatibility">Android 8.0 ou ultérieur</p>
-          <p class="download-version">0.1.0-beta.61</p>
+          <p class="download-version">0.1.0-beta.62</p>
         </div>
-        <a id="android-download" class="button platform-download" href="/site-assets/Nosce-Island-Android-0.1.0-beta.61.apk" download>Télécharger la bêta Android (APK)</a>
+        <a id="android-download" class="button platform-download" href="/site-assets/Nosce-Island-Android-0.1.0-beta.62.apk" download>Télécharger la bêta Android (APK)</a>
       </article>
     </div>
     <p class="download-note" id="download-note" role="status" hidden></p>

@@ -6,7 +6,7 @@
 <meta name="description" content="iPhone 다이내믹 아일랜드, Android 플로팅 창, Mac 메뉴 막대에서 시세를 확인하세요. 관심 목록을 체험하고 Android 또는 Mac 베타를 다운로드하세요.">
 <meta property="og:title" content="Nosce Island — 시세를 한눈에"><meta property="og:description" content="화면을 바꾸지 않고 시세를 확인하세요. 다이내믹 아일랜드, 플로팅 창, 홈 화면 위젯을 둘러보세요."><meta property="og:type" content="website">
 <link rel="apple-touch-icon" sizes="180x180" href="/site-assets/island-touch.png?v=2">
-<link rel="icon" href="/site-assets/mark.svg?v=3" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=37"><link rel="stylesheet" href="/site-assets/upgrade.css?v=18"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=5"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=5" defer></script><script src="/site-assets/upgrade.js?v=10" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=28" defer></script><script src="/site-assets/hero-texture.js?v=10" defer></script>
+<link rel="icon" href="/site-assets/mark.svg?v=3" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=37"><link rel="stylesheet" href="/site-assets/upgrade.css?v=19"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=5"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=5" defer></script><script src="/site-assets/upgrade.js?v=11" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=28" defer></script><script src="/site-assets/hero-texture.js?v=10" defer></script>
 <link rel="canonical" href="https://island.nosce.xyz/ko/">
 <link rel="alternate" hreflang="en-US" href="https://island.nosce.xyz/en/">
 <link rel="alternate" hreflang="zh-CN" href="https://island.nosce.xyz/zh/">
@@ -161,7 +161,7 @@
   <div id="upgrade" class="pricing-plans upgrade-shell" data-plan="island">
     <div class="pricing-grid">
       <article class="pricing-card">
-        <h3><span>기본 혜택</span> <span class="pricing-amount">$0</span></h3>
+        <h3><span>기본 혜택</span></h3>
         <ul>
           <li>관심 종목 수 제한 없음</li>
           <li>한 종목의 다이내믹 아일랜드 및 잠금 화면 실시간 현황</li>
@@ -173,7 +173,7 @@
         <a class="button pricing-download" href="#download">무료 다운로드</a>
       </article>
       <article class="pricing-card pro-card">
-        <h3><span>프리미엄 혜택</span> <span class="pricing-amount">$30</span></h3>
+        <h3><span>프리미엄 혜택</span></h3>
         <ul>
           <li>관심 종목 수 제한 없음</li>
           <li>다이내믹 아일랜드와 잠금 화면에서 최대 8개 종목 순환 표시</li>
@@ -184,7 +184,7 @@
         </ul>
         <div class="upgrade-controls">
           <div class="plan-actions" role="group" aria-label="이용 방법 선택">
-            <button type="button" id="purchase-benefits" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-pressed="true" data-plan="island">혜택 구매</button>
+            <button type="button" id="invite-benefits" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-pressed="true" data-plan="island">친구 초대</button>
             <button type="button" id="redeem-benefits" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-describedby="nosce-benefit" aria-pressed="false" data-plan="nosce">회원 혜택 활성화</button>
           </div>
         </div>
@@ -199,9 +199,9 @@
             <img class="pass-mark" src="/site-assets/mark.svg?v=3" alt="" width="34" height="34">
             <span class="pass-owl" data-nosce-owl><img src="/site-assets/nosce-owl.png" width="27" height="27" alt=""></span>
           </div>
-          <div class="pass-plan"><strong id="pass-title">프리미엄 혜택</strong><small id="pass-subtitle">최대 4대의 기기에서 이용</small></div>
+          <div class="pass-plan"><strong id="pass-title">프리미엄 혜택</strong><small id="pass-subtitle">친구 한 명 초대</small></div>
           <span class="pass-lifetime">평생 이용</span>
-          <template id="pass-membership-badge">무료 이용</template>
+          <template id="pass-membership-badge">평생 · 4대</template>
         </div>
         <div class="pass-watchlist">
           <div class="pass-row"><img src="/site-assets/asset-btc.svg" alt="" width="24" height="24"><b>BTC</b><strong data-demo-price="BTC">—</strong><small data-demo-change="BTC">—</small></div>
@@ -212,43 +212,36 @@
       <div class="stage-caption" id="pro-feed-status">연결 중</div>
       <canvas class="upgrade-particles"></canvas>
     </div>
-    <dialog class="upgrade-dialog" id="upgrade-dialog" aria-labelledby="purchase-demo-title">
-      <form method="dialog" class="upgrade-form" id="demo-checkout" data-upgrade-step="island">
-        <h3 id="purchase-demo-title">결제 시뮬레이션</h3>
-        <p class="checkout-price">$30</p>
-        <p>시뮬레이션 결제이므로 요금이 청구되지 않습니다. 이메일은 이 미리보기에서만 사용합니다.</p>
-        <label for="purchase-email">영수증 수신 이메일</label>
-        <input id="purchase-email" type="email" inputmode="email" autocomplete="email" maxlength="254" required>
-        <button type="submit" class="upgrade-cta" id="confirm-demo-payment">시뮬레이션 결제 확인</button>
-      </form>
-      <div data-upgrade-step="result" hidden>
-        <h3 id="purchase-result-title">시뮬레이션 결제 완료</h3>
-        <p>구매 후 표시되는 코드로 Mac 또는 Android의 Island 설정에서 최대 4대의 기기를 활성화할 수 있습니다. 영수증 이메일로 코드를 복구할 수 있습니다.</p>
-        <p>이 테스트 코드로는 기기에서 혜택을 활성화할 수 없습니다.</p>
-        <div class="upgrade-code">
-          <input id="demo-redemption-code" type="text" readonly aria-label="테스트 교환 코드">
-          <button type="button" class="upgrade-cta" id="copy-demo-code">교환 코드 복사</button>
-        </div>
-        <p id="demo-copy-status" role="status"></p>
-        <template id="demo-copied-message">복사했습니다.</template>
-        <template id="demo-copy-fallback">선택된 코드를 직접 복사하세요.</template>
+    <dialog class="upgrade-dialog" id="upgrade-dialog" aria-labelledby="invite-title">
+      <div data-upgrade-step="island">
+        <h3 id="invite-title">친구 초대</h3>
+        <p>이용할 기기에서 Island 설정의 프리미엄 메뉴를 열고 Telegram으로 로그인한 뒤 친구 초대 링크를 공유하세요.</p>
+        <p>친구가 설치 후 초대 페이지로 돌아와 Island 열기를 누르거나 처음 실행한 후 24시간 이내에 코드를 입력하면 됩니다. 친구는 로그인할 필요가 없습니다.</p>
+        <p>친구 한 명이 초대를 받아 Island를 설치하고 열면 이 기기에서 평생 이용할 수 있어요. 기기마다 별도로 초대해야 해요.</p>
       </div>
       <div data-upgrade-step="nosce" hidden>
         <h3 id="redeem-login-title">Telegram으로 Nosce에 로그인</h3>
-        <p>Island 설정의 프리미엄 혜택에서 이 기기로 로그인하거나 다른 휴대폰으로 QR 코드를 스캔하세요. Telegram에서 Nosce 회원 계정으로 확인하면 최대 4대까지 활성화할 수 있습니다.</p>
+        <p>Nosce Pro 또는 Plus 기간 중 Island 설정에서 Telegram으로 로그인하세요. 멤버십이 만료되어도 최대 4대에서 평생 사용할 수 있어요.</p>
       </div>
       <button type="button" class="button upgrade-dialog-close" id="close-upgrade-dialog">닫기</button>
     </dialog>
   </div>
   <details class="pricing-terms">
     <summary>혜택 안내<span aria-hidden="true">+</span></summary>
-    <p id="nosce-benefit">Nosce Plus 및 Pro 회원은 최대 4대의 기기에서 추가 비용 없이 프리미엄 혜택을 이용할 수 있습니다.</p>
-    <p>프리미엄 혜택이 종료되어도 전체 관심 목록을 계속 이용할 수 있습니다. 다이내믹 아일랜드에는 자산 하나가 표시됩니다. 중형 및 대형 위젯은 프리미엄 혜택입니다. 미국 주식 베타 자격은 별도입니다.</p>
+    <p>친구 한 명이 초대를 받아 Island를 설치하고 열면 이 기기에서 평생 이용할 수 있어요. 기기마다 별도로 초대해야 해요.</p>
+    <p id="nosce-benefit">Nosce Pro 또는 Plus 기간 중 Island 설정에서 Telegram으로 로그인하세요. 멤버십이 만료되어도 최대 4대에서 평생 사용할 수 있어요.</p>
   </details>
 </section>
 <section class="download-section" id="download" aria-labelledby="download-title">
   <div class="wrap">
     <div class="download-heading"><div><h2 id="download-title">다운로드 및 호환성</h2></div></div>
+    <aside id="island-invite" hidden>
+      <div>
+        <strong>초대 코드</strong> <code id="invite-code"></code>
+        <p>설치 후 여기로 돌아와 Island 열기를 누르세요. 처음 실행한 후 24시간 이내에 설정의 프리미엄 메뉴에서 코드를 입력해도 됩니다. 로그인할 필요가 없습니다.</p>
+      </div>
+      <a class="button primary" id="open-island">Island 열기</a>
+    </aside>
     <div class="download-grid">
       <article class="download-card mac-download-card" id="mac-download-card">
         <div class="platform-top"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="3" width="28" height="19" rx="3"/><path d="M12 22v6m8-6v6M8 28h16"/></svg><span id="mac-status" class="release-tag">준비 중</span></div>
@@ -273,9 +266,9 @@
         <p id="android-description" class="download-description">관심 종목 시세, 플로팅 창, 차트 및 홈 화면 위젯.</p>
         <div class="download-meta">
           <p class="download-compatibility">Android 8.0 이상</p>
-          <p class="download-version">0.1.0-beta.61</p>
+          <p class="download-version">0.1.0-beta.62</p>
         </div>
-        <a id="android-download" class="button platform-download" href="/site-assets/Nosce-Island-Android-0.1.0-beta.61.apk" download>Android 베타 다운로드 (APK)</a>
+        <a id="android-download" class="button platform-download" href="/site-assets/Nosce-Island-Android-0.1.0-beta.62.apk" download>Android 베타 다운로드 (APK)</a>
       </article>
     </div>
     <p class="download-note" id="download-note" role="status" hidden></p>

@@ -117,6 +117,13 @@ actor ServiceCredentials {
         return value
     }
 
+    // First launch, an incoming invite and Telegram sign-in may start together.
+    func existingOrSave(_ value: String, service: String, account: String) throws -> String {
+        if let existing = try read(service, account: account, interactive: false) { return existing }
+        try save(value, service: service, account: account)
+        return value
+    }
+
     func save(_ value: String, service: String, account: String) throws {
         let search = query(service, account, interactive: true)
         let values: [String: Any] = [kSecValueData as String: Data(value.utf8),
@@ -393,16 +400,20 @@ struct MacIslandSession {
     #endif
     private func deviceRequest(_ suffix: String = "", method: String = "GET", body: Data? = nil) async throws -> Data {
         var key = try await deviceToken()
-        if key == nil && suffix == "/start" {
+        if key == nil && (suffix == "/start" || suffix == "/open") {
             let secret = SymmetricKey(size: .bits256).withUnsafeBytes { bytes in
                 bytes.map { String(format: "%02x", $0) }.joined()
             }
             #if os(macOS)
-            try macSession.save(secret)
+            if let existing = try macSession.read() {
+                key = existing
+            } else {
+                try macSession.save(secret)
+                key = secret
+            }
             #else
-            try await secrets.save(secret, service: service, account: deviceAccount)
+            key = try await secrets.existingOrSave(secret, service: service, account: deviceAccount)
             #endif
-            key = secret
         }
         guard let key else { throw ServiceError.credentials }
         guard let url = URL(string: "https://www.nosce.xyz/api/island/device" + suffix) else {
@@ -418,6 +429,11 @@ struct MacIslandSession {
         guard code == 200 else { throw ServiceError.unavailable(code) }
         return data
     }
+    func registerOpen(code: String? = nil) async throws {
+        let body = try JSONEncoder().encode(code.map { ["code": $0] } ?? [:])
+        _ = try await deviceRequest("/open", method: "POST", body: body)
+    }
+
     func benefits() async throws -> IslandBenefitStatus {
         if try await deviceToken() == nil {
             return IslandBenefitStatus(nosceAvailable: true, redeemAvailable: false, deviceLimit: 4,

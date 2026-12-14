@@ -21,6 +21,10 @@ def test_public_home_assets_and_live_downloads_are_separate_from_admin(tmp_path)
         assert 'class="nav-download" href="#download"' in home.text
         assert 'class="nav-download-full">下载 Island</span>' in home.text
         assert 'id="android-phone-download" class="button primary" href="#android-download-card">下载 Android 测试版' in home.text
+        assert 'id="invite-benefits"' in home.text
+        assert 'id="open-island"' in home.text and 'id="invite-code"' in home.text
+        assert '其他设备需分别邀请' in home.text and '会员到期后仍可使用' in home.text
+        assert 'demo-checkout' not in home.text and '$30' not in home.text
         assert 'iPhone 版暂未开放' in home.text
         assert 'iOS 下载准备中' in home.text
         assert 'data-phone-mode="android"' in home.text

@@ -212,10 +212,10 @@ final class SettingsPanel extends ScrollView {
                     benefitNotice = "权益服务暂不可用，请稍后重试。";
                     if (failure instanceof BenefitClient.Failure) {
                         int code = ((BenefitClient.Failure) failure).status;
-                        if (code == 403) benefitNotice = "尚未检测到有效的 Nosce Pro 或 Plus 会员。";
+                        if (code == 403) benefitNotice = "当前账号无法登录。";
                         if (code == 410) benefitNotice = "登录已取消或过期，请重新登录。";
                         if (code == 409) benefitNotice = "已达设备上限，请先在已激活的设备上移除一台。";
-                        if (code == 404) benefitNotice = "兑换码无效或权益已失效。";
+                        if (code == 404) benefitNotice = "权益未生效";
                     }
                 }
                 if (benefits.linkDeadline() == 0 && pendingLogin != null) {
@@ -261,7 +261,7 @@ final class SettingsPanel extends ScrollView {
 
     private void showLoginOptions() {
         ui.add(benefitRows, ui.bold(tr("用 Telegram 登录 Nosce"), 16, ui.ink), 8);
-        ui.add(benefitRows, ui.text(tr("Nosce Plus 和 Pro 会员可免费激活高级权益，最多用于 4 台设备。"),
+        ui.add(benefitRows, ui.text(tr("登录后邀请 1 位好友安装并打开 Island，本机永久免费。Nosce Pro / Plus 登录后，账号永久享有最多 4 台设备的高级权益。"),
                 13, ui.secondary, false), 6);
         LinearLayout choices = ui.row();
         TextView local = ui.button(tr("本机登录"), 14, () -> startLogin(false));
@@ -350,6 +350,9 @@ final class SettingsPanel extends ScrollView {
         }
         JSONObject status = benefitStatus;
         if (pending) return;
+        if (!BenefitClient.hasPremiumAccess(activity)) {
+            addAction(benefitRows, tr("填写好友邀请码"), null, this::showInvitation);
+        }
         if (status == null) {
             if (benefitNotice != null) {
                 addAction(benefitRows, tr("重试"), null, this::refreshBenefits);
@@ -361,12 +364,9 @@ final class SettingsPanel extends ScrollView {
         if (status.optBoolean("nosceAvailable")) {
             JSONArray linked = status.optJSONArray("accounts");
             JSONObject first = linked == null ? null : linked.optJSONObject(0);
-            if (first == null || !first.optBoolean("active") || switchingAccount) showLoginOptions();
+            if (first == null || switchingAccount) showLoginOptions();
         } else {
             ui.add(benefitRows, ui.text(tr("Nosce 会员登录尚未开放。"), 13, ui.secondary, false), 8);
-        }
-        if (status.optBoolean("redeemAvailable")) {
-            addAction(benefitRows, tr("兑换权益"), null, this::showRedeem);
         }
         JSONArray accounts = status.optJSONArray("accounts");
         if (accounts == null) return;
@@ -375,8 +375,9 @@ final class SettingsPanel extends ScrollView {
             if (account == null) continue;
             JSONArray devices = account.optJSONArray("devices");
             if (devices == null) continue;
-            String name = "nosce".equals(account.optString("kind")) ? tr("Nosce 会员") : tr("独立买断");
-            if (!account.optString("planName", "").isEmpty()) name = "Nosce " + account.optString("planName");
+            String code = account.isNull("inviteCode") ? "" : account.optString("inviteCode");
+            String name = !code.isEmpty() ? tr("本机权益") : account.isNull("planName")
+                    ? "Nosce Island" : "Nosce " + account.optString("planName");
             LinearLayout pass = ui.column();
             pass.setPadding(dp(16), dp(15), dp(16), dp(16));
             GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -388,16 +389,30 @@ final class SettingsPanel extends ScrollView {
             brand.setLetterSpacing(.12f);
             ui.add(pass, brand, 0);
             ui.add(pass, ui.bold(name, 26, Color.WHITE), 10);
-            if (account.optBoolean("active") && account.optLong("validUntil") > 0) {
+            if (account.optBoolean("lifetime")) {
+                ui.add(pass, ui.text(tr(code.isEmpty() ? "永久有效 · 最多 4 台设备" : "永久有效 · 仅限本机"),
+                        13, 0xffd1e6e2, false), 6);
+            } else if (!code.isEmpty()) {
+                ui.add(pass, ui.text(tr("邀请 1 位好友安装并打开 Island，本机永久解锁。其他设备需分别邀请。"),
+                        13, 0xffd1e6e2, false), 8);
+                TextView invite = ui.bold(code, 18, Color.WHITE);
+                invite.setTextIsSelectable(true);
+                ui.add(pass, invite, 10);
+                ui.add(pass, ui.button(tr("邀请好友"), 14, () -> {
+                    Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, "https://island.nosce.xyz/?invite=" + code + "#download");
+                    activity.startActivity(Intent.createChooser(send, tr("邀请好友")));
+                }), 10);
+            } else if (account.optBoolean("active") && account.optLong("validUntil") > 0) {
                 String date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,
                         java.text.DateFormat.SHORT).format(new java.util.Date(account.optLong("validUntil") * 1000L));
                 ui.add(pass, ui.text(tr("有效至 ") + date, 13, 0xffd1e6e2, false), 6);
             }
             ui.add(benefitRows, pass, 6);
             LinearLayout heading = ui.row();
-            heading.addView(ui.bold(tr("已激活设备") + "  " + devices.length() + "/" + status.optInt("deviceLimit", 4),
+            heading.addView(ui.bold(!code.isEmpty() ? tr("已登录") : tr("已激活设备") + "  " + devices.length() + "/" + status.optInt("deviceLimit", 4),
                     14, ui.ink), new LinearLayout.LayoutParams(0, -2, 1));
-            if (account.optBoolean("active") && !switchingAccount) {
+            if (!switchingAccount) {
                 TextView change = ui.button(tr("切换账号"), 13, () -> {
                     switchingAccount = true;
                     renderBenefits();
@@ -408,7 +423,7 @@ final class SettingsPanel extends ScrollView {
             }
             ui.add(benefitRows, heading, 10);
             if (!account.optBoolean("active")) {
-                ui.add(benefitRows, ui.text(tr("权益未生效"), 13, ui.secondary, false), 4);
+                addAction(benefitRows, tr("刷新权益"), null, this::refreshBenefits);
             }
             for (int j = 0; j < devices.length(); j++) {
                 JSONObject device = devices.optJSONObject(j);
@@ -455,17 +470,17 @@ final class SettingsPanel extends ScrollView {
                 }).show();
     }
 
-    private void showRedeem() {
+    private void showInvitation() {
         EditText code = new EditText(activity);
         code.setSingleLine(true);
-        code.setHint(tr("兑换码"));
+        code.setHint(tr("邀请码"));
         new AlertDialog.Builder(activity)
-                .setTitle(tr("兑换权益"))
+                .setTitle(tr("填写好友邀请码"))
                 .setView(code)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(tr("兑换权益"), (dialog, button) -> {
+                .setPositiveButton(tr("确认邀请"), (dialog, button) -> {
                     String value = code.getText().toString().trim();
-                    benefitRequest(() -> benefits.redeem(value));
+                    activity.registerOpen(value);
                 })
                 .show();
     }

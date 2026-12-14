@@ -77,8 +77,6 @@ Mac 菜单栏与悬浮卡片各显示一个资产	One asset in the Mac menu bar 
 无广告	No ads	Sans publicité	광고 없음	Sin anuncios
 免费获取	Get it free	Obtenir gratuitement	무료 다운로드	Descargar gratis
 把自选，放在一起。	See your assets together.	Retrouvez vos actifs au même endroit.	관심 종목을 한곳에.	Reúne tus activos.
-Nosce 会员权益	Nosce membership benefit	Avantage membre Nosce	Nosce 멤버십 혜택	Ventaja de la membresía de Nosce
-会员绑定暂未开放	Membership linking not yet available	Liaison de l’abonnement pas encore disponible	멤버십 연결 준비 중	Vinculación de membresía aún no disponible
 自选资产数量不限	Unlimited watchlist assets	Liste de suivi sans limite	관심 종목 수 제한 없음	Activos ilimitados en tu lista de seguimiento
 灵动岛与锁屏最多 8 个资产逐个轮播	Rotate up to 8 assets in Dynamic Island and on the Lock Screen	Faites défiler jusqu’à 8 actifs dans la Dynamic Island et sur l’écran verrouillé	다이내믹 아일랜드와 잠금 화면에서 최대 8개 종목 순환 표시	Hasta 8 activos por turnos en Dynamic Island y la pantalla bloqueada
 小、中、大尺寸桌面小组件	Small, medium and large home screen widgets	Widgets d’accueil petits, moyens et grands	소형, 중형, 대형 홈 화면 위젯	Widgets de inicio pequeños, medianos y grandes
@@ -87,8 +85,6 @@ Mac 菜单栏每 6 秒轮播，悬浮卡片最多显示 8 个自选	Mac menu bar
 中号最多 3 个，大号最多 8 个资产	Up to 3 assets in medium widgets and 8 in large ones	Jusqu’à 3 actifs en taille moyenne et 8 en grande taille	중형 최대 3개, 대형 최대 8개 종목	Hasta 3 activos en el widget mediano y 8 en el grande
 前往 Nosce	Visit Nosce	Visiter Nosce	Nosce로 이동	Ir a Nosce
 权益说明	Plan details	Détails des offres	혜택 안내	Detalles de los planes
-Island Pro 包含在 Nosce 付费会员中，会员绑定尚未开放。	Island Pro is included in the paid Nosce membership. Account linking is not yet available.	Island Pro est compris dans l’abonnement payant Nosce. La liaison de compte n’est pas encore disponible.	Island Pro는 Nosce 유료 멤버십에 포함됩니다. 계정 연결은 준비 중입니다.	Island Pro está incluido en la membresía de pago de Nosce. La vinculación de la cuenta aún no está disponible.
-高级权益失效后，仍可使用全部自选。灵动岛恢复单资产。中、大号小组件属于高级权益。美股个人测试资格与会员分开。	If premium benefits end, your entire watchlist remains available. Dynamic Island returns to one asset. Medium and large widgets are premium benefits. Eligibility for the US stock beta is separate.	Si les avantages premium prennent fin, votre liste de suivi est conservée et ses trois premières entrées restent disponibles. Dynamic Island revient à un seul actif. Les widgets moyens et grands font partie des avantages premium. L’admissibilité à la bêta des actions américaines est distincte.	프리미엄 혜택이 종료되어도 전체 관심 목록을 계속 이용할 수 있습니다. 다이내믹 아일랜드에는 자산 하나가 표시됩니다. 중형 및 대형 위젯은 프리미엄 혜택입니다. 미국 주식 베타 자격은 별도입니다.	Si terminan las ventajas prémium, toda tu lista de seguimiento sigue disponible. Dynamic Island vuelve a mostrar un solo activo. Los widgets medianos y grandes son ventajas prémium. La participación en la beta de acciones estadounidenses es independiente.
 下载与兼容性	Downloads and compatibility	Téléchargements et compatibilité	다운로드 및 호환성	Descargas y compatibilidad
 准备中	In preparation	En préparation	준비 중	En preparación
 下载后，将 Nosce Island 拖入「应用程序」。	After downloading, drag Nosce Island into Applications.	Après le téléchargement, faites glisser Nosce Island dans Applications.	다운로드한 Nosce Island를 응용 프로그램 폴더로 드래그하세요.	Después de descargarlo, arrastra Nosce Island a Aplicaciones.
@@ -147,28 +143,8 @@ Hyperliquid · 合约标记价	Hyperliquid · Perpetual mark price	Hyperliquid �
 解锁同一个 Pro。	unlock the same Pro.	profiter du même Pro.	같은 Pro를 이용하세요.	activar el mismo Pro.
 悬浮卡片最多显示 8 个自选。	Show up to 8 watchlist assets on the floating card.	Affichez jusqu’à 8 actifs de votre liste sur la carte flottante.	플로팅 카드에 관심 종목을 최대 8개 표시하세요.	Muestra hasta 8 activos de tu lista en la tarjeta flotante.
 选择开通方式	Choose an option	Choisir une option	이용 방법 선택	Elegir una opción
-最多用于 4 台设备	Use on up to 4 devices	Jusqu’à 4 appareils	최대 4대의 기기에서 이용	Hasta 4 dispositivos
-Nosce 会员	Nosce membership	Abonnement Nosce	Nosce 멤버십	Membresía Nosce
-单独购买 Island 高级权益	Buy Island premium benefits separately	Acheter les avantages premium d’Island séparément	Island 프리미엄 혜택 단독 구매	Comprar las ventajas prémium de Island por separado
-暂定	Proposed	Provisoire	예정	Provisional
-一次付款，终身使用	Pay once, use for life	Payez une fois, profitez-en à vie	한 번 결제하고 평생 이용	Paga una vez, úsalo de por vida
-买断结账尚未开放。	Checkout is not available yet.	Le paiement sera disponible prochainement.	구매 결제는 아직 열리지 않았습니다.	El pago aún no está disponible.
-开通 Nosce 会员	Get Nosce membership	Devenir membre Nosce	Nosce 멤버십 가입	Hazte miembro de Nosce
-Nosce Plus 和 Pro 会员可免费激活高级权益，最多用于 4 台设备。	Nosce Plus and Pro members can activate premium access on up to 4 devices at no extra cost.	Les membres Nosce Plus et Pro peuvent activer les avantages premium sans frais supplémentaires sur 4 appareils maximum.	Nosce Plus 및 Pro 회원은 최대 4대의 기기에서 추가 비용 없이 프리미엄 혜택을 이용할 수 있습니다.	Los miembros de Nosce Plus y Pro pueden activar las ventajas prémium en hasta 4 dispositivos sin coste adicional.
-购买权益	Buy access	Acheter l’accès	혜택 구매	Comprar acceso
 会员激活	Member access	Accès membre	회원 혜택 활성화	Acceso de miembros
-模拟支付	Simulated payment	Paiement simulé	결제 시뮬레이션	Pago simulado
-这是模拟支付，不会收取费用。邮箱只用于本次预览。	This is a simulated payment. Your email is only used in this preview, and you won’t be charged.	Ce paiement est simulé. Votre adresse e-mail sert uniquement à cet aperçu et aucun montant ne sera débité.	시뮬레이션 결제이므로 요금이 청구되지 않습니다. 이메일은 이 미리보기에서만 사용합니다.	Este pago es simulado. Tu correo solo se usa en esta vista previa y no se te cobrará nada.
-确认模拟支付	Confirm simulated payment	Confirmer le paiement simulé	시뮬레이션 결제 확인	Confirmar pago simulado
-模拟支付完成	Simulated payment complete	Paiement simulé terminé	시뮬레이션 결제 완료	Pago simulado completado
-收据邮箱	Receipt email	Adresse e-mail du reçu	영수증 수신 이메일	Correo para el recibo
-购买后获得兑换码，并可通过收据邮箱找回。在 Mac 或 Android 的 Island 设置中兑换，最多可激活 4 台设备。	After purchase, use the code shown here or recover it with your receipt email. Redeem it in Island settings on Mac or Android for up to 4 devices.	Après l’achat, utilisez le code affiché ici ou récupérez-le grâce à l’adresse du reçu. Activez jusqu’à 4 appareils dans les réglages d’Island sur Mac ou Android.	구매 후 표시되는 코드로 Mac 또는 Android의 Island 설정에서 최대 4대의 기기를 활성화할 수 있습니다. 영수증 이메일로 코드를 복구할 수 있습니다.	Tras la compra, usa el código que aparece aquí o recupéralo con el correo del recibo. Canjéalo en los ajustes de Island en Mac o Android para activar hasta 4 dispositivos.
-这是测试兑换码，不能激活设备权益。	This test code cannot activate access on a device.	Ce code de test ne permet pas d’activer un appareil.	이 테스트 코드로는 기기에서 혜택을 활성화할 수 없습니다.	Este código de prueba no activa ventajas en ningún dispositivo.
-测试兑换码	Test redemption code	Code d’activation de test	테스트 교환 코드	Código de canje de prueba
-复制兑换码	Copy code	Copier le code	교환 코드 복사	Copiar código
-请手动复制选中的兑换码。	Copy the selected code manually.	Copiez manuellement le code sélectionné.	선택된 코드를 직접 복사하세요.	Copia manualmente el código seleccionado.
 用 Telegram 登录 Nosce	Sign in to Nosce with Telegram	Se connecter à Nosce avec Telegram	Telegram으로 Nosce에 로그인	Iniciar sesión en Nosce con Telegram
-打开 Island「设置」里的「高级权益」，选择本机登录或用另一台手机扫码。用 Nosce 会员账号在 Telegram 核对并确认，最多可激活 4 台设备。	In Island Settings, open Premium access. Sign in here or scan the QR code with another phone. Confirm in Telegram with your Nosce member account to activate up to 4 devices.	Dans les réglages d’Island, ouvrez Avantages premium. Connectez-vous ici ou scannez le code QR avec un autre téléphone. Confirmez dans Telegram avec votre compte membre Nosce pour activer jusqu’à 4 appareils.	Island 설정의 프리미엄 혜택에서 이 기기로 로그인하거나 다른 휴대폰으로 QR 코드를 스캔하세요. Telegram에서 Nosce 회원 계정으로 확인하면 최대 4대까지 활성화할 수 있습니다.	Abre Ventajas prémium en los ajustes de Island. Entra aquí o escanea el código QR con otro teléfono. Confirma en Telegram con tu cuenta de miembro de Nosce para activar hasta 4 dispositivos.
 已复制。	Copied.	Copié.	복사했습니다.	Copiado.
 关闭	Close	Fermer	닫기	Cerrar
 终身权益	Lifetime access	Accès à vie	평생 이용	Acceso de por vida
@@ -189,10 +165,18 @@ Android 测试版	Android beta	Bêta Android	Android 베타	Beta de Android
 端点已调整。	Endpoint adjusted.	Extrémité ajustée.	끝점을 조정했습니다.	Extremo ajustado.
 趋势线已删除。	Trend line deleted.	Ligne de tendance supprimée.	추세선을 삭제했습니다.	Línea de tendencia eliminada.
 删除	Delete	Supprimer	삭제	Eliminar
-购买高级权益	Buy premium benefits	Acheter les avantages premium	프리미엄 혜택 구매	Comprar ventajas prémium
 BTC 成交 K 线，可拖动并绘制趋势线	BTC trade candlesticks. Drag to pan or draw a trend line.	Chandeliers BTC. Faites glisser pour déplacer le graphique ou tracer une tendance.	BTC 체결 캔들 차트. 드래그하여 이동하거나 추세선을 그리세요.	Velas de transacciones BTC. Arrastra para mover el gráfico o trazar una línea de tendencia.
 Hyperliquid · 成交 K 线	Hyperliquid · Trade candles	Hyperliquid · Chandeliers de transactions	Hyperliquid · 체결 캔들	Hyperliquid · Velas de transacciones
 合约标记价	Perpetual mark price	Prix de référence du perpétuel	무기한 선물 표시가	Precio de marca del perpetuo
 Island 高级权益	Island premium benefits	Avantages premium d’Island	Island 프리미엄 혜택	Ventajas prémium de Island
 高级权益	Premium benefits	Avantages premium	프리미엄 혜택	Ventajas prémium
-权益领取尚未开放。	Benefit activation is not open yet.	L’activation des avantages est en préparation.	혜택 활성화는 아직 시작되지 않았습니다.	La activación de las ventajas aún no está disponible.
+邀请码	Invitation code	Code d’invitation	초대 코드	Código de invitación
+邀请 1 位好友安装并打开 Island，本机永久解锁。其他设备需分别邀请。	Invite one friend to install and open Island for lifetime access on this device. Each device needs its own invitation.	Invitez un ami à installer et ouvrir Island pour un accès à vie sur cet appareil. Une invitation par appareil est nécessaire.	친구 한 명이 초대를 받아 Island를 설치하고 열면 이 기기에서 평생 이용할 수 있어요. 기기마다 별도로 초대해야 해요.	Invita a un amigo a instalar y abrir Island para obtener acceso de por vida en este dispositivo. Cada dispositivo requiere su propia invitación.
+邀请好友	Invite a friend	Inviter un ami	친구 초대	Invitar a un amigo
+邀请 1 位好友	Invite one friend	Invitez un ami	친구 한 명 초대	Invita a un amigo
+永久 · 4 台设备	Lifetime · 4 devices	À vie · 4 appareils	평생 · 4대	De por vida · 4 equipos
+在需要解锁的设备上打开 Island，在「设置」的「高级权益」中用 Telegram 登录，选择「邀请好友」并分享链接。	On the device you want to unlock, open Island, go to Settings → Premium access, sign in with Telegram and share the link under Invite a friend.	Sur l’appareil à débloquer, ouvrez Island, puis Réglages → Accès premium. Connectez-vous avec Telegram et partagez le lien via Inviter un ami.	이용할 기기에서 Island 설정의 프리미엄 메뉴를 열고 Telegram으로 로그인한 뒤 친구 초대 링크를 공유하세요.	En el dispositivo que quieras desbloquear, abre Island, ve a Ajustes → Acceso prémium, inicia sesión con Telegram y comparte el enlace de Invitar a un amigo.
+好友安装后，回到邀请页点击「打开 Island」，或在首次打开后 24 小时内填写邀请码。好友无需登录。	After installing, your friend can return to the invitation page and choose Open Island or enter the code within 24 hours of first launch. No sign-in is required for your friend.	Après installation, votre ami peut revenir sur la page et choisir Ouvrir Island ou saisir le code dans les 24 h suivant la première ouverture, sans se connecter.	친구가 설치 후 초대 페이지로 돌아와 Island 열기를 누르거나 처음 실행한 후 24시간 이내에 코드를 입력하면 됩니다. 친구는 로그인할 필요가 없습니다.	Tras instalar, tu amigo puede volver a la invitación y pulsar Abrir Island o introducir el código en las 24 horas siguientes al primer inicio. No necesita iniciar sesión.
+用 Nosce Pro 或 Plus 账号在 Island 设置中通过 Telegram 登录，即可永久解锁最多 4 台设备。会员到期后仍可使用。	Sign in via Telegram in Island settings while your Nosce Pro or Plus membership is active. Your account keeps premium access on up to 4 devices even after membership expires.	Dans les réglages d’Island, connectez-vous via Telegram avec un abonnement Nosce Pro ou Plus actif. L’accès reste valable sur 4 appareils maximum même après expiration.	Nosce Pro 또는 Plus 기간 중 Island 설정에서 Telegram으로 로그인하세요. 멤버십이 만료되어도 최대 4대에서 평생 사용할 수 있어요.	Inicia sesión por Telegram en los ajustes de Island con Nosce Pro o Plus activo. Mantendrás el acceso prémium en hasta 4 dispositivos incluso si caduca la membresía.
+安装后回到这里，点击「打开 Island」。也可在首次打开后 24 小时内，在「设置」的「高级权益」中填写邀请码。无需登录。	After installing, return here and tap Open Island. You can also enter the code under Settings → Premium access within 24 hours of first launch. No sign-in needed.	Après installation, revenez ici et touchez Ouvrir Island. Vous pouvez aussi saisir le code dans Réglages → Accès premium dans les 24 h suivant la première ouverture. Connexion non requise.	설치 후 여기로 돌아와 Island 열기를 누르세요. 처음 실행한 후 24시간 이내에 설정의 프리미엄 메뉴에서 코드를 입력해도 됩니다. 로그인할 필요가 없습니다.	Tras instalar, vuelve aquí y pulsa Abrir Island. También puedes introducir el código en Ajustes → Acceso prémium en las 24 horas siguientes al primer inicio. No necesitas iniciar sesión.
+打开 Island	Open Island	Ouvrir Island	Island 열기	Abrir Island

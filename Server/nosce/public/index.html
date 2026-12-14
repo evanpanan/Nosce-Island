@@ -6,7 +6,7 @@
 <meta name="description" content="iPhone 灵动岛、Android 悬浮窗与 Mac 菜单栏行情。体验自选行情，并下载 Android 和 Mac 测试版。">
 <meta property="og:title" content="Nosce Island — 行情，抬眼即见。"><meta property="og:description" content="少一点切换，多一点从容。探索灵动岛、悬浮窗与桌面小组件。"><meta property="og:type" content="website">
 <link rel="apple-touch-icon" sizes="180x180" href="/site-assets/island-touch.png?v=2">
-<link rel="icon" href="/site-assets/mark.svg?v=3" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=37"><link rel="stylesheet" href="/site-assets/upgrade.css?v=18"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=5"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=5" defer></script><script src="/site-assets/upgrade.js?v=10" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=28" defer></script><script src="/site-assets/hero-texture.js?v=10" defer></script>
+<link rel="icon" href="/site-assets/mark.svg?v=3" type="image/svg+xml"><link rel="stylesheet" href="/site-assets/site.css?v=37"><link rel="stylesheet" href="/site-assets/upgrade.css?v=19"><link rel="stylesheet" href="/site-assets/mobile-trend.css?v=5"><script src="/site-assets/demo-playback.js?v=1" defer></script><script src="/site-assets/mobile-trend.js?v=5" defer></script><script src="/site-assets/upgrade.js?v=11" defer></script><script src="/site-assets/footer-owl.js?v=2" defer></script><script src="/site-assets/site-language.js?v=2" defer></script><script src="/site-assets/market-feed.js?v=16" defer></script><script src="/site-assets/widget-deck.js?v=1" defer></script><script src="/site-assets/site.js?v=28" defer></script><script src="/site-assets/hero-texture.js?v=10" defer></script>
 <!-- SITE_LOCALIZED_METADATA -->
 </head>
 <body>
@@ -155,7 +155,7 @@
   <div id="upgrade" class="pricing-plans upgrade-shell" data-plan="island">
     <div class="pricing-grid">
       <article class="pricing-card">
-        <h3><span>基础权益</span> <span class="pricing-amount">$0</span></h3>
+        <h3><span>基础权益</span></h3>
         <ul>
           <li>自选资产数量不限</li>
           <li>单资产灵动岛与锁屏实时活动</li>
@@ -167,7 +167,7 @@
         <a class="button pricing-download" href="#download">免费获取</a>
       </article>
       <article class="pricing-card pro-card">
-        <h3><span>高级权益</span> <span class="pricing-amount">$30</span></h3>
+        <h3><span>高级权益</span></h3>
         <ul>
           <li>自选资产数量不限</li>
           <li>灵动岛与锁屏最多 8 个资产逐个轮播</li>
@@ -178,7 +178,7 @@
         </ul>
         <div class="upgrade-controls">
           <div class="plan-actions" role="group" aria-label="选择开通方式">
-            <button type="button" id="purchase-benefits" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-pressed="true" data-plan="island">购买权益</button>
+            <button type="button" id="invite-benefits" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-pressed="true" data-plan="island">邀请好友</button>
             <button type="button" id="redeem-benefits" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-describedby="nosce-benefit" aria-pressed="false" data-plan="nosce">会员激活</button>
           </div>
         </div>
@@ -193,9 +193,9 @@
             <img class="pass-mark" src="/site-assets/mark.svg?v=3" alt="" width="34" height="34">
             <span class="pass-owl" data-nosce-owl><img src="/site-assets/nosce-owl.png" width="27" height="27" alt=""></span>
           </div>
-          <div class="pass-plan"><strong id="pass-title">高级权益</strong><small id="pass-subtitle">最多用于 4 台设备</small></div>
+          <div class="pass-plan"><strong id="pass-title">高级权益</strong><small id="pass-subtitle">邀请 1 位好友</small></div>
           <span class="pass-lifetime">终身权益</span>
-          <template id="pass-membership-badge">免费使用</template>
+          <template id="pass-membership-badge">永久 · 4 台设备</template>
         </div>
         <div class="pass-watchlist">
           <div class="pass-row"><img src="/site-assets/asset-btc.svg" alt="" width="24" height="24"><b>BTC</b><strong data-demo-price="BTC">—</strong><small data-demo-change="BTC">—</small></div>
@@ -206,43 +206,36 @@
       <div class="stage-caption" id="pro-feed-status">正在连接</div>
       <canvas class="upgrade-particles"></canvas>
     </div>
-    <dialog class="upgrade-dialog" id="upgrade-dialog" aria-labelledby="purchase-demo-title">
-      <form method="dialog" class="upgrade-form" id="demo-checkout" data-upgrade-step="island">
-        <h3 id="purchase-demo-title">模拟支付</h3>
-        <p class="checkout-price">$30</p>
-        <p>这是模拟支付，不会收取费用。邮箱只用于本次预览。</p>
-        <label for="purchase-email">收据邮箱</label>
-        <input id="purchase-email" type="email" inputmode="email" autocomplete="email" maxlength="254" required>
-        <button type="submit" class="upgrade-cta" id="confirm-demo-payment">确认模拟支付</button>
-      </form>
-      <div data-upgrade-step="result" hidden>
-        <h3 id="purchase-result-title">模拟支付完成</h3>
-        <p>购买后获得兑换码，并可通过收据邮箱找回。在 Mac 或 Android 的 Island 设置中兑换，最多可激活 4 台设备。</p>
-        <p>这是测试兑换码，不能激活设备权益。</p>
-        <div class="upgrade-code">
-          <input id="demo-redemption-code" type="text" readonly aria-label="测试兑换码">
-          <button type="button" class="upgrade-cta" id="copy-demo-code">复制兑换码</button>
-        </div>
-        <p id="demo-copy-status" role="status"></p>
-        <template id="demo-copied-message">已复制。</template>
-        <template id="demo-copy-fallback">请手动复制选中的兑换码。</template>
+    <dialog class="upgrade-dialog" id="upgrade-dialog" aria-labelledby="invite-title">
+      <div data-upgrade-step="island">
+        <h3 id="invite-title">邀请好友</h3>
+        <p>在需要解锁的设备上打开 Island，在「设置」的「高级权益」中用 Telegram 登录，选择「邀请好友」并分享链接。</p>
+        <p>好友安装后，回到邀请页点击「打开 Island」，或在首次打开后 24 小时内填写邀请码。好友无需登录。</p>
+        <p>邀请 1 位好友安装并打开 Island，本机永久解锁。其他设备需分别邀请。</p>
       </div>
       <div data-upgrade-step="nosce" hidden>
         <h3 id="redeem-login-title">用 Telegram 登录 Nosce</h3>
-        <p>打开 Island「设置」里的「高级权益」，选择本机登录或用另一台手机扫码。用 Nosce 会员账号在 Telegram 核对并确认，最多可激活 4 台设备。</p>
+        <p>用 Nosce Pro 或 Plus 账号在 Island 设置中通过 Telegram 登录，即可永久解锁最多 4 台设备。会员到期后仍可使用。</p>
       </div>
       <button type="button" class="button upgrade-dialog-close" id="close-upgrade-dialog">关闭</button>
     </dialog>
   </div>
   <details class="pricing-terms">
     <summary>权益说明<span aria-hidden="true">+</span></summary>
-    <p id="nosce-benefit">Nosce Plus 和 Pro 会员可免费激活高级权益，最多用于 4 台设备。</p>
-    <p>高级权益失效后，仍可使用全部自选。灵动岛恢复单资产。中、大号小组件属于高级权益。美股个人测试资格与会员分开。</p>
+    <p>邀请 1 位好友安装并打开 Island，本机永久解锁。其他设备需分别邀请。</p>
+    <p id="nosce-benefit">用 Nosce Pro 或 Plus 账号在 Island 设置中通过 Telegram 登录，即可永久解锁最多 4 台设备。会员到期后仍可使用。</p>
   </details>
 </section>
 <section class="download-section" id="download" aria-labelledby="download-title">
   <div class="wrap">
     <div class="download-heading"><div><h2 id="download-title">下载与兼容性</h2></div></div>
+    <aside id="island-invite" hidden>
+      <div>
+        <strong>邀请码</strong> <code id="invite-code"></code>
+        <p>安装后回到这里，点击「打开 Island」。也可在首次打开后 24 小时内，在「设置」的「高级权益」中填写邀请码。无需登录。</p>
+      </div>
+      <a class="button primary" id="open-island">打开 Island</a>
+    </aside>
     <div class="download-grid">
       <article class="download-card mac-download-card" id="mac-download-card">
         <div class="platform-top"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="3" width="28" height="19" rx="3"/><path d="M12 22v6m8-6v6M8 28h16"/></svg><span id="mac-status" class="release-tag">准备中</span></div>
@@ -267,9 +260,9 @@
         <p id="android-description" class="download-description">自选行情、悬浮窗、走势图与桌面小组件。</p>
         <div class="download-meta">
           <p class="download-compatibility">Android 8.0 及以上</p>
-          <p class="download-version">0.1.0-beta.61</p>
+          <p class="download-version">0.1.0-beta.62</p>
         </div>
-        <a id="android-download" class="button platform-download" href="/site-assets/Nosce-Island-Android-0.1.0-beta.61.apk" download>下载 Android 测试版（APK）</a>
+        <a id="android-download" class="button platform-download" href="/site-assets/Nosce-Island-Android-0.1.0-beta.62.apk" download>下载 Android 测试版（APK）</a>
       </article>
     </div>
     <p class="download-note" id="download-note" role="status" hidden></p>

@@ -225,14 +225,48 @@ public final class MainActivity extends Activity {
             getIntent().removeExtra(SHOW_MARKET);
         }
         prepareView(state);
+        if (state == null) handleInvite(getIntent());
         if (state != null) search.setText(state.getString("query", ""));
         redraw();
         refreshDirectory();
         refreshRankings(false);
     }
 
+    private void handleInvite(Intent intent) {
+        android.net.Uri url = intent.getData();
+        String code = null;
+        if (url != null && "nosceisland".equals(url.getScheme()) && "invite".equals(url.getHost())) {
+            code = url.getLastPathSegment();
+            intent.setData(null);
+        }
+        registerOpen(code);
+    }
+
+    void registerOpen(String raw) {
+        String code = raw == null ? null : raw.trim().toLowerCase(java.util.Locale.ROOT);
+        if (code != null && !code.matches("[0-9a-f]{12}")) {
+            toast(IslandLanguage.text(this, "邀请码无效或本机不符合条件。"));
+            return;
+        }
+        BenefitClient.WORKER.execute(() -> {
+            String message = "邀请成功，好友的设备已解锁。";
+            try {
+                new BenefitClient(this).registerOpen(code);
+            } catch (Exception error) {
+                int status = error instanceof BenefitClient.Failure ? ((BenefitClient.Failure) error).status : 0;
+                message = status == 400 || status == 409 || status == 422
+                        ? "邀请码无效或本机不符合条件。" : "权益服务暂不可用，请稍后重试。";
+            }
+            String result = message;
+            if (code != null) runOnUiThread(() -> {
+                if (!isDestroyed()) toast(IslandLanguage.text(this, result));
+            });
+        });
+    }
+
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        handleInvite(intent);
         if (intent.getBooleanExtra(SHOW_SETTINGS, false)) {
             intent.removeExtra(SHOW_SETTINGS);
             switchScreen(Screen.SETTINGS);
