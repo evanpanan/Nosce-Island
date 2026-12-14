@@ -328,9 +328,15 @@ struct MacCandleChart: View {
 
     // A retained Canvas or GeometryReader can see a newer @State than its points,
     // or render new points before onChange runs. Fit every read to this snapshot.
+    private let loadEarlier: ((Date) -> Void)?
     private var viewport: CandleViewport {
         get { storedViewport.fitted(to: points.count) }
-        nonmutating set { storedViewport = newValue }
+        nonmutating set {
+            storedViewport = newValue
+            if newValue.first <= max(24, newValue.span * 0.4), let first = points.first {
+                loadEarlier?(first.time)
+            }
+        }
     }
 
     @State private var historicalTimes: [Date]
@@ -423,7 +429,8 @@ struct MacCandleChart: View {
 
     init(points: [MarketTrendPoint], range: MarketTrendRange, currencySuffix: String, redUp: Bool,
          indicators: Set<CandleIndicator>, drawing: Binding<Bool>, trendLines: Binding<[CandleTrendLine]>,
-         fillHeight: Bool = false, exchangeZone: String? = nil) {
+         fillHeight: Bool = false, exchangeZone: String? = nil, loadEarlier: ((Date) -> Void)? = nil) {
+        self.loadEarlier = loadEarlier
         self.exchangeZone = exchangeZone
         self.points = points
         self.range = range

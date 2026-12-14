@@ -64,6 +64,19 @@ struct Instrument {
         ]
         """.utf8)
 
+        let day: Int64 = 86_400_000
+        let edge = (now / day - 300) * day - 1
+        let before = Date(timeIntervalSince1970: Double(edge) / 1000)
+        let fixture = PublicMarketFeed.hyperliquid
+        PublicMarketFeed.hyperliquid = Data("""
+        [{"s":"xyz:CRCL","T":\(edge-day),"c":"10"},{"s":"xyz:CRCL","T":\(edge),"c":"11"}]
+        """.utf8)
+        let earlier = try await MarketTrendHistory.load("hl:xyz:CRCL", range: .day, before: before)
+        precondition(earlier.map(\.close) == [10])
+        PublicMarketFeed.binance = Data("[[0,0,0,0,\"10\",0,\(edge-day)],[0,0,0,0,\"11\",0,\(edge)]]".utf8)
+        let earlierBN = try await MarketTrendHistory.load("bn:ETHUSDT", range: .day, before: before)
+        precondition(earlierBN.map(\.time) == earlier.map(\.time))
+        PublicMarketFeed.hyperliquid = fixture
         let points = try await MarketTrendHistory.load("hl:xyz:CRCL", range: .quarterHour)
         precondition(points.map(\.close) == [20, 24, 21])
         precondition(points[0].candle?.open == 20 && points[0].candle?.high == 22 && points[0].candle?.low == 18)

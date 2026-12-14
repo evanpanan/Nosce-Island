@@ -99,7 +99,7 @@ struct MarketTrendPoint: Identifiable, Equatable {
     static func backfilling(_ snapshot: [Self], preserving live: [Self]) -> [Self] {
         var result = snapshot
         for point in live { result = merging(point, into: result) }
-        return Array(result.suffix(512))
+        return result
     }
 
     static func merging(_ point: Self, into history: [Self]) -> [Self] {
@@ -180,16 +180,20 @@ struct MarketTrendPoint: Identifiable, Equatable {
         return isHongKong ? "HKD" : "USDT"
     }
 
+    static let pageSize: Int64 = 300
+
     static func load(_ id: String, range: MarketTrendRange, includeOpen: Bool = false,
-                     after lastClose: Date? = nil) async throws -> [MarketTrendPoint] {
+                     after lastClose: Date? = nil, before firstClose: Date? = nil) async throws -> [MarketTrendPoint] {
         guard source(for: id) != nil else { return [] }
         let instrument = String(id.dropFirst(3))
-        let end = Date()
-        let fullStart = end.addingTimeInterval(-range.duration)
-        let start = lastClose.map { max(fullStart, $0.addingTimeInterval(-2 * range.candleDuration)) } ?? fullStart
-        let from = Int64(start.timeIntervalSince1970 * 1_000)
-        let to = Int64(end.timeIntervalSince1970 * 1_000)
-        let latestAllowedClose = includeOpen ? to + Int64(range.candleDuration * 1_000) : to
+        let interval = Int64(range.candleDuration * 1_000)
+        // Both feeds query by opening time but chart points store inclusive closing times.
+        let to = firstClose.map { Int64(($0.timeIntervalSince1970 * 1_000).rounded()) - interval }
+            ?? Int64(Date().timeIntervalSince1970 * 1_000)
+        let start = to - pageSize * interval + 1
+        let from = lastClose.map { max(start, Int64($0.timeIntervalSince1970 * 1_000) - 2 * interval) } ?? start
+        let latestAllowedClose = includeOpen && firstClose == nil ? to + interval : to
+        guard from <= latestAllowedClose else { return [] }
         var points: [Int64: MarketTrendPoint] = [:]
 
         func append(_ time: Int64, close: String, open: String?, high: String?, low: String?, volume: String? = nil) {

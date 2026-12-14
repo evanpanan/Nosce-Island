@@ -576,9 +576,15 @@ final class MarketData {
     }
 
     static List<TrendPoint> trend(String id, TrendRange range, long latestClose) throws IOException, JSONException {
-        long end = System.currentTimeMillis();
-        long begin = Math.max(end - range.window, latestClose - 2 * range.duration);
-        long latestPossibleClose = end + range.duration;
+        return trendPage(id, range, latestClose, 0);
+    }
+
+    static List<TrendPoint> trendPage(String id, TrendRange range, long latestClose, long firstClose)
+            throws IOException, JSONException {
+        // Both APIs select by opening time. Chart timestamps are inclusive closes.
+        long end = firstClose > 0 ? firstClose - range.duration : System.currentTimeMillis();
+        long begin = Math.max(end - 300 * range.duration + 1, latestClose - 2 * range.duration);
+        long latestPossibleClose = firstClose > 0 ? end : end + range.duration;
         Map<Long, TrendPoint> points = new TreeMap<>();
         if (isBinance(id)) {
             JSONArray candles = new JSONArray(binance("/fapi/v1/klines?symbol=" + Uri.encode(id.substring(3))

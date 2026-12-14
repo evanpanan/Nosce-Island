@@ -79,6 +79,10 @@ public final class TrendActivity extends Activity {
     private final TextView[] rangeControls = new TextView[MarketData.TrendRange.values().length];
     private MarketData.TrendRange range = MarketData.TrendRange.QUARTER_HOUR;
     private Future<?> job;
+    private final ExecutorService pageWorker = Executors.newSingleThreadExecutor();
+    private Future<?> pageJob;
+    private boolean historyExhausted;
+    private long retryPageAt;
     private int generation;
     private String id;
     private IslandUi ui;
@@ -712,6 +716,10 @@ public final class TrendActivity extends Activity {
         reconnectingCandles = false;
         setDrawing(false);
         history = null;
+        if (pageJob != null) pageJob.cancel(true);
+        pageJob = null;
+        historyExhausted = false;
+        retryPageAt = 0;
         handler.removeCallbacks(candleRefresh);
         int request = ++generation;
         if (job != null) job.cancel(true);
@@ -754,6 +762,39 @@ public final class TrendActivity extends Activity {
         if (resumed) handler.postDelayed(candleRefresh, StockFeed.isStock(id) ? 30_000 : CANDLE_REFRESH_MS);
     }
 
+    private void loadEarlier() {
+        if (!resumed || history == null || history.isEmpty() || StockFeed.isStock(id)
+                || pageJob != null || historyExhausted || android.os.SystemClock.elapsedRealtime() < retryPageAt) return;
+        final String asset = id;
+        final MarketData.TrendRange period = range;
+        final int request = generation;
+        final long edge = history.get(0).time;
+        pageJob = pageWorker.submit(() -> {
+            try {
+                List<MarketData.TrendPoint> page = MarketData.trendPage(asset, period, 0, edge);
+                runOnUiThread(() -> {
+                    if (!current(request)) return;
+                    pageJob = null;
+                    if (history.isEmpty() || history.get(0).time != edge) return;
+                    if (page.isEmpty()) {
+                        historyExhausted = true;
+                        return;
+                    }
+                    // Prepend to the current list so live changes during the request survive.
+                    long selectedTime = plot.selected < 0 ? -1 : plot.points.get(plot.selected).time;
+                    history.addAll(0, page);
+                    showHistory(selectedTime, true);
+                });
+            } catch (java.io.IOException | JSONException failure) {
+                runOnUiThread(() -> {
+                    if (!current(request)) return;
+                    pageJob = null;
+                    retryPageAt = android.os.SystemClock.elapsedRealtime() + 2_000;
+                });
+            }
+        });
+    }
+
     private void refreshCandles() {
         if (!resumed || history == null) return;
         String asset = id;
@@ -788,8 +829,7 @@ public final class TrendActivity extends Activity {
                             updated = true;
                         }
                     }
-                    long oldest = StockFeed.isStock(asset) ? 0 : System.currentTimeMillis() - requestedRange.window;
-                    while (!merged.isEmpty() && (merged.firstKey() < oldest || (StockFeed.isStock(asset) && merged.size() > requestedRange.stockLimit()))) {
+                    while (StockFeed.isStock(asset) && merged.size() > requestedRange.stockLimit()) {
                         merged.pollFirstEntry();
                         updated = true;
                     }
@@ -956,6 +996,7 @@ public final class TrendActivity extends Activity {
     @Override protected void onDestroy() {
         if (job != null) job.cancel(true);
         quoteWorker.shutdownNow();
+        pageWorker.shutdownNow();
         worker.shutdownNow();
         super.onDestroy();
     }
@@ -1147,6 +1188,7 @@ public final class TrendActivity extends Activity {
             double first = axisAt(0) - minGap / 2d;
             double last = points.get(points.size() - 1).time + minGap / 2d;
             screenStart = Math.max(first, Math.min(last - screenSpan * .25, screenStart));
+            if (screenStart - first <= Math.max(24 * minGap, screenSpan * .4)) loadEarlier();
             updateDates();
             updateScale();
             select(-1);

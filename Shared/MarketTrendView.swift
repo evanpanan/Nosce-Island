@@ -44,6 +44,7 @@ struct MarketTrendView: View {
     @AppStorage("mac.candleIndicators") private var previousIndicatorSelection: String?
     @State private var indicatorSelection: String?
     @State private var indicatorMenuOpen = false
+    @State private var earlierRequests: AsyncStream<Date>.Continuation?
     @State private var drawing = false
     @AppStorage("mac.candleTrendLines") private var savedTrendLines = Data()
     #endif
@@ -343,7 +344,10 @@ struct MarketTrendView: View {
                 #if os(macOS) || os(iOS)
                 if candlesticks {
                     MacCandleChart(points: points, range: displayed, currencySuffix: currencySuffix, redUp: redUp,
-                                   indicators: indicators, drawing: $drawing, trendLines: trendLines, fillHeight: expanded, exchangeZone: stock?.zone)
+                                   indicators: indicators, drawing: $drawing, trendLines: trendLines, fillHeight: expanded, exchangeZone: stock?.zone,
+                                   loadEarlier: { first in
+                                       if !nativeStock && displayed == range { earlierRequests?.yield(first) }
+                                   })
                         .id(displayed)
                         #if os(iOS)
                         .frame(height: expanded ? nil : max(340, (plotHeight ?? 230) + 115))
@@ -450,10 +454,9 @@ struct MarketTrendView: View {
         func mergeSnapshot(_ snapshot: [MarketTrendPoint]) {
             let previous = history
             if history.isEmpty {
-                history = Array(snapshot.suffix(512))
+                history = snapshot
             } else {
                 for point in snapshot { history = MarketTrendPoint.merging(point, into: history) }
-                if history.count > 512 { history = Array(history.suffix(512)) }
             }
             if history != previous {
                 publishHistory()
@@ -515,7 +518,32 @@ struct MarketTrendView: View {
                 }
             }
         }
-        defer { redraw?.cancel(); fallback.cancel() }
+        // Coalesce drag events and discard requests for an edge already extended.
+        let requests = AsyncStream<Date>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        earlierRequests = requests.continuation
+        let paging = Task { @MainActor in
+            for await edge in requests.stream {
+                guard !Task.isCancelled, self.range == range else { return }
+                guard let first = history.first, edge == history.first(where: { $0.candle != nil })?.time else { continue }
+                do {
+                    let page = try await MarketTrendHistory.load(id, range: range, before: first.time)
+                    guard !Task.isCancelled, self.range == range else { return }
+                    guard history.first?.time == first.time else { continue }
+                    guard !page.isEmpty else { return }
+                    history.insert(contentsOf: page, at: 0)
+                    publishHistory()
+                } catch {
+                    // A failed page must not replace live candles or mark the feed offline.
+                    try? await Task.sleep(for: .seconds(2))
+                }
+            }
+        }
+        defer {
+            requests.continuation.finish()
+            paging.cancel()
+            redraw?.cancel()
+            fallback.cancel()
+        }
 
         while !Task.isCancelled {
             do {
@@ -526,7 +554,7 @@ struct MarketTrendView: View {
                     if candleConnectionLost { candleConnectionLost = false }
                     let merged = MarketTrendPoint.merging(point, into: history)
                     if merged != history {
-                        history = merged.count > 512 ? Array(merged.suffix(512)) : merged
+                        history = merged
                         if redraw == nil {
                             redraw = Task { @MainActor in
                                 defer { redraw = nil }
