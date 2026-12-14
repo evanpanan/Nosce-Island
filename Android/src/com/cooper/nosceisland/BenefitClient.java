@@ -55,6 +55,16 @@ final class BenefitClient {
         preferences.unregisterOnSharedPreferenceChangeListener(listener);
     }
 
+    boolean needsRecovery() {
+        return needsRecovery(preferences.contains(DEVICE_KEY), preferences.contains(DEVICE_UNTIL),
+                preferences.getLong(DEVICE_UNTIL, 0), System.currentTimeMillis());
+    }
+
+    // A previous empty response disables timed renewal, but wake/reconnect can check again.
+    static boolean needsRecovery(boolean linked, boolean checked, long until, long now) {
+        return linked && checked && until <= now;
+    }
+
     long overlayRenewalDelay() {
         return renewalDelay(preferences.contains(DEVICE_KEY), preferences.getLong(DEVICE_UNTIL, 0),
                 preferences.getLong(DEVICE_CHECKED, 0), System.currentTimeMillis());

@@ -17,6 +17,14 @@ public final class OverlayRenewalChecks {
         expect(BenefitClient.renewalDelay(true, end, 0, end + 1), 0);
         expect(BenefitClient.renewalDelay(true, start + 60_000, start, start), 30_000);
         expect(BenefitClient.renewalDelay(true, end + 300_000, end, end), 60_000);
+        if (BenefitClient.needsRecovery(false, true, 0, start)
+                || BenefitClient.needsRecovery(true, false, 0, start)
+                || BenefitClient.needsRecovery(true, true, end, start)
+                || !BenefitClient.needsRecovery(true, true, 0, start)
+                || !BenefitClient.needsRecovery(true, true, end, end)
+                || !BenefitClient.needsRecovery(true, true, end, end + 60_000)) {
+            throw new AssertionError("Wake/reconnect must recheck expired or empty device grants");
+        }
         System.out.println("Overlay device renewal checks passed");
     }
 }

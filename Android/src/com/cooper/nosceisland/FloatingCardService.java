@@ -5,6 +5,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -76,7 +80,40 @@ public final class FloatingCardService extends Service {
     private BenefitClient benefits;
     private volatile boolean closed;
     private boolean renewing;
-    private final Runnable renewAccess = this::checkAccess;
+    private boolean recoveryPending;
+    private int failedChecks;
+    private long lastRecovery;
+    private long waitingSince;
+    private final Runnable renewAccess = () -> checkAccess(failedChecks > 0 && benefits.needsRecovery());
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) { recover(); }
+    };
+    private ConnectivityManager network;
+    private final ConnectivityManager.NetworkCallback connected = new ConnectivityManager.NetworkCallback() {
+        @Override public void onAvailable(Network available) {
+            handler.post(FloatingCardService.this::recover);
+        }
+    };
+
+    // Handler delays pause in deep sleep, while the server grant expires in wall time.
+    private void recover() {
+        if (closed) return;
+        refreshSoon();
+        if (!benefits.needsRecovery()) {
+            updateWatchlist();
+            scheduleAccessCheck(0);
+            return;
+        }
+        if (renewing) {
+            recoveryPending = true;
+            return;
+        }
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (lastRecovery != 0 && now - lastRecovery < 2_000 && failedChecks == 0) return;
+        lastRecovery = now;
+        handler.removeCallbacks(renewAccess);
+        checkAccess(true);
+    }
     private final SharedPreferences.OnSharedPreferenceChangeListener accessChanged = (preferences, key) -> {
         if (closed) return;
         updateWatchlist();
@@ -144,7 +181,16 @@ public final class FloatingCardService extends Service {
         data.observe(marketChanged);
         benefits = new BenefitClient(this);
         benefits.observeAccess(accessChanged);
-        scheduleAccessCheck(0);
+        IntentFilter wake = new IntentFilter(Intent.ACTION_SCREEN_ON);
+        wake.addAction(Intent.ACTION_USER_PRESENT);
+        registerReceiver(screenReceiver, wake);
+        network = getSystemService(ConnectivityManager.class);
+        try {
+            if (network != null) network.registerDefaultNetworkCallback(connected);
+        } catch (RuntimeException unavailable) {
+            network = null; // Screen events and the scheduled retry remain available.
+        }
+        recover();
         options = DisplayOptions.settings(this);
         options.registerOnSharedPreferenceChangeListener(displayChanged);
     }
@@ -462,9 +508,9 @@ public final class FloatingCardService extends Service {
         if (delay >= 0) handler.postDelayed(renewAccess, Math.max(delay, minimumDelay));
     }
 
-    private void checkAccess() {
+    private void checkAccess(boolean recovery) {
         if (closed || renewing) return;
-        if (benefits.overlayRenewalDelay() != 0) {
+        if (!recovery && benefits.overlayRenewalDelay() != 0) {
             scheduleAccessCheck(0);
             return;
         }
@@ -472,18 +518,32 @@ public final class FloatingCardService extends Service {
         // Serialize with login/removal and recheck after any queued foreground refresh.
         BenefitClient.WORKER.execute(() -> {
             try {
-                if (!closed && benefits.overlayRenewalDelay() == 0) benefits.refresh();
+                if (!closed && (benefits.overlayRenewalDelay() == 0 || (recovery && benefits.needsRecovery()))) {
+                    benefits.refresh();
+                }
+                handler.post(() -> finishCheck(true));
             } catch (java.io.IOException | org.json.JSONException unavailable) {
-                // Keep the original expiry. Retry without blocking the quote worker.
-            } finally {
-                handler.post(() -> {
-                    if (closed) return;
-                    renewing = false;
-                    updateWatchlist();
-                    scheduleAccessCheck(BenefitClient.hasPremiumAccess(this) ? 10_000 : 60_000);
-                });
+                handler.post(() -> finishCheck(false));
             }
         });
+    }
+
+    private void finishCheck(boolean success) {
+        if (closed) return;
+        renewing = false;
+        boolean retryNow = recoveryPending && !success;
+        recoveryPending = false;
+        failedChecks = success ? 0 : Math.min(6, failedChecks + 1);
+        if (success) {
+            waitingSince = 0;
+            updateWatchlist();
+            scheduleAccessCheck(10_000);
+        } else {
+            if (retryNow) { recover(); return; }
+            handler.removeCallbacks(renewAccess);
+            handler.postDelayed(renewAccess,
+                    Math.min(60_000, 1_000 << failedChecks));
+        }
     }
 
     private void refreshSoon() {
@@ -493,6 +553,22 @@ public final class FloatingCardService extends Service {
 
     private void poll() {
         if (closed || polling || card == null) return;
+        // Keep the existing rows briefly during reconnection, without requesting
+        // multi-asset quotes against an expired grant. A denial applies immediately.
+        if (watchlist.size() > 1 && benefits.needsRecovery()) {
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (waitingSince == 0) {
+                waitingSince = now;
+                if (!renewing && failedChecks == 0) recover();
+            }
+            if (now - waitingSince < 20_000) {
+                handler.removeCallbacks(quotePoll);
+                handler.postDelayed(quotePoll, 1_000);
+                return;
+            }
+        } else {
+            waitingSince = 0;
+        }
         updateWatchlist();
         if (watchlist.isEmpty()) return;
         if (!Settings.canDrawOverlays(this)) {
@@ -648,6 +724,8 @@ public final class FloatingCardService extends Service {
         worker.shutdownNow();
         data.stopObserving(marketChanged);
         benefits.stopObservingAccess(accessChanged);
+        unregisterReceiver(screenReceiver);
+        if (network != null) network.unregisterNetworkCallback(connected);
         options.unregisterOnSharedPreferenceChangeListener(displayChanged);
         removeCard();
         stopForeground(STOP_FOREGROUND_REMOVE);
