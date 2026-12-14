@@ -128,5 +128,6 @@ def render_invite(code, android, mac):
             .replace('href="/"', f'href="/{code}/"')
             .replace('href="/#download"', f'href="/{code}/#download"')
             .replace('href="/invite"', f'href="/{code}/invite"')
+            .replace('<!-- INVITE_ART -->', (PUBLIC / 'invite-art.svg').read_text(encoding='utf-8').strip())
             .replace('ANDROID_URL', escape(android['path']) if android else f'/{code}/#download')
             .replace('MAC_URL', escape(mac['url']) if mac else f'/{code}/#download'))

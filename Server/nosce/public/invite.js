@@ -3,10 +3,37 @@
 (() => {
   const byId = id => document.getElementById(id);
   const origin = 'https://island.nosce.xyz';
-  const params = new URLSearchParams(location.search);
   const field = byId('entry');
+  const ticket = byId('ticket');
+  const poster = byId('poster');
+  const art = document.querySelector('.invite-art');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const title = byId('ticket-title').textContent;
   const valid = value => /^[a-f0-9]{12}$/i.test(value || '');
   const link = code => origin + '/invite?invite=' + code;
+  let guest = false;
+
+  // The illustration can be replayed without disturbing the form or the QR code.
+  function replay(flightOnly = false) {
+    if (reduced.matches) return;
+    for (const animation of art.getAnimations({subtree:true})) {
+      if (animation.effect.getTiming().iterations !== 1) continue;
+      if (flightOnly && !animation.effect.target.matches('.plane,.flight-path')) continue;
+      animation.currentTime = 0;
+    }
+  }
+  function syncMotion() {
+    art.disabled = reduced.matches;
+    if (reduced.matches) ticket.getAnimations({subtree:true}).forEach(a => a.cancel());
+  }
+  syncMotion();
+  reduced.addEventListener('change', syncMotion);
+  art.addEventListener('click', () => replay());
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      art.classList.toggle('resting', !entry.isIntersecting);
+    }).observe(art);
+  }
 
   function parseEntry() {
     const raw = field.value.trim();
@@ -15,133 +42,255 @@
       const url = new URL(raw);
       const code = url.searchParams.get('invite');
       if (url.origin === origin && valid(code)) return code.toLowerCase();
-    } catch { /* A partially entered link is not a code. */ }
+    } catch { /* Incomplete input. */ }
     return null;
+  }
+
+  const canPaste = Boolean(navigator.clipboard?.readText);
+  function updateEntry(invalid = false) {
+    const ready = Boolean(parseEntry());
+    byId('paste').hidden = !canPaste || Boolean(field.value);
+    byId('clear').hidden = !field.value;
+    field.parentElement.classList.toggle('ready', ready);
+    field.setAttribute('aria-invalid', String(invalid));
+    byId('invalid').hidden = !invalid;
   }
 
   function readCode() {
     const code = parseEntry();
     if (!code) {
-      byId('invalid').hidden = false;
-      field.setAttribute('aria-invalid', 'true');
+      updateEntry(true);
       field.focus();
     }
     return code;
   }
 
-  function chooseSide(guest) {
-    document.querySelectorAll('[data-host]').forEach(el => { el.hidden = guest; });
-    document.querySelectorAll('[data-guest]').forEach(el => { el.hidden = !guest; });
+  let timer;
+  function notify(message) {
+    clearTimeout(timer);
+    const notice = byId('notice');
+    notice.textContent = message ? byId(message).content.textContent : '';
+    if (message) timer = setTimeout(() => { notice.textContent = ''; }, 2400);
   }
 
-  function renderCode(code, guest) {
-    chooseSide(guest);
-    byId('ticket-title').hidden = true;
-    byId('ticket-code').hidden = false;
-    byId('compose').hidden = true;
-    byId('invite-code').textContent = code;
-    byId('share-card').hidden = guest;
-    if (guest) {
-      byId('activate').hidden = false;
-      byId('open-island').href = 'nosceisland://invite/' + code;
-      return;
+  async function copy(el) {
+    try {
+      await navigator.clipboard.writeText(el.value || el.textContent);
+      if (el.closest('[hidden]')) return;
+      notify('copied');
+      const button = el === byId('share-url') ? byId('copy-link') : byId('copy-code');
+      button.classList.add('copied');
+      setTimeout(() => button.classList.remove('copied'), 1500);
+      replay(true);
+    } catch {
+      if (el.select) el.select();
+      else getSelection().selectAllChildren(el);
+      notify('manual');
     }
+  }
+
+  // Keep the QR still and at full module contrast, including during card transitions.
+  function drawQR(code) {
     byId('share-url').value = link(code);
-    // Only encode the public referral URL. No remote QR service or device credentials.
     const qr = qrcode(0, 'M');
     qr.addData(link(code));
     qr.make();
     const size = qr.getModuleCount();
     const canvas = byId('qr');
-    canvas.width = canvas.height = (size + 8) * 10;
+    canvas.width = canvas.height = (size + 8) * 14;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#0c2932';
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        if (qr.isDark(y, x)) ctx.fillRect((4 + x) * 10, (4 + y) * 10, 10, 10);
+        if (qr.isDark(y, x)) ctx.fillRect((4 + x) * 14, (4 + y) * 14, 14, 14);
       }
     }
-    byId('copy-link').focus({preventScroll:true});
+    byId('poster-image').removeAttribute('src');
   }
 
-  function saveCard() {
+  // Preview and download use the same locally rendered ticket.
+  function posterURL() {
+    const image = byId('poster-image');
+    if (image.hasAttribute('src')) return image.src;
     const canvas = document.createElement('canvas');
     canvas.width = 900;
     canvas.height = 1130;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#0c2932';
+    const ink = '#0c2932';
+    ctx.fillStyle = ink;
     ctx.fillRect(0, 0, 900, 1130);
+    ctx.fillStyle = '#11525a';
+    ctx.fill(new Path2D('M0 114 Q280 365 600 145 Q740 38 900 35 V1130 H0Z'));
+    ctx.fillStyle = '#007960';
+    ctx.fill(new Path2D('M0 180 Q300 377 600 168 Q740 66 900 85 V1130 H0Z'));
+    ctx.fillStyle = '#09212b';
+    ctx.fill(new Path2D('M0 240 Q260 378 604 190 Q740 106 900 124 V1130 H0Z'));
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 50px sans-serif';
+    ctx.fillText('Nosce Island', 146, 108);
+    ctx.strokeStyle = '#baffec';
+    ctx.lineWidth = 7;
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.stroke(new Path2D('M52 90H66L75 65L88 110L100 79L107 90H116'));
+    ctx.fillStyle = '#91f2d0';
+    ctx.font = 'bold 26px monospace';
+    ctx.fillText('INVITE PASS', 664, 98);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fff';
-    ctx.font = 'bold 62px sans-serif';
-    ctx.fillText('Nosce Island', 450, 130);
-    ctx.fillStyle = '#a8f6dc';
-    ctx.font = '500 36px sans-serif';
-    ctx.fillText(document.querySelector('meta[property="og:title"]').content, 450, 212, 790);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(byId('qr'), 140, 270, 620, 620);
-    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 37px sans-serif';
+    ctx.fillText(document.querySelector('meta[property="og:title"]').content, 450, 213, 790);
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(75, 270, 750, 734, 32);
+    else ctx.rect(75, 270, 750, 734);
+    ctx.fill();
+    const qr = byId('qr');
+    ctx.drawImage(qr, (900 - qr.width) / 2, 285);
+    ctx.strokeStyle = '#cfdfdd';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 12]);
+    ctx.stroke(new Path2D('M94 878H806'));
+    ctx.fillStyle = '#09212b';
+    for (const x of [75, 825]) {
+      ctx.beginPath();
+      ctx.arc(x, 878, 18, 0, 2 * Math.PI);
+      ctx.fill();
+    }
     ctx.font = 'bold 52px monospace';
-    ctx.fillText(byId('invite-code').textContent, 450, 990);
+    ctx.fillText(byId('invite-code').textContent, 450, 956);
     ctx.fillStyle = '#b2cfcc';
-    ctx.font = '32px sans-serif';
-    ctx.fillText('island.nosce.xyz', 450, 1060);
+    ctx.font = '30px sans-serif';
+    ctx.fillText('island.nosce.xyz', 450, 1080);
+    image.src = canvas.toDataURL('image/png');
+    return image.src;
+  }
+
+  function saveCard() {
     const anchor = document.createElement('a');
     anchor.download = 'Nosce-Island.png';
-    anchor.href = canvas.toDataURL('image/png');
+    anchor.href = posterURL();
     anchor.click();
+    if (poster.open) poster.close();
+    notify('saving');
   }
 
-  let timer;
-  async function copy(el) {
-    const notice = byId('notice');
-    clearTimeout(timer);
-    try {
-      await navigator.clipboard.writeText(el.value || el.textContent);
-      notice.textContent = byId('copied').content.textContent;
-      timer = setTimeout(() => { notice.textContent = ''; }, 2400);
-    } catch {
-      if (el.select) el.select();
-      else getSelection().selectAllChildren(el);
-      notice.textContent = byId('manual').content.textContent;
+  // Explicit height only during the short reveal. A second input cancels the first.
+  let reveal;
+  function show(side, code, {animate = true, invalid = false} = {}) {
+    const height = ticket.offsetHeight;
+    if (poster.open) poster.close();
+    reveal?.cancel();
+    notify();
+    guest = side === 'guest';
+    const sharing = !guest && Boolean(code);
+    document.querySelectorAll('[data-host]').forEach(el => { el.hidden = guest; });
+    document.querySelectorAll('[data-guest]').forEach(el => { el.hidden = !guest; });
+    byId('ticket-title').textContent = guest ? document.querySelector('#ticket-code [data-guest]').textContent : title;
+    byId('ticket-title').hidden = Boolean(code);
+    byId('ticket-code').hidden = !code;
+    byId('compose').hidden = Boolean(code);
+    byId('invite-code').textContent = code || '';
+    byId('share-card').hidden = !sharing;
+    byId('activate').hidden = !guest || !code;
+    if (guest && code) byId('open-island').href = 'nosceisland://invite/' + code;
+    else byId('open-island').removeAttribute('href');
+    if (sharing) drawQR(code);
+    updateEntry(invalid);
+    if (!animate) return;
+    if (!reduced.matches) {
+      const easing = 'cubic-bezier(.2,.78,.24,1)';
+      reveal = ticket.animate([{height:height + 'px'}, {height:ticket.offsetHeight + 'px'}],
+        {duration:330, easing});
+      const view = byId(sharing ? 'share-card' : code ? 'activate' : 'compose');
+      view.animate([{opacity:0, transform:sharing ? 'none' : 'translateY(10px)'}, {opacity:1, transform:'none'}],
+        {duration:270, easing});
+      if (code) replay();
     }
+    if (sharing) byId('copy-link').focus({preventScroll:true});
+    else if (code) byId('copy-code').focus({preventScroll:true});
+    else field.focus({preventScroll:true});
   }
 
-  field.addEventListener('input', () => {
-    byId('invalid').hidden = true;
-    field.removeAttribute('aria-invalid');
+  function route(search, animate = true) {
+    const params = new URLSearchParams(search);
+    const code = params.get('invite');
+    const invalid = params.has('invite') && !valid(code);
+    if (invalid) {
+      params.delete('invite');
+      params.set('join', '1');
+      params.set('invalid', '1');
+      history.replaceState(null, '', location.pathname + '?' + params);
+    }
+    document.querySelectorAll('.site-languages a[hreflang]').forEach(a => { a.search = params; });
+    show(params.has('join') || code ? 'guest' : 'host', valid(code) ? code.toLowerCase() : null,
+      {animate, invalid:params.has('invalid')});
+  }
+
+  function navigate(search) {
+    history.pushState(null, '', location.pathname + search);
+    route(search);
+  }
+  window.addEventListener('popstate', () => route(location.search));
+  field.addEventListener('input', () => updateEntry());
+  byId('clear').addEventListener('click', () => {
+    field.value = '';
+    updateEntry();
+    field.focus();
+  });
+  byId('paste').addEventListener('click', async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (field.value || byId('compose').hidden) return;
+      field.value = text.trim().slice(0, field.maxLength);
+      updateEntry(!parseEntry());
+    } catch { notify('pasting'); }
+    field.focus();
   });
   byId('invite-form').addEventListener('submit', event => {
     event.preventDefault();
     const code = readCode();
     if (!code) return;
-    if (params.has('join')) location.assign(location.pathname + '?invite=' + code);
-    else renderCode(code, false);
+    if (guest) navigate('?invite=' + code);
+    else show('host', code);
   });
   byId('accept').addEventListener('click', () => {
-    const code = parseEntry();
-    if (code) location.assign(location.pathname + '?invite=' + code);
-    else if (field.value.trim()) readCode();
-    else location.assign(location.pathname + '?join=1');
+    if (!field.value.trim()) return navigate('?join=1');
+    const code = readCode();
+    if (code) navigate('?invite=' + code);
+  });
+  byId('to-host').addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    navigate('');
   });
   byId('edit').addEventListener('click', () => {
-    byId('ticket-title').hidden = false;
-    byId('ticket-code').hidden = true;
-    byId('share-card').hidden = true;
-    byId('compose').hidden = false;
-    byId('notice').textContent = '';
+    show('host');
     field.select();
   });
+  byId('share-url').addEventListener('click', event => event.target.select());
   byId('copy-link').addEventListener('click', () => copy(byId('share-url')));
   byId('copy-code').addEventListener('click', () => copy(byId('invite-code')));
   byId('save').addEventListener('click', saveCard);
+  byId('preview').addEventListener('click', () => {
+    posterURL();
+    if (poster.showModal) poster.showModal();
+    else saveCard();
+  });
+  byId('close').addEventListener('click', () => poster.close());
+  byId('poster-save').addEventListener('click', saveCard);
+  poster.addEventListener('click', event => {
+    if (event.target !== poster) return;
+    const rect = poster.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) poster.close();
+  });
   if (navigator.share) {
     byId('share').hidden = false;
     byId('share').addEventListener('click', async () => {
       try {
         await navigator.share({title:'Nosce Island', url:byId('share-url').value});
+        replay(true);
       } catch (error) {
         if (error.name !== 'AbortError') await copy(byId('share-url'));
       }
@@ -152,13 +301,5 @@
     byId('platforms').prepend(byId('mac-link'));
     byId('mac-note').hidden = false;
   }
-  if (params.has('invite')) {
-    const code = params.get('invite');
-    if (valid(code)) renderCode(code.toLowerCase(), true);
-    else location.replace(location.pathname + '?join=1&invalid=1');
-  } else if (params.has('join')) {
-    chooseSide(true);
-    byId('ticket-title').textContent = document.querySelector('#ticket-code [data-guest]').textContent;
-    byId('invalid').hidden = !params.has('invalid');
-  }
+  route(location.search, false);
 })();
