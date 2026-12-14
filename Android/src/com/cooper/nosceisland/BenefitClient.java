@@ -21,6 +21,7 @@ final class BenefitClient {
     private static final String DEVICE = "https://www.nosce.xyz/api/island/device";
     private static final String DEVICE_KEY = "nosce-device-v2";
     private static final String DEVICE_UNTIL = "nosce-access-v2";
+    private static final String DEVICE_CHECKED = "nosce-checked-v2";
     private static final String PREFS = "island-benefits";
     private static final String TOKEN = "installation-token";
     private static final String ACCESS_UNTIL = "access-until";
@@ -46,6 +47,27 @@ final class BenefitClient {
         return Math.max(expiry, member) > System.currentTimeMillis();
     }
 
+    void observeAccess(SharedPreferences.OnSharedPreferenceChangeListener listener) {
+        preferences.registerOnSharedPreferenceChangeListener(listener);
+    }
+
+    void stopObservingAccess(SharedPreferences.OnSharedPreferenceChangeListener listener) {
+        preferences.unregisterOnSharedPreferenceChangeListener(listener);
+    }
+
+    long overlayRenewalDelay() {
+        return renewalDelay(preferences.contains(DEVICE_KEY), preferences.getLong(DEVICE_UNTIL, 0),
+                preferences.getLong(DEVICE_CHECKED, 0), System.currentTimeMillis());
+    }
+
+    // No background login attempts. Only renew an existing device grant, including
+    // one that expired while the service was suspended or the network was offline.
+    static long renewalDelay(boolean linked, long until, long checked, long now) {
+        if (!linked || until <= 0) return -1;
+        long lead = Math.min(90_000L, Math.max(0L, until - checked) / 2);
+        return Math.min(60_000L, Math.max(0L, until - now - lead));
+    }
+
     long linkDeadline() { return preferences.getLong(LINK_UNTIL, 0); }
     void clearLink() { preferences.edit().remove(LINK_UNTIL).apply(); }
 
@@ -65,7 +87,7 @@ final class BenefitClient {
 
     private JSONObject rememberDevice(JSONObject result) {
         long expiry = (long) (result.optDouble("accessUntil", 0) * 1000);
-        preferences.edit().putLong(DEVICE_UNTIL, expiry).apply();
+        preferences.edit().putLong(DEVICE_UNTIL, expiry).putLong(DEVICE_CHECKED, System.currentTimeMillis()).apply();
         return result;
     }
 

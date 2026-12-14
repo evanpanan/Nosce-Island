@@ -73,12 +73,20 @@ public final class FloatingCardService extends Service {
     private final List<QuoteRow> rows = new ArrayList<>();
     private DisplayOptions.OverlayStyle style;
     private MarketData data;
+    private BenefitClient benefits;
+    private volatile boolean closed;
+    private boolean renewing;
+    private final Runnable renewAccess = this::checkAccess;
+    private final SharedPreferences.OnSharedPreferenceChangeListener accessChanged = (preferences, key) -> {
+        if (closed) return;
+        updateWatchlist();
+        scheduleAccessCheck(0);
+    };
     private SharedPreferences options;
     private List<String> watchlist;
     private String capsuleAsset;
     private boolean touchingCapsule;
     private boolean polling;
-    private boolean closed;
 
     private final SharedPreferences.OnSharedPreferenceChangeListener displayChanged = (preferences, key) -> {
         if (DisplayOptions.OPACITY.equals(key)) syncWindow();
@@ -134,6 +142,9 @@ public final class FloatingCardService extends Service {
         data = new MarketData(this);
         watchlist = data.floatingWatchlist();
         data.observe(marketChanged);
+        benefits = new BenefitClient(this);
+        benefits.observeAccess(accessChanged);
+        scheduleAccessCheck(0);
         options = DisplayOptions.settings(this);
         options.registerOnSharedPreferenceChangeListener(displayChanged);
     }
@@ -444,6 +455,37 @@ public final class FloatingCardService extends Service {
         refreshSoon();
     }
 
+    private void scheduleAccessCheck(long minimumDelay) {
+        handler.removeCallbacks(renewAccess);
+        if (closed || renewing) return;
+        long delay = benefits.overlayRenewalDelay();
+        if (delay >= 0) handler.postDelayed(renewAccess, Math.max(delay, minimumDelay));
+    }
+
+    private void checkAccess() {
+        if (closed || renewing) return;
+        if (benefits.overlayRenewalDelay() != 0) {
+            scheduleAccessCheck(0);
+            return;
+        }
+        renewing = true;
+        // Serialize with login/removal and recheck after any queued foreground refresh.
+        BenefitClient.WORKER.execute(() -> {
+            try {
+                if (!closed && benefits.overlayRenewalDelay() == 0) benefits.refresh();
+            } catch (java.io.IOException | org.json.JSONException unavailable) {
+                // Keep the original expiry. Retry without blocking the quote worker.
+            } finally {
+                handler.post(() -> {
+                    if (closed) return;
+                    renewing = false;
+                    updateWatchlist();
+                    scheduleAccessCheck(BenefitClient.hasPremiumAccess(this) ? 10_000 : 60_000);
+                });
+            }
+        });
+    }
+
     private void refreshSoon() {
         handler.removeCallbacks(quotePoll);
         if (!polling && card != null) handler.post(quotePoll);
@@ -605,6 +647,7 @@ public final class FloatingCardService extends Service {
         handler.removeCallbacksAndMessages(null);
         worker.shutdownNow();
         data.stopObserving(marketChanged);
+        benefits.stopObservingAccess(accessChanged);
         options.unregisterOnSharedPreferenceChangeListener(displayChanged);
         removeCard();
         stopForeground(STOP_FOREGROUND_REMOVE);
