@@ -148,6 +148,21 @@ struct Instrument {
         let anchoredSlot = pinchViewport.slot(at: 0.45)
         pinchViewport.zoom(by: 0.8, around: 0.45, to: 0.61)
         precondition(abs(pinchViewport.slot(at: 0.61) - anchoredSlot) < 0.000001)
+        // A refresh can render an older chart with one fewer bar than the shared viewport.
+        for count in [84, 97] {
+            let shared = CandleViewport(count: count + 1, trailingFraction: CandleViewport.desktopPadding)
+            precondition(shared.visible.contains(count))
+            let snapshot = shared.fitted(to: count)
+            precondition(snapshot.visible.last == count - 1 && snapshot.followsLatest)
+            precondition(snapshot.index(at: shared.position(Double(count))) == count - 1)
+            precondition(shared.count == count + 1)
+            var scrolled = shared
+            scrolled.pan(by: 0.3)
+            precondition(scrolled.fitted(to: count).first == scrolled.first)
+            precondition(scrolled.fitted(to: 1).visible == 0..<1)
+            precondition(shared.fitted(to: 0).visible.isEmpty)
+            precondition(snapshot.fitted(to: count + 1).visible == shared.visible)
+        }
         let desktop = CandleViewport(count: 100, trailingFraction: CandleViewport.desktopPadding)
         precondition((1 - desktop.position(99)) * 517 >= 76)
         var phoneViewport = CandleViewport(count: 100, trailingFraction: CandleViewport.mobilePadding)

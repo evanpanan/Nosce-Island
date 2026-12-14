@@ -166,6 +166,13 @@ struct CandleViewport: Equatable {
 
     var followsLatest: Bool { first + span >= Double(count) - 0.000001 }
 
+    func fitted(to pointCount: Int) -> Self {
+        guard count != pointCount else { return self }
+        var copy = self
+        copy.updateCount(pointCount)
+        return copy
+    }
+
     mutating func updateCount(_ newCount: Int, historicalShift: Double = 0) {
         let followingLatest = followsLatest
         let trailingSpace = first + span - Double(count)
@@ -317,7 +324,15 @@ struct MacCandleChart: View {
     @State private var draftEnd: CandleTrendAnchor?
     @State private var pressedAt: CGPoint?
     @State private var beganLine = false
-    @State private var viewport: CandleViewport
+    @State private var storedViewport: CandleViewport
+
+    // A retained Canvas or GeometryReader can see a newer @State than its points,
+    // or render new points before onChange runs. Fit every read to this snapshot.
+    private var viewport: CandleViewport {
+        get { storedViewport.fitted(to: points.count) }
+        nonmutating set { storedViewport = newValue }
+    }
+
     @State private var historicalTimes: [Date]
 
     private struct HistoryBounds: Equatable {
@@ -428,7 +443,7 @@ struct MacCandleChart: View {
         #else
         let trailingFraction = CandleViewport.desktopPadding
         #endif
-        _viewport = State(initialValue: CandleViewport(count: points.count, trailingFraction: trailingFraction))
+        _storedViewport = State(initialValue: CandleViewport(count: points.count, trailingFraction: trailingFraction))
         _historicalTimes = State(initialValue: points.map(\.time))
     }
 
@@ -445,10 +460,10 @@ struct MacCandleChart: View {
             }
         }
         .onChange(of: historyBounds) { bounds in
-            let firstVisible = Int(viewport.first.rounded(.down))
-            let shift = !viewport.followsLatest && historicalTimes.indices.contains(firstVisible)
+            let firstVisible = Int(storedViewport.first.rounded(.down))
+            let shift = !storedViewport.followsLatest && historicalTimes.indices.contains(firstVisible)
                 ? timeline.slot(for: historicalTimes[firstVisible]) - Double(firstVisible) : 0
-            viewport.updateCount(bounds.count, historicalShift: shift)
+            storedViewport.updateCount(bounds.count, historicalShift: shift)
             historicalTimes = points.map(\.time)
         }
         .onChange(of: drawing) { enabled in
