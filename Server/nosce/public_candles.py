@@ -76,6 +76,12 @@ async def yahoo(client, symbol, interval, hk, zone):
     series = row["indicators"]["quote"][0]
     columns = [series[key] for key in ("open", "high", "low", "close", "volume")]
     rows = {datetime.fromtimestamp(t, zone): values for t, *values in zip(row["timestamp"], *columns)}
+    # Yahoo can omit the final daily close while reporting the same session's regular price.
+    if rows and period == "1d" and meta.get("regularMarketTime"):
+        latest = max(rows)
+        trade = datetime.fromtimestamp(meta["regularMarketTime"], zone)
+        if trade.date() == latest.date() and rows[latest][3] is None:
+            rows[latest][3] = meta.get("regularMarketPrice")
     if hk and interval == "4h":
         # Yahoo labels the 13:00–13:30 trades with the 12:30 hourly bucket.
         rows = {t.replace(hour=13, minute=0) if (t.hour, t.minute) == (12, 30) else t: v

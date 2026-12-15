@@ -117,3 +117,27 @@ def test_batched_chart_quotes_validate_market_and_reference_prices(monkeypatch):
         assert client.get(path + 'us&symbols=AAPL').json() == {'AAPL': {'price': 200, 'previous': 190}}
         assert client.get(path + 'hk&symbols=00700').json() == {'00700': {'price': 35.2, 'previous': 36}}
         assert len(calls) == 4
+
+
+def test_missing_yahoo_daily_close_uses_only_same_session_quote():
+    import asyncio
+    import httpx
+
+    zone = ZoneInfo('Asia/Hong_Kong')
+    day = datetime(2025, 1, 6, 9, 30, tzinfo=zone).timestamp()
+    meta = dict(symbol='0700.HK', currency='HKD', exchangeTimezoneName=zone.key, instrumentType='EQUITY',
+                regularMarketTime=day + 86400 + 6*3600, regularMarketPrice=345.4)
+    quote = dict(open=[350, 345], high=[355, 347], low=[349, 343], close=[351.2, None], volume=[100, 120])
+    data = dict(meta=meta, timestamp=[day, day + 86400], indicators={'quote': [quote]})
+
+    def upstream(request):
+        return httpx.Response(200, json={'chart': {'result': [data]}})
+
+    async def load(interval):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(upstream)) as client:
+            return (await charts.yahoo(client, '00700', interval, True, zone))[1]
+
+    assert [bar[4] for bar in asyncio.run(load('1d'))] == [351.2, 345.4]
+    assert asyncio.run(load('1w'))[-1][4] == 345.4
+    meta['regularMarketTime'] += 86400
+    assert [bar[4] for bar in asyncio.run(load('1d'))] == [351.2]
