@@ -156,27 +156,6 @@ final class SettingsPanel extends ScrollView {
         reflectAvailableUpdate();
         divider(tools);
         addAction(tools, IslandLanguage.text(activity, "意见反馈"), null, () -> new FeedbackDialog(activity, ui).show());
-        TextView quit = ui.button(tr("退出 Nosce Island"), 15, this::confirmQuit);
-        quit.setBackground(ui.interactive(ui.surface, 16, Color.TRANSPARENT));
-        quit.setMinHeight(dp(50));
-        quit.setTextColor(ui.ink);
-        quit.setPadding(dp(16), 0, dp(16), 0);
-        quit.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        withIcon(quit, R.drawable.benefit_power, ui.ink);
-        ui.add(body, quit, 18);
-    }
-
-    private void confirmQuit() {
-        new AlertDialog.Builder(activity)
-                .setTitle(tr("退出 Nosce Island"))
-                .setMessage(tr("退出应用会暂时关闭已开启的悬浮卡片，下次打开应用时恢复。登录状态不变。"))
-                .setNegativeButton(tr("取消"), null)
-                .setPositiveButton(tr("退出"), (dialog, which) -> {
-                    removeCallbacks(checkBenefitLogin);
-                    // Stop the current overlay without changing its launch preference.
-                    activity.stopService(new Intent(activity, FloatingCardService.class));
-                    activity.finishAndRemoveTask();
-                }).show();
     }
 
     private void withIcon(TextView view, int resource, int color) {
