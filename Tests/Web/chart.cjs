@@ -55,8 +55,30 @@ const path = require('node:path');
       assert.equal(await count(),1);
       await page.click('#delete');
       assert.equal(await count(),0);
+      const cdp=mobile?await page.context().newCDPSession(page):null;
+      async function drag(from,to,level){
+        const row=y+h*level;
+        if(mobile){
+          const touch=(type,pos)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:pos?[{x:x+w*pos,y:row}]:[]});
+          await touch('touchStart',from);await touch('touchMove',to);await touch('touchEnd');
+        }else{
+          await page.mouse.move(x+w*from,row);await page.mouse.down();
+          await page.mouse.move(x+w*to,row,{steps:6});await page.mouse.up();
+        }
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+      }
+      await drag(.68,.23,.44);
+      await page.click('#draw');
+      await tap(x+w*.51,y+h*.4);await tap(x+w*.69,y+h*.3);
+      const readLine=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('island.lines.hk.00700.4h'))[0]);
+      const [a,b]=await readLine();
+      assert(a.ahead>0 && b.ahead>a.ahead);
+      await drag(.69,.62,.3);
+      assert((await readLine())[1].ahead<b.ahead);
+      await page.click('#delete');
+      await page.click('#reset');
+      assert.equal(await count(),0);
       if(mobile){
-        const cdp=await page.context().newCDPSession(page);
         const pinch=(type,dx)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:dx?[{x:x+105-dx,y:y+112},{x:x+105+dx,y:y+112}]:[]});
         const before=await page.locator('canvas').evaluate(node=>node.toDataURL());
         await pinch('touchStart',24);await pinch('touchMove',82);await pinch('touchEnd');

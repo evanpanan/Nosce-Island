@@ -74,9 +74,10 @@
     socket?.close();
     socket=null; streamAt=0;
   }
+  const defaultOffset = () => -Math.round(count*.12);
   function reset() {
     count=canvas.clientWidth<600?48:94;
-    cursor=null; offset=0; schedule();
+    cursor=null; offset=null; schedule();
   }
   function choose(m,s,i) {
     if (!s) { $('ticker').focus(); return; }
@@ -120,7 +121,8 @@
       $('pending').hidden=false;
       $('unavailable').hidden=$('retry').hidden=true;
       $('at').textContent='—'; values.forEach(b=>b.textContent='—');
-      try { lines=JSON.parse(localStorage.getItem(key())||'[]').filter(l=>Array.isArray(l)&&l.length===2&&l.every(p=>Number.isFinite(p?.t)&&Number.isFinite(p?.v))); }
+      try { lines=JSON.parse(localStorage.getItem(key())||'[]').filter(l=>Array.isArray(l)&&l.length===2&&l.every(p=>Number.isFinite(p?.t)&&Number.isFinite(p?.v)&&
+        (p.ahead===undefined||Number.isSafeInteger(p.ahead)&&p.ahead>=0))); }
       catch { lines=[]; }
     } else {
       cursor=null;health('poll');schedule();
@@ -239,8 +241,10 @@
     const left=W<600?8:18;
     const right=W-Math.max(72,ctx.measureText(price(bars.at(-1)[4])).width+20);
     count=clamp(count,Math.min(14,bars.length),bars.length);
-    offset=clamp(offset,0,bars.length-count);
-    const last=bars.length-offset-1,first=last-count+1,step=(right-left)/count;
+    // Negative offsets reserve empty slots. Only real bars contribute to scales and studies.
+    offset=clamp(offset??defaultOffset(),-Math.floor(count*.7),bars.length-count);
+    const latest=bars.length-1, end=latest-offset, first=end-count+1;
+    const last=Math.min(end,latest), step=(right-left)/count;
     const x=i=>left+(i-first+.5)*step;
     const study=studies.has('MA')?'MA':studies.has('BOLL')?'BOLL':null;
 
@@ -252,11 +256,17 @@
     const pad=(hi-lo||hi*.005)*.09;
     hi+=pad;lo-=pad;
     const y=v=>top+(hi-v)/(hi-lo)*(bottom-top);
-    const index=X=>clamp(Math.floor((X-left)/step)+first,first,last);
-    const point=(X,Y)=>({t:bars[index(X)][0],v:hi-(clamp(Y,top,bottom)-top)/(bottom-top)*(hi-lo)});
-    const screen=p=>[x(bars.findIndex(b=>b[0]===p.t)),y(p.v)];
+    const index=X=>clamp(Math.floor((X-left)/step)+first,first,end);
+    // Count forward from a real candle, so stock drawings also survive overnight and holiday gaps.
+    function point(X,Y){
+      const i=index(X), v=hi-(clamp(Y,top,bottom)-top)/(bottom-top)*(hi-lo);
+      return i>latest ? {t:bars[latest][0],ahead:i-latest,v} : {t:bars[i][0],v};
+    }
+    const screen=p=>[x(bars.findIndex(b=>b[0]===p.t)+(p.ahead||0)),y(p.v)];
+    const timeLabel=i=>i<=latest ? stamp(bars[i][0]) : market==='crypto'
+      ? stamp(bars[latest][0]+(i-latest)*durations[interval]*1000) : '+'+(i-latest)+' × '+interval;
     geom={left,top,right,bottom,step,index,point,screen};
-    const focus=cursor?index(cursor.x):bars.length-1;
+    const focus=cursor?Math.min(index(cursor.x),latest):latest;
     const current=bars[focus],tone=current[4]>=current[1]?up:down;
     $('at').textContent=stamp(current[0]);
     values.forEach((el,i)=>{el.textContent=price(current[i+1]);el.style.color=tone;});
@@ -269,7 +279,7 @@
     for(let j=0;j<ticks;j++){
       const i=first+Math.floor((j+.5)*count/ticks);
       line(x(i),top,x(i),bottom,grid);
-      label(stamp(bars[i][0]),x(i),bottom+12,muted,'center');
+      if(i<=latest||market==='crypto') label(timeLabel(i),x(i),bottom+12,muted,'center');
     }
     const width=Math.max(1,Math.min(22,step*.72));
     function path(get,scale,c){
@@ -301,7 +311,7 @@
       }
     });
     ctx.restore();
-    if(!offset){
+    if(last===latest){
       const b=bars[last],col=b[4]>=b[1]?up:down;
       line(x(last),y(b[4]),W,y(b[4]),col,1,[3,3]);
       tag(price(b[4]),W,y(b[4]),col);
@@ -342,7 +352,7 @@
     });
     if(cursor){
       const X=clamp(cursor.x,left,right);
-      line(X,top,X,H,muted,1,[4,4]);tag(stamp(current[0]),X,bottom+12,ink);
+      line(X,top,X,H,muted,1,[4,4]);tag(timeLabel(index(X)),X,bottom+12,ink);
       if(cursor.y>=top && cursor.y<=bottom){
         line(0,cursor.y,W,cursor.y,muted,1,[4,4]);
         tag(price(point(X,cursor.y).v),W,cursor.y,ink);
@@ -363,7 +373,8 @@
   function zoom(n,center=.5){
     if(!geom) return;
     const next=clamp(Math.round(n),Math.min(14,bars.length),bars.length);
-    offset+=Math.round((count-next)*(1-center));
+    if(offset<0 && center===1) offset=Math.round(offset*next/count);
+    else offset+=Math.round((count-next)*(1-center));
     count=next;cursor=null;schedule();
   }
   function hit(p) {
@@ -419,13 +430,13 @@
     if(drawing && (p.y<geom.top || p.y>geom.bottom))return;
     if(drawing){
       const b=geom.point(p.x,p.y),a=draft||(g.moved?geom.point(g.start.x,g.start.y):null);
-      if(a&&a.t!==b.t){
+      if(a && (a.t!==b.t || a.ahead!==b.ahead)){
         lines.push([a,b]); toggleDraw(false);selected=lines.length-1;
         $('delete').hidden=false;$('delete').scrollIntoView({block:'nearest',inline:'nearest'});save();
       }else draft=b;
     }else if(!g.moved&&!g.inspect){
       selected=hit(p);$('delete').hidden=selected<0;
-      cursor=null;if(selected<0)offset=0;
+      cursor=null;if(selected<0 && offset>0)offset=defaultOffset();
     }
     schedule();
   }
@@ -483,7 +494,7 @@
     try { localStorage.setItem('island.theme',document.body.classList.contains('dark')?'dark':'light'); } catch {}
   };
   setInterval(()=>{
-    if(!document.hidden && market==='crypto' && !offset && geom) schedule();
+    if(!document.hidden && market==='crypto' && offset<=0 && geom) schedule();
   },1000);
   new ResizeObserver(schedule).observe(canvas);
   document.addEventListener('visibilitychange',()=>{stop();if(!document.hidden)start(true);});
