@@ -5,6 +5,7 @@
   const status = document.querySelector('.message');
   const values = document.querySelectorAll('.ohlc b');
   const markets = {
+    bn: ['BTCUSDT','ETHUSDT','SOLUSDT'],
     crypto: ['BTC','ETH','SOL','HYPE','XRP','DOGE','BNB','AVAX','LINK','ADA'],
     us: ['AAPL','NVDA','TSLA','MSFT','GOOGL','AMZN','META'],
     hk: ['00700','09988','01810','03690','00941','01211','00005','00388']
@@ -20,13 +21,16 @@
   const state = new URLSearchParams(location.search);
   let market = Object.hasOwn(markets,state.get('market')) ? state.get('market') : 'crypto';
   function normalize(s) {
-    s = (s||'').trim().toUpperCase();
+    s = (s||'').trim();
+    if(market==='crypto' && /^[\w.-]+:[\w.:-]+$/u.test(s))return s;
+    s=s.toUpperCase();
+    if(market==='bn')return /^[A-Z0-9_.-]+USDT$/.test(s)?s:'';
     if (market==='hk') return /^\d{1,5}$/.test(s) && +s ? s.padStart(5,'0') : '';
-    if (market==='us') return /^[A-Z]{1,8}([.-][A-Z])?$/.test(s) ? s : '';
+    if (market==='us') return /^[A-Z][A-Z0-9.-]{0,15}$/.test(s) ? s : '';
     return /^[A-Z0-9]{1,16}$/.test(s) ? s.replace(/^K(?=PEPE$|SHIB$|BONK$|FLOKI$)/,'k') : '';
   }
   let symbol = normalize(state.get('symbol')) || markets[market][0];
-  let interval = Object.hasOwn(durations,state.get('interval')) ? state.get('interval') : market==='crypto'?'15m':'1d';
+  let interval = Object.hasOwn(durations,state.get('interval')) ? state.get('interval') : ['crypto','bn'].includes(market)?'15m':'1d';
   let bars=[], lines=[], selected=-1, draft=null, cursor=null, drawing=false, renderFrame;
   let count, offset, geom, controller, socket, timer, generation=0, streamAt=0;
   let records, formatter, digits;
@@ -37,28 +41,149 @@
   const price = n => Number.isFinite(n) ? prices[digits].format(n) : '—';
   const key = () => 'island.lines.'+[market,symbol,interval].join('.');
   const updateButtons = (root,field,v) => $(root).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset[field]===v));
+  const favoritesTab=document.querySelector('[data-market="favorites"]');
+  const watchURL='https://www.nosce.xyz/api/island/watchlist';
+  let watch=null, favorites=false, restoreTab=false, request, watchTimer, venues, dragging;
+  let autoOpen=!state.has('symbol');
+  const unit=m=>m==='hk'?'HKD':m==='bn'?'USDT':'USD';
+  const isContract=m=>m==='crypto'||m==='bn';
+  function asset(id){
+    if(id.startsWith('hl:'))return ['crypto',id.slice(3),'Hyperliquid'];
+    if(id.startsWith('bn:'))return ['bn',id.slice(3),'Binance'];
+    const [,exchange,ticker]=id.split(':');
+    return exchange==='HKEX'?['hk',ticker.padStart(5,'0'),'HKEX']:['us',ticker,exchange];
+  }
+  function currentID(){
+    if(market==='crypto')return 'hl:'+symbol;
+    if(market==='bn')return 'bn:'+symbol;
+    if(market==='hk')return 'stock:HKEX:'+String(Number(symbol)).padStart(4,'0');
+    return watch?.items.find(id=>id.startsWith('stock:') && id.endsWith(':'+symbol)) ||
+      (venues?.has(symbol)?'stock:'+venues.get(symbol)+':'+symbol:null);
+  }
+  function star(){
+    const id=currentID(), saved=watch?.items.includes(id);
+    $('favorite').hidden=!watch;
+    $('favorite').disabled=!!request || !id || (saved && watch.items.length===1) || (!saved&&!bars.length);
+    $('favorite').setAttribute('aria-pressed',Boolean(saved));
+  }
+  async function loadVenues(){
+    if(venues)return;
+    // Use the same SEC directory as the native clients. Never guess a listing venue.
+    try{
+      const res=await fetch('/site-assets/us-listings.deflate');
+      if(!res.ok)return;
+      const raw=await new Response(res.body.pipeThrough(new DecompressionStream('deflate-raw'))).text();
+      venues=new Map(raw.trim().split('\n').map(row=>row.split('\t',2)));
+      star();
+    }catch{ /* Existing favorites can still be opened without the directory. */ }
+  }
+  function clearWatch(){
+    clearTimeout(watchTimer);request?.abort();request=null;
+    restoreTab=favorites||restoreTab;watch=null;favorites=false;dragging=null;
+    $('watchRetry').hidden=true;
+    renderSymbols();
+  }
+  async function syncWatch(items){
+    if(document.hidden || request || document.querySelector('.site-account').dataset.session!=='active')return;
+    clearTimeout(watchTimer);
+    const task=request=new AbortController();
+    const timeout=setTimeout(()=>task.abort(),10000);
+    star();
+    try{
+      const res=await fetch(watchURL,{credentials:'include',cache:'no-store',redirect:'error',
+        referrerPolicy:'no-referrer',signal:task.signal,
+        ...(items?{method:'POST',body:JSON.stringify({account:watch.account,base:watch.items,items})}:{})});
+      if(!res.ok)throw Error();
+      const data=await res.json();
+      if(task!==request)return;
+      if(!Array.isArray(data.items)||typeof data.account!=='string')throw Error();
+      const changed=!watch || watch.account!==data.account || JSON.stringify(watch.items)!==JSON.stringify(data.items);
+      watch=data;
+      if(restoreTab){favorites=true;restoreTab=false;}
+      $('watchRetry').hidden=true;
+      if(market==='us')loadVenues();
+      if(changed){
+        if(autoOpen && watch.items.length){
+          favorites=true;
+          const [m,s]=asset(watch.items[0]);
+          choose(m,s,isContract(m)?'15m':'1d');
+        }
+        autoOpen=false;
+        renderSymbols();
+      }
+    }catch{
+      if(task===request){
+        restoreTab=favorites;watch=null;favorites=false;
+        $('watchRetry').hidden=false;
+        renderSymbols();
+      }
+    }finally{
+      clearTimeout(timeout);
+      if(task===request){
+        request=null;star();
+        watchTimer=setTimeout(syncWatch,30000);
+      }
+    }
+  }
+  $('watchRetry').onclick=()=>syncWatch();
+  $('favorite').onclick=()=>{
+    const id=currentID();
+    if(!watch||!id||request)return;
+    syncWatch(watch.items.includes(id)?watch.items.filter(item=>item!==id):[...watch.items,id]);
+  };
+  document.addEventListener('nosce-session',event=>{
+    if(event.detail.authenticated)syncWatch();
+    else clearWatch();
+  });
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearWatch();});
+  window.addEventListener('pagehide',clearWatch);
+  window.addEventListener('focus',()=>syncWatch());
+
+  function renderSymbols(){
+    favoritesTab.hidden=!watch;
+    updateButtons('markets','market',favorites?'favorites':market==='bn'?'crypto':market);
+    $('emptyWatch').hidden=!favorites || watch.items.length>0;
+    star();
+    $('symbols').replaceChildren();
+    const entries=favorites?watch.items.map(asset):[...new Set([...markets[market],symbol])].map(s=>[market,s,unit(market)]);
+    entries.forEach(([m,s,source],i)=>{
+      const button=document.createElement('button');
+      const name=m==='bn'?s.replace(/USDT$/,''):s;
+      const icon=document.createElement(icons.has(name)?'img':'b');
+      if(icons.has(name)){icon.src='/site-assets/asset-'+name.toLowerCase()+'.svg';icon.alt='';icon.draggable=false;}
+      else icon.textContent=m==='hk'?'HK':name.slice(0,2);
+      const detail=document.createElement('small');
+      detail.textContent=source;
+      button.append(icon,name,detail);
+      const active=m===market && s===symbol;
+      button.setAttribute('aria-pressed',active);
+      button.onclick=()=>choose(m,s,interval);
+      if(favorites){
+        button.dataset.source=source;
+        button.draggable=true;
+        button.ondragstart=()=>{dragging=i;};
+        button.ondragend=()=>{dragging=null;};
+        button.ondragover=e=>e.preventDefault();
+        button.ondrop=e=>{
+          e.preventDefault();
+          if(dragging===null||dragging===i)return;
+          const next=watch.items.slice();
+          next.splice(i,0,next.splice(dragging,1)[0]);dragging=null;syncWatch(next);
+        };
+      }
+      $('symbols').append(button);
+      if(active)$('symbols').scrollTo({left:button.offsetLeft-$('symbols').offsetLeft-8,top:button.offsetTop-$('symbols').offsetTop-8});
+    });
+  }
   function controls() {
-    updateButtons('markets','market',market);
     updateButtons('periods','interval',interval);
     $('instrument').textContent=symbol;
-    $('currency').textContent=market==='hk'?'HKD':'USD';
-    $('delayed').hidden=market==='crypto';
+    $('currency').textContent=unit(market);
+    $('delayed').hidden=isContract(market);
     $('ticker').placeholder=markets[market][0];
     $('ticker').inputMode=market==='hk'?'numeric':'text';
-    $('symbols').replaceChildren();
-    for (const s of new Set([...markets[market],symbol])) {
-      const button=document.createElement('button');
-      const icon=document.createElement(icons.has(s)?'img':'b');
-      if (icons.has(s)) { icon.src='/site-assets/asset-'+s.toLowerCase()+'.svg'; icon.alt=''; }
-      else icon.textContent=market==='hk'?'HK':s.slice(0,2);
-      const unit=document.createElement('small');
-      unit.textContent=$('currency').textContent;
-      button.append(icon,s,unit);
-      button.setAttribute('aria-pressed',s===symbol);
-      button.onclick=()=>choose(market,s,interval);
-      $('symbols').append(button);
-      if(s===symbol) $('symbols').scrollTo({left:button.offsetLeft-$('symbols').offsetLeft-8,top:button.offsetTop-$('symbols').offsetTop-8});
-    }
+    renderSymbols();
+    if(watch && market==='us')loadVenues();
     history.replaceState(null,'','?'+new URLSearchParams({market,symbol,interval}));
     document.querySelectorAll('.site-languages a').forEach(link=>link.search=location.search);
   }
@@ -80,6 +205,7 @@
     cursor=null; offset=null; schedule();
   }
   function choose(m,s,i) {
+    autoOpen=false;
     if (!s) { $('ticker').focus(); return; }
     if (m===market && s===symbol && i===interval && bars.length && status.hidden) return;
     stop();
@@ -90,7 +216,7 @@
       $('price').textContent=$('stamp').textContent=$('provider').textContent='—';
       bars=[]; ctx.clearRect(0,0,canvas.clientWidth,canvas.clientHeight);
     }
-    controls(); start();
+    controls(); start();star();
   }
   // Direct public snapshots keep crypto usable if the site relay is unavailable.
   async function snapshot(signal) {
@@ -99,7 +225,15 @@
       if(!res.ok) throw Error();
       return await res.json();
     } catch (error) {
-      if(market!=='crypto'||signal.aborted)throw error;
+      if(signal.aborted)throw error;
+      if(market==='bn'){
+        const res=await fetch('https://fapi.binance.com/fapi/v1/klines?'+new URLSearchParams({symbol,interval,limit:512}),
+          {signal,credentials:'omit',referrerPolicy:'no-referrer'});
+        if(!res.ok)throw error;
+        const rows=(await res.json()).map(b=>b.slice(0,6).map(Number)).filter(valid);
+        return {market,symbol,interval,source:'Binance Futures',bars:rows};
+      }
+      if(market!=='crypto')throw error;
       const endTime=Date.now(),startTime=endTime-512*durations[interval]*1000;
       const res=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',signal,credentials:'omit',
         headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin:symbol,interval,startTime,endTime}})});
@@ -166,7 +300,7 @@
         }
         if(Date.now()-streamAt>16000) health('stale');
       } finally { clearTimeout(timeout); }
-      if(epoch===generation) timer=setTimeout(refresh,market==='crypto'?15000:60000);
+      if(epoch===generation) timer=setTimeout(refresh,market==='bn'?5000:market==='crypto'?15000:60000);
     }
     refresh();
   }
@@ -190,7 +324,7 @@
     ws.onclose=()=>{if(ws===socket){socket=null;streamAt=0;health('stale');}};
   }
   function publish() {
-    records=indicators();
+    star();records=indicators();
     const b=bars.at(-1);
     digits=clamp(4-Math.floor(Math.log10(b[4])),2,10);
     $('price').textContent=price(b[4]);
@@ -263,7 +397,7 @@
       return i>latest ? {t:bars[latest][0],ahead:i-latest,v} : {t:bars[i][0],v};
     }
     const screen=p=>[x(bars.findIndex(b=>b[0]===p.t)+(p.ahead||0)),y(p.v)];
-    const timeLabel=i=>i<=latest ? stamp(bars[i][0]) : market==='crypto'
+    const timeLabel=i=>i<=latest ? stamp(bars[i][0]) : isContract(market)
       ? stamp(bars[latest][0]+(i-latest)*durations[interval]*1000) : '+'+(i-latest)+' × '+interval;
     geom={left,top,right,bottom,step,index,point,screen};
     const focus=cursor?Math.min(index(cursor.x),latest):latest;
@@ -279,7 +413,7 @@
     for(let j=0;j<ticks;j++){
       const i=first+Math.floor((j+.5)*count/ticks);
       line(x(i),top,x(i),bottom,grid);
-      if(i<=latest||market==='crypto') label(timeLabel(i),x(i),bottom+12,muted,'center');
+      if(i<=latest||isContract(market)) label(timeLabel(i),x(i),bottom+12,muted,'center');
     }
     const width=Math.max(1,Math.min(22,step*.72));
     function path(get,scale,c){
@@ -316,7 +450,7 @@
       line(x(last),y(b[4]),W,y(b[4]),col,1,[3,3]);
       tag(price(b[4]),W,y(b[4]),col);
       const remaining=Math.ceil((b[0]+durations[interval]*1000-Date.now())/1000);
-      if(market==='crypto' && remaining>0){
+      if(isContract(market) && remaining>0){
         const clock=[Math.floor(remaining/3600),Math.floor(remaining/60)%60,remaining%60];
         if(!clock[0])clock.shift();
         tag(clock.map(n=>String(n).padStart(2,'0')).join(':'),W,y(b[4])+(y(b[4])+30<bottom?19:-19),col);
@@ -468,12 +602,17 @@
     e.preventDefault();
     const s=normalize($('ticker').value);
     if(!s){$('ticker').setCustomValidity($('unavailable').textContent);$('ticker').reportValidity();return;}
-    $('ticker').blur();$('ticker').value='';choose(market,s,interval);
+    $('ticker').blur();$('ticker').value='';favorites=false;
+    if(symbol===s)renderSymbols();
+    choose(market,s,interval);
   };
   $('ticker').oninput=()=>$('ticker').setCustomValidity('');
   $('markets').querySelectorAll('button').forEach(b=>b.onclick=()=>{
     const m=b.dataset.market;
-    if(m!==market){$('ticker').setCustomValidity('');choose(m,markets[m][0],m==='crypto'?'15m':'1d');}
+    autoOpen=false;
+    favorites=m==='favorites';
+    if(favorites||m===market){renderSymbols();return;}
+    $('ticker').setCustomValidity('');choose(m,markets[m][0],isContract(m)?'15m':'1d');
   });
   $('periods').querySelectorAll('button').forEach(b=>b.onclick=()=>choose(market,symbol,b.dataset.interval));
   const buttons=document.querySelectorAll('[data-study]');
@@ -494,7 +633,7 @@
     try { localStorage.setItem('island.theme',document.body.classList.contains('dark')?'dark':'light'); } catch {}
   };
   setInterval(()=>{
-    if(!document.hidden && market==='crypto' && offset<=0 && geom) schedule();
+    if(!document.hidden && isContract(market) && offset<=0 && geom) schedule();
   },1000);
   new ResizeObserver(schedule).observe(canvas);
   document.addEventListener('visibilitychange',()=>{stop();if(!document.hidden)start(true);});

@@ -63,3 +63,20 @@ def test_chart_locales():
         assert '<canvas' in page and f'href="/{code}/"' in page
         assert 'chart.js' in page and 'chart.css' in page
         assert ('美股' in page) == (code == "zh")
+
+
+def test_binance_contract_does_not_fall_back_to_another_exchange(monkeypatch):
+    app = FastAPI()
+    charts.mount_candles(app)
+
+    async def contract(client, symbol, interval):
+        assert symbol == "ETHUSDT" and interval == "4h"
+        return "Binance Futures", [[100, 1, 2, 1, 2, 10], [200, 2, 3, 1, 1, 20]]
+
+    monkeypatch.setattr(charts, "binance", contract)
+    with TestClient(app) as client:
+        path = "/api/public/candles?market=bn&interval=4h&symbol="
+        assert client.get(path + "ETH").status_code == 400
+        result = client.get(path + "ETHUSDT").json()
+        assert result["source"] == "Binance Futures"
+        assert result["market"] == "bn"

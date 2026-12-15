@@ -98,3 +98,21 @@
   .charts footer{font-size:10px;padding:8px 10px;min-height:32px}
   .charts footer span:last-child{text-align:right}
 }
+.mast .site-account details{border:0}
+.mast .site-account summary{font-size:13px}
+.asset-heading{display:flex;align-items:center;gap:4px}
+#favorite{padding:0 5px;min-height:30px}
+#favorite svg{stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;fill:none}
+#favorite[aria-pressed=true]{background:transparent;color:var(--gold)}
+#favorite[aria-pressed=true] svg{fill:currentColor}
+#favorite:disabled{opacity:.65;cursor:default}
+#watchRetry,#emptyWatch{grid-column:1/-1;color:var(--muted);font-size:12px;white-space:normal}
+#watchRetry{color:var(--down)}
+#markets:has([data-market=favorites]:not([hidden])){overflow:auto;scrollbar-width:none}
+#markets:has([data-market=favorites]:not([hidden])) button{padding-inline:4px}
+#symbols button[draggable=true]{cursor:grab}
+#symbols button[draggable=true]:active{cursor:grabbing}
+@media(max-width:1000px){
+  .desk aside:has([data-market=favorites]:not([hidden])){grid-template-columns:minmax(0,auto) minmax(82px,1fr)}
+  #symbols button[data-source] small{display:block;font-size:10px}
+}

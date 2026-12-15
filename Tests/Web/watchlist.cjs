@@ -1,0 +1,78 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const site='https://island.nosce.xyz', main='https://www.nosce.xyz';
+const cors={'Access-Control-Allow-Origin':site,'Access-Control-Allow-Credentials':'true'};
+const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/chart/:path*')).headers
+  .find(x=>x.key==='Content-Security-Policy').value;
+
+(async()=>{
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined});
+  try{
+    const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:820}});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.setDefaultTimeout(4500);
+    const account='b'.repeat(32);
+    let items=['bn:ETHUSDT','hl:ETH','stock:HKEX:0700'],signedIn=true;
+    await page.routeWebSocket('wss://api.hyperliquid.xyz/ws',()=>{});
+    await page.route('**/*',async route=>{
+      const req=route.request(),url=new URL(req.url());
+      if(url.origin===main){
+        if(url.pathname.endsWith('/session'))return route.fulfill({headers:cors,json:{authenticated:signedIn}});
+        assert.equal(url.pathname,'/api/island/watchlist');
+        if(!signedIn)return route.fulfill({headers:cors,status:401});
+        assert.equal(await req.headerValue('origin'),site);
+        if(req.method()==='POST'){
+          const payload=JSON.parse(req.postData());
+          assert.equal(payload.account,account);
+          assert.deepEqual(payload.base,items);
+          items=payload.items;
+        }
+        return route.fulfill({headers:cors,json:{items,account}});
+      }
+      if(url.pathname==='/api/public/candles'){
+        const {market,symbol,interval}=Object.fromEntries(url.searchParams);
+        const bars=Array.from({length:100},(_,i)=>[Date.now()-(100-i)*900000,200,210,190,201,10]);
+        return route.fulfill({json:{market,symbol,interval,bars,source:market==='bn'?'Binance Futures':'Test'}});
+      }
+      if(url.origin!==site)return route.abort();
+      const chart=url.pathname.endsWith('/chart/');
+      return route.fulfill({path:path.join(__dirname,'../../public',url.pathname,chart?'index.html':''),
+        headers:chart?{'Content-Security-Policy':csp}:{}});
+    });
+    await page.goto(site+'/zh/chart/');
+    await page.waitForSelector('#symbols [data-source=Binance]');
+    assert.equal(await page.innerText('#instrument'),'ETHUSDT');
+    for(const width of [1280,320,390]){
+      await page.setViewportSize({width,height:830});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+      assert.equal(await page.locator('#symbols button').count(),3);
+    }
+    await page.setViewportSize({width:1280,height:830});
+    await page.click('#symbols [data-source=Hyperliquid]');
+    assert.equal(await page.innerText('#instrument'),'ETH');
+    await page.click('#symbols [data-source=HKEX]');
+    assert.equal(await page.innerText('#instrument'),'00700');
+    await page.click('#favorite');
+    await page.waitForSelector('#favorite[aria-pressed=false]:enabled');
+    assert.deepEqual(items,['bn:ETHUSDT','hl:ETH']);
+    await page.click('[data-market=us]');
+    await page.click('#favorite');
+    await page.waitForSelector('#favorite[aria-pressed=true]:enabled');
+    assert.equal(items.at(-1),'stock:NASDAQ:AAPL');
+    await page.click('[data-market=favorites]');
+    await page.dragAndDrop('#symbols [data-source=NASDAQ]','#symbols [data-source=Binance]');
+    await page.waitForSelector('#symbols [data-source=NASDAQ]:first-child');
+    assert.equal(items[0],'stock:NASDAQ:AAPL');
+    items=['hl:SOL','stock:HKEX:0700'];
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await page.waitForSelector('#symbols [data-source=HKEX]');
+    signedIn=false;
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await page.waitForSelector('#favorite',{state:'hidden'});
+    assert.equal(await page.locator('[data-source]').count(),0);
+    assert.deepEqual(errors,[]);
+    console.log('Verified web watchlist venue, add, removal, drag order, refresh and logout');
+  }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -263,3 +263,6 @@ K 线图	Candlestick chart	Graphique en chandeliers	캔들 차트	Gráfico de ve
 已登录	Signed in	Connecté	로그인됨	En línea
 已登录 Nosce	Signed in to Nosce	Connecté à Nosce	Nosce에 로그인됨	Sesión iniciada en Nosce
 无法确认登录状态，点击重试	Could not check sign-in status. Try again.	Échec de la vérification de la connexion. Réessayer.	로그인 상태를 확인할 수 없습니다. 다시 시도하세요.	No se pudo verificar la sesión. Reintentar.
+自选	Favorites	Favoris	관심	Favoritos
+自选同步失败，点击重试	Sync failed. Retry	Échec de synchronisation. Réessayer	동기화 실패. 다시 시도	Error de sincronización. Reintentar
+点亮资产旁的星标，加入自选。	Select the star next to an asset to add it here.	Touchez l’étoile d’un actif pour l’ajouter ici.	종목 옆 별표를 눌러 추가하세요.	Pulsa la estrella de un activo para añadirlo aquí.

@@ -57,8 +57,9 @@ def mount_public_site(app, settings):
     mount_candles(app)
 
     def chart(locale):
+        chart_csp = CSP.replace("connect-src 'self'", "connect-src 'self' https://www.nosce.xyz/api/island/watchlist https://fapi.binance.com/fapi/v1/klines")
         async def show():
-            return HTMLResponse(render_chart(locale), headers={'Content-Security-Policy': CSP})
+            return HTMLResponse(render_chart(locale), headers={'Content-Security-Policy': chart_csp})
         return show
 
     app.add_api_route('/chart/', chart(SOURCE_LANGUAGE), include_in_schema=False)
@@ -85,6 +86,8 @@ def mount_public_site(app, settings):
 
     @app.get('/site-assets/{name}', include_in_schema=False)
     async def asset(name: str):
+        if name == 'us-listings.deflate':
+            return FileResponse(PUBLIC.parents[2] / 'Shared/us_listings.deflate', media_type='application/octet-stream')
         if name not in ASSETS:
             raise HTTPException(404, 'Asset not found')
         return FileResponse(PUBLIC / name, media_type=ASSETS[name],

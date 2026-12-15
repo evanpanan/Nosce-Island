@@ -67,6 +67,8 @@ jobs:
       - run: node Tests/Web/responsive-layout.cjs
       - run: node Tests/Web/personal-invites.cjs
       - run: node Tests/Web/session.cjs
+      - run: node Tests/Web/watchlist.cjs
+      - run: node Tests/Web/chart.cjs
 
   macos:
     runs-on: macos-26

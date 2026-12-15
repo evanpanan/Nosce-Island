@@ -10,8 +10,8 @@ def plan_catalog(*, nosce_available=False):
         'free':{'name':'Free','watchlistLimit':None,'islandLimit':1,'widgetFamilies':['small']},
         'pro':{'name':'Pro','watchlistLimit':None,'islandLimit':8,'widgetFamilies':['small','medium','large']},
         'nosceMembership':{'includesIslandPro':True,'status':'available' if nosce_available else 'planned','claimEnabled':nosce_available},
-        'sameRefreshPolicy':True,'ads':False,'paidCountdown':False,
-        'excluded':['priceAlerts','portfolioPnL','watchlistSync','publicUSStocks'],
+        'watchlistSync':'signed-in','sameRefreshPolicy':True,'ads':False,'paidCountdown':False,
+        'excluded':['priceAlerts','portfolioPnL','publicUSStocks'],
         'productIDSuggestions':['com.cooper.nosceisland.pro.monthly','com.cooper.nosceisland.pro.yearly']}
 
 # Includes verified billing grace, excludes refunds/upgrades, and ignores obsolete renewals.

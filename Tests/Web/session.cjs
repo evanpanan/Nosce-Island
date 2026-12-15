@@ -17,6 +17,10 @@ const cors = {'Access-Control-Allow-Origin':site,'Access-Control-Allow-Credentia
     await page.route('**/*', async route => {
       const req = route.request(), url = new URL(req.url());
       if (url.origin === main) {
+        if (url.pathname === '/api/island/watchlist') {
+          assert.equal(await req.headerValue('cookie'),'nosce_user_session=fixture');
+          return route.fulfill({headers:cors,json:{account:'a'.repeat(32),items:['hl:BTC']}});
+        }
         if (url.pathname === '/api/island/invitations') {
           invitations++;
           return route.fulfill({headers:cors,json:{invitations:[]}});

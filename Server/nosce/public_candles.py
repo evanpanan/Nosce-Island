@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
 MINUTES = {"15m": 15, "1h": 60, "4h": 240, "1d": 1440, "1w": 10080}
-PATTERNS = {"crypto": r"[A-Za-z0-9]{1,16}", "us": r"[A-Z]{1,8}(?:[.-][A-Z])?", "hk": r"[0-9]{1,5}"}
+PATTERNS = {"crypto": r"[\w.:-]{1,96}", "bn": r"[\w.-]{1,80}USDT", "us": r"[A-Z][A-Z0-9.-]{0,15}", "hk": r"[0-9]{1,5}"}
 INVALID = (ValueError, KeyError, TypeError, IndexError, OverflowError, OSError, AttributeError)
 
 
@@ -137,6 +137,18 @@ async def crypto(client, symbol, interval):
     return "Hyperliquid", [bars[t] for t in sorted(bars)[-512:]]
 
 
+async def binance(client, symbol, interval):
+    response = await client.get("https://fapi.binance.com/fapi/v1/klines",
+                                params={"symbol": symbol, "interval": interval, "limit": 512})
+    bars = {}
+    for row in response.raise_for_status().json():
+        try:
+            bars[row[0]] = candle(row[0], row[1:6])
+        except INVALID:
+            continue
+    return "Binance Futures", [bars[t] for t in sorted(bars)[-512:]]
+
+
 def mount_candles(app):
     @app.get("/api/public/candles", include_in_schema=False)
     async def candles(market: str, symbol: str, interval: str):
@@ -145,14 +157,15 @@ def mount_candles(app):
             raise HTTPException(400, "Invalid market, symbol or interval")
         hk = market == "hk"
         async with httpx.AsyncClient(timeout=5, headers={"User-Agent": "NosceIsland/1.0"}) as client:
-            for load in ([crypto] if market == "crypto" else [yahoo, alternate]):
+            contracts = {"crypto": crypto, "bn": binance}
+            for load in ([contracts[market]] if market in contracts else [yahoo, alternate]):
                 try:
-                    args = () if market == "crypto" else (hk, ZoneInfo("Asia/Hong_Kong" if hk else "America/New_York"))
+                    args = () if market in contracts else (hk, ZoneInfo("Asia/Hong_Kong" if hk else "America/New_York"))
                     source, bars = await load(client, symbol, interval, *args)
                     if len(bars) >= 2:
                         return JSONResponse(dict(market=market, symbol=symbol, interval=interval, source=source, bars=bars),
                                             headers={"Cache-Control": "public, max-age=0, s-maxage=" +
-                                                     ("5" if market == "crypto" else "30")})
+                                                     ("5" if market in contracts else "30")})
                 except (httpx.HTTPError, *INVALID):
                     continue
         raise HTTPException(503, "Chart unavailable")
