@@ -12,7 +12,6 @@ import android.os.Bundle;
 import android.util.SizeF;
 import android.view.View;
 import android.widget.RemoteViews;
-import android.widget.Toast;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -20,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 
 public final class WatchWidget extends AppWidgetProvider {
-    static final String PIN_CONFIRMED = "com.cooper.nosceisland.WIDGET_ADDED";
     private static final int PRICE = 0xff78eac9;
     private static final int MUTED = 0xffabc9cf;
 
@@ -35,18 +33,6 @@ public final class WatchWidget extends AppWidgetProvider {
             if (width >= 182 && height >= 110) return MEDIUM;
             return SMALL;
         }
-    }
-
-    @Override public void onReceive(Context context, Intent intent) {
-        if (PIN_CONFIRMED.equals(intent.getAction())) {
-            renderAll(context);
-            if (widgetIds(context, AppWidgetManager.getInstance(context)).length > 0) {
-                WidgetQuoteJob.schedule(context);
-                Toast.makeText(context, IslandLanguage.text(context, "桌面小组件已添加"), Toast.LENGTH_SHORT).show();
-            }
-            return;
-        }
-        super.onReceive(context, intent);
     }
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {

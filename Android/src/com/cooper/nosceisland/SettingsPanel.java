@@ -9,6 +9,10 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.BitmapFactory;
 import android.graphics.Bitmap;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.util.Base64;
 import android.view.Gravity;
 import android.widget.ImageView;
@@ -52,7 +56,6 @@ final class SettingsPanel extends ScrollView {
     private String requestedAsset;
     private boolean overlayPermissionDialog;
     private boolean overlayActionFailed;
-    private final Runnable onOverlayStyleChanged;
 
     SettingsPanel(MainActivity activity, IslandUi ui, Bundle state) {
         super(activity);
@@ -86,26 +89,24 @@ final class SettingsPanel extends ScrollView {
         divider(assetChoices);
         addAction(assetChoices, tr("悬浮资产"), null, this::chooseFloatingAssets);
         updateAssetChoices();
-        DisplayOptions.OverlayStyle overlayStyle = DisplayOptions.overlayStyle(activity);
         divider(floating);
-        TextView styleValue = ui.text(IslandLanguage.text(activity, overlayStyle.label), 13, ui.secondary, false);
-        addAction(floating, IslandLanguage.text(activity, "悬浮样式"), styleValue, () -> chooseOverlayStyle(styleValue));
+        Switch style = addSwitch(floating, tr("悬浮样式"),
+                DisplayOptions.overlayStyle(activity) == DisplayOptions.OverlayStyle.CAPSULE);
         divider(floating);
-        LinearLayout position = ui.column();
-        floating.addView(position);
-        Switch lock = addSwitch(position, IslandLanguage.text(activity, "固定位置"), options.getBoolean(DisplayOptions.LOCKED, false));
+        Switch lock = addSwitch(floating, tr("固定位置"), options.getBoolean(DisplayOptions.LOCKED, false));
         lock.setOnCheckedChangeListener((button, locked) ->
                 options.edit().putBoolean(DisplayOptions.LOCKED, locked).apply());
-        TextView anchored = ui.text(IslandLanguage.text(activity, "灵动岛固定在前置摄像头下方"), 13, ui.secondary, false);
-        anchored.setPadding(ui.dp(2), ui.dp(12), ui.dp(2), ui.dp(12));
-        position.addView(anchored);
-        Runnable reflectPosition = () -> {
-            boolean rail = DisplayOptions.overlayStyle(activity) == DisplayOptions.OverlayStyle.RAIL;
-            lock.setVisibility(rail ? View.VISIBLE : View.GONE);
-            anchored.setVisibility(rail ? View.GONE : View.VISIBLE);
-        };
-        reflectPosition.run();
-        onOverlayStyleChanged = reflectPosition;
+        TextView anchored = ui.text(tr("灵动岛固定在前置摄像头下方"), 13, ui.secondary, false);
+        anchored.setMinHeight(dp(51));
+        anchored.setGravity(Gravity.CENTER_VERTICAL);
+        floating.addView(anchored);
+        reflectOverlayStyle(style, lock, anchored);
+        style.setOnCheckedChangeListener((button, capsule) -> {
+            DisplayOptions.OverlayStyle selected = capsule
+                    ? DisplayOptions.OverlayStyle.CAPSULE : DisplayOptions.OverlayStyle.RAIL;
+            options.edit().putString(DisplayOptions.OVERLAY_STYLE, selected.name()).apply();
+            reflectOverlayStyle(style, lock, anchored);
+        });
         divider(floating);
         LinearLayout sliderHeader = ui.row();
         TextView opacityLabel = ui.text(IslandLanguage.text(activity, "不透明度"), 15, ui.ink, false);
@@ -144,12 +145,7 @@ final class SettingsPanel extends ScrollView {
             WatchWidget.renderAll(activity);
         });
 
-        LinearLayout tools = group(body, tr("桌面与更新"), Section.TOOLS);
-        addAction(tools, tr("美股原生图表"), ui.text(PersonalEquities.enabled(activity)
-                ? PersonalEquities.SOURCE : tr("连接"), 12, ui.accent, true), this::editEquities);
-        divider(tools);
-        addAction(tools, IslandLanguage.text(activity, "添加桌面小组件"), null, () -> WidgetSetup.show(activity));
-        divider(tools);
+        LinearLayout tools = group(body, tr("关于"), Section.TOOLS);
         updateVersion = ui.text("", 12, ui.secondary, false);
         addAction(tools, IslandLanguage.text(activity, "检查更新"), updateVersion,
                 () -> AndroidUpdates.check(activity, true));
@@ -694,17 +690,22 @@ final class SettingsPanel extends ScrollView {
         updatingSwitch = false;
     }
 
-    private void chooseOverlayStyle(TextView styleValue) {
-        DisplayOptions.OverlayStyle[] styles = DisplayOptions.OverlayStyle.values();
-        String[] labels = {IslandLanguage.text(activity, styles[0].label), IslandLanguage.text(activity, styles[1].label)};
-        new AlertDialog.Builder(activity).setTitle(IslandLanguage.text(activity, "悬浮样式"))
-                .setSingleChoiceItems(labels, DisplayOptions.overlayStyle(activity).ordinal(), (dialog, index) -> {
-                    DisplayOptions.OverlayStyle selected = styles[index];
-                    options.edit().putString(DisplayOptions.OVERLAY_STYLE, selected.name()).apply();
-                    styleValue.setText(IslandLanguage.text(activity, selected.label));
-                    onOverlayStyleChanged.run();
-                    dialog.dismiss();
-                }).setNegativeButton(IslandLanguage.text(activity, "取消"), null).show();
+    private void reflectOverlayStyle(Switch style, Switch lock, TextView anchored) {
+        boolean capsule = style.isChecked();
+        String railLabel = tr(DisplayOptions.OverlayStyle.RAIL.label);
+        String islandLabel = tr(DisplayOptions.OverlayStyle.CAPSULE.label);
+        SpannableStringBuilder title = new SpannableStringBuilder(tr("悬浮样式")).append("   ");
+        int start = title.length();
+        title.append(railLabel).append(" / ").append(islandLabel);
+        int end = title.length();
+        int span = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
+        title.setSpan(new RelativeSizeSpan(.87f), start, end, span);
+        title.setSpan(new ForegroundColorSpan(capsule ? ui.secondary : ui.accent), start, start + railLabel.length(), span);
+        title.setSpan(new ForegroundColorSpan(capsule ? ui.accent : ui.secondary), end - islandLabel.length(), end, span);
+        style.setText(title);
+        if (Build.VERSION.SDK_INT >= 30) style.setStateDescription(capsule ? islandLabel : railLabel);
+        lock.setVisibility(capsule ? GONE : VISIBLE);
+        anchored.setVisibility(capsule ? VISIBLE : GONE);
     }
 
     private String languageLabel() {
@@ -763,60 +764,6 @@ final class SettingsPanel extends ScrollView {
         control.setChecked(value);
         parent.addView(control, new LinearLayout.LayoutParams(-1, -2));
         return control;
-    }
-
-    private EditText equityField(String hint) {
-        EditText field = new EditText(activity);
-        field.setHint(hint);
-        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        field.setSaveEnabled(false);
-        field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        return field;
-    }
-
-    private void editEquities() {
-        boolean connected = PersonalEquities.enabled(activity);
-        EditText key = equityField("API Key ID");
-        EditText secret = equityField("API Secret");
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity)
-                .setTitle(connected ? PersonalEquities.SOURCE : tr("连接个人 Alpaca 账户"))
-                .setMessage(tr("仅 IEX 成交。建议使用模拟账户密钥，仅存本机，只请求行情。"))
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(connected ? tr("断开并删除密钥") : tr("验证并连接"), null);
-        if (!connected) {
-            LinearLayout form = ui.column();
-            form.setPadding(dp(24), dp(8), dp(24), 0);
-            form.addView(key);
-            form.addView(secret);
-            builder.setView(form);
-        }
-        AlertDialog dialog = builder.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
-            String token = key.getText().toString().trim();
-            String password = secret.getText().toString().trim();
-            button.setEnabled(false);
-            dialog.setCancelable(false);
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
-            new Thread(() -> {
-                try {
-                    if (connected) PersonalEquities.disconnect(activity);
-                    else PersonalEquities.connect(activity, token, password);
-                    activity.runOnUiThread(() -> {
-                        if (activity.isDestroyed() || activity.isFinishing()) return;
-                        dialog.dismiss();
-                        activity.recreate();
-                    });
-                } catch (Exception failure) {
-                    activity.runOnUiThread(() -> {
-                        if (activity.isDestroyed() || activity.isFinishing()) return;
-                        button.setEnabled(true);
-                        dialog.setCancelable(true);
-                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
-                        toast(tr(connected ? "无法更新本机钥匙串。" : "无法验证行情，请检查密钥、权限和网络。"));
-                    });
-                }
-            }, "personal-market-data").start();
-        });
     }
 
     private void addAction(LinearLayout parent, String title, TextView value, Runnable action) {
