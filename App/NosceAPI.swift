@@ -468,6 +468,14 @@ struct MacIslandSession {
         }
         return try JSONDecoder().decode(IslandBenefitStatus.self, from: await deviceRequest())
     }
+    func invitationCard(account: String) async throws -> IslandInviteCard {
+        let body = try JSONEncoder().encode(["account": account])
+        let data = try await deviceRequest("/invitations", method: "POST", body: body)
+        let card = try JSONDecoder().decode(IslandInviteCard.self, from: data)
+        guard card.link != nil else { throw ServiceError.configuration }
+        return card
+    }
+
     func startNosceLink(label: String, qr: Bool) async throws -> IslandBenefitLogin {
         var payload = ["label": label, "mode": qr ? "qr" : "telegram"]
         payload["deviceHash"] = try? await referralHash()

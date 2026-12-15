@@ -57,6 +57,10 @@ import LocalAuthentication
         precondition(store.pendingLogin == nil)
         var observed: Date?
         store.onAccessChange = { observed = $0 }
+        let share = IslandInviteCard(code: "012345abcdef", label: "Mac", qrPng: "")
+        precondition(share.link?.absoluteString == "https://island.nosce.xyz/invite?invite=012345abcdef")
+        precondition(IslandInviteCard(code: nil, label: nil, qrPng: "").link?.fragment == "download")
+        precondition(IslandInviteCard(code: "bad&join=1", label: nil, qrPng: "").link == nil)
         let pending = IslandBenefitCopy.invitationMessage("pending")
         precondition(pending != nil && pending != IslandBenefitCopy.invitationMessage("accepted"))
         precondition(IslandBenefitCopy.invitationMessage("rejected") != pending)

@@ -157,13 +157,26 @@ struct IslandBenefitLogin: Decodable {
     let code: String
     let qrPng: String?
 
-    var qrImage: Image? {
-        guard let qrPng, let data = Data(base64Encoded: qrPng) else { return nil }
-        #if os(macOS)
-        return NSImage(data: data).map { Image(nsImage: $0) }
-        #else
-        return UIImage(data: data).map { Image(uiImage: $0) }
-        #endif
+    var qrImage: Image? { islandQRImage(qrPng) }
+}
+
+private func islandQRImage(_ encoded: String?) -> Image? {
+    guard let encoded, let data = Data(base64Encoded: encoded) else { return nil }
+    #if os(macOS)
+    return NSImage(data: data).map { Image(nsImage: $0) }
+    #else
+    return UIImage(data: data).map { Image(uiImage: $0) }
+    #endif
+}
+
+struct IslandInviteCard: Decodable {
+    let code: String?
+    let label: String?
+    let qrPng: String
+    var link: URL? {
+        guard let code else { return URL(string: "https://island.nosce.xyz/#download") }
+        guard code.utf8.count == 12, code.allSatisfy({ $0.isHexDigit }) else { return nil }
+        return URL(string: "https://island.nosce.xyz/invite?invite=" + code)
     }
 }
 
@@ -247,8 +260,16 @@ struct IslandBenefitSection: View {
     @State private var switching = false
     private var active: Bool { status?.accounts.contains(where: \.active) == true }
 
-    private func signInButton(qr: Bool) -> some View {
+    @State private var showingInvite = false
+    @State private var inviteAfterLogin = false
+    @State private var card: IslandInviteCard?
+    @State private var cardFailed = false
+    @State private var copied = false
+
+    private func signInButton(qr: Bool, fromInvite: Bool = false) -> some View {
         Button {
+            inviteAfterLogin = fromInvite
+            if fromInvite { showingInvite = false }
             Task { await start(qr: qr) }
         } label: {
             HStack(spacing: 6) {
@@ -311,6 +332,105 @@ struct IslandBenefitSection: View {
         var id: String { device.id }
     }
 
+    private var inviteButton: some View {
+        Button {
+            card = nil
+            copied = false
+            cardFailed = false
+            showingInvite = true
+        } label: {
+            Label(tr("邀请好友", "Invite a friend"), systemImage: "person.badge.plus")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(MarketPalette.accent)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(MarketPalette.tint, in: RoundedRectangle(cornerRadius: 11))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(busy)
+    }
+
+    private func fetchCard(for account: String) async {
+        cardFailed = false
+        card = nil
+        copied = false
+        do {
+            let result = try await commerce.api.invitationCard(account: account)
+            guard !Task.isCancelled, status?.accounts.first?.id == account else { return }
+            card = result
+        } catch {
+            if !Task.isCancelled { cardFailed = true }
+        }
+    }
+
+    private var inviteSheet: some View {
+        VStack(spacing: 16) {
+            HStack {
+                Text(tr("邀请好友", "Invite a friend")).font(.title2.bold())
+                Spacer()
+                Button(tr("完成", "Done")) { showingInvite = false }.buttonStyle(.borderless)
+            }
+            ScrollView {
+                VStack(spacing: 14) {
+                    if let account = status?.accounts.first {
+                        if let card, let link = card.link {
+                            if let image = islandQRImage(card.qrPng) {
+                                image.resizable().interpolation(.none).scaledToFit().frame(width: 180, height: 180)
+                                    .padding(6).background(.white, in: RoundedRectangle(cornerRadius: 14))
+                                    .accessibilityLabel(tr("邀请好友", "Invite a friend"))
+                            }
+                            if let code = card.code {
+                                Text(code).font(.title2.monospaced().bold()).textSelection(.enabled)
+                                if let target = card.label {
+                                    Text(tr("解锁设备", "Device to unlock") + " · " +
+                                         (account.inviteCode == code ? tr("本机", "This device") : target))
+                                        .font(.subheadline.weight(.medium)).foregroundStyle(MarketPalette.accent)
+                                }
+                                Text(tr("扫码下载 Island，用 Telegram 首次登录后确认邀请。", "Scan to download Island. Sign in for the first time with Telegram to confirm the invitation."))
+                            } else {
+                                Text(tr("邀请已确认。可继续分享下载链接。", "Invitation confirmed. You can still share the download link."))
+                            }
+                            HStack(spacing: 12) {
+                                Button {
+                                    #if os(macOS)
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(link.absoluteString, forType: .string)
+                                    #else
+                                    UIPasteboard.general.string = link.absoluteString
+                                    #endif
+                                    copied = true
+                                } label: {
+                                    Label(copied ? tr("已复制", "Copied") : tr("复制链接", "Copy link"),
+                                          systemImage: copied ? "checkmark" : "doc.on.doc")
+                                }.buttonStyle(.bordered)
+                                ShareLink(item: link) {
+                                    Label(tr("分享链接", "Share link"), systemImage: "square.and.arrow.up")
+                                }.buttonStyle(.borderedProminent)
+                            }.controlSize(.large)
+                        } else if cardFailed {
+                            Text(IslandBenefitCopy.serviceUnavailable)
+                            Button(tr("重试", "Retry")) { Task { await fetchCard(for: account.id) } }
+                        } else {
+                            ProgressView().padding(.vertical, 30)
+                        }
+                    } else {
+                        Text(tr("登录后即可生成专属邀请卡。已在浏览器登录 Nosce？也可以直接打开官网邀请页。", "Sign in to get your invitation card. Already signed in to Nosce in your browser? Open the invitation page directly."))
+                        HStack { signInButton(qr: false, fromInvite: true); signInButton(qr: true, fromInvite: true) }
+                    }
+                    if let url = URL(string: "https://island.nosce.xyz/invite") {
+                        Link(tr("打开官网邀请页", "Open the invitation page"), destination: url)
+                            .font(.callout).padding(.vertical, 4)
+                    }
+                }.font(.callout).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+            }
+        }.padding(20).background(MarketPalette.paper).tint(MarketPalette.accent)
+        #if os(macOS)
+        .frame(width: 392, height: status?.accounts.first == nil ? 252 : 490)
+        #else
+        .presentationDetents([.height(status?.accounts.first == nil ? 300 : 530), .large])
+        #endif
+        .task(id: status?.accounts.first?.id) {
+            if let account = status?.accounts.first { await fetchCard(for: account.id) }
+        }
+    }
+
     private var panel: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let expires {
@@ -319,6 +439,7 @@ struct IslandBenefitSection: View {
                 if switching || status.accounts.isEmpty {
                     if status.nosceAvailable {
                         loginOptions
+                        if !switching { inviteButton }
                     } else {
                         Text(tr("Nosce 会员登录尚未开放。", "Nosce member sign-in is not available yet."))
                     }
@@ -329,6 +450,7 @@ struct IslandBenefitSection: View {
                 ProgressView(tr("正在检查高级权益…", "Checking premium access…")).controlSize(.small)
             } else {
                 Button(tr("重试", "Retry")) { Task { await load() } }.buttonStyle(.borderless)
+                inviteButton
             }
             if expires == nil && !active && !switching {
                 Divider()
@@ -343,6 +465,7 @@ struct IslandBenefitSection: View {
         .padding(inSheet ? 18 : 4)
         .background(inSheet ? MarketPalette.surface : Color.clear, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(inSheet ? MarketPalette.rule : .clear))
+        .sheet(isPresented: $showingInvite) { inviteSheet }
         .alert(item: $pendingRemoval) { target in
             let local = target.device.current
             let action = local ? tr("退出登录", "Sign out") : tr("移除", "Remove")
@@ -472,22 +595,15 @@ struct IslandBenefitSection: View {
                 if busy { ProgressView().controlSize(.small) }
             }.padding(12).background(MarketPalette.tint, in: RoundedRectangle(cornerRadius: 12))
 
-            if !account.active, let code = account.inviteCode,
-               let link = URL(string: "https://island.nosce.xyz/invite?invite=" + code) {
+            inviteButton
+            if !account.active, let code = account.inviteCode {
                 Text(tr("邀请 1 位新好友用 Telegram 首次登录 Island，本机永久解锁。其他设备需分别邀请。", "Invite a friend to sign in to Island for the first time with Telegram to unlock this device for life. Each device needs its own invitation."))
                     .fixedSize(horizontal: false, vertical: true)
                 accountRow {
                     Text(code).font(.headline.monospaced()).textSelection(.enabled)
                 } trailing: {
-                    HStack(spacing: 12) {
-                        Button { Task { await load() } } label: {
-                            Image(systemName: "arrow.clockwise")
-                        }.buttonStyle(.borderless).disabled(busy)
-                            .accessibilityLabel(tr("刷新权益", "Refresh access")).help(tr("刷新权益", "Refresh access"))
-                        ShareLink(item: link) {
-                            Label(tr("邀请好友", "Invite a friend"), systemImage: "square.and.arrow.up")
-                        }.buttonStyle(.borderedProminent)
-                    }
+                    Button(tr("刷新权益", "Refresh access")) { Task { await load() } }
+                        .buttonStyle(.borderless).disabled(busy)
                 }
             }
             if account.inviteCode == nil {
@@ -604,6 +720,10 @@ struct IslandBenefitSection: View {
                 commerce.applyDeviceAccess(result)
                 notice = IslandBenefitCopy.invitationMessage(result.invitationState)
                 endLogin()
+                if inviteAfterLogin && !result.accounts.isEmpty {
+                    inviteAfterLogin = false
+                    showingInvite = true
+                }
                 return
             } catch {
                 guard expires == deadline, !Task.isCancelled else { return }
