@@ -97,7 +97,7 @@
 
 .mobile-trend-tools button.demo-active {
   background: #cefaed;
-  border-color: #007960;
+  border-color: var(--accent);
   color: #005445;
 }
 .mobile-trend-tools button:disabled {

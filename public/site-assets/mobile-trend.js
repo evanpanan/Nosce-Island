@@ -4,6 +4,7 @@
   const canvas = root.querySelector("canvas"),
     ctx = canvas.getContext("2d");
   if (!ctx) return;
+  const accent = getComputedStyle(root).getPropertyValue("--accent").trim();
   const status = root.querySelector(".mobile-trend-status");
   const action = (key) =>
     root.querySelector('[data-trend-action="' + key + '"]');
@@ -68,7 +69,7 @@
       const [x, openY] = position([time, open]);
       const [, closeY] = position([time, close]);
       const up = close >= open;
-      ctx.strokeStyle = ctx.fillStyle = up ? "#007960" : "#c63755";
+      ctx.strokeStyle = ctx.fillStyle = up ? accent : "#c63755";
       ctx.beginPath();
       ctx.moveTo(...position([time, high]));
       ctx.lineTo(...position([time, low]));
@@ -85,7 +86,7 @@
       ctx.stroke();
     }
     if (shown && selectedLine) {
-      ctx.strokeStyle = "#007960";
+      ctx.strokeStyle = accent;
       ctx.fillStyle = "#fff";
       for (const point of shown) {
         ctx.beginPath();
@@ -95,8 +96,8 @@
       }
     }
     if (cursor) {
-      ctx.fillStyle = cursor.press ? "#007960" : "#f5f9f6";
-      ctx.strokeStyle = "#007960";
+      ctx.fillStyle = cursor.press ? accent : "#f5f9f6";
+      ctx.strokeStyle = accent;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(...position(cursor.point), cursor.press ? 8 : 6, 0, Math.PI * 2);

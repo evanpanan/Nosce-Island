@@ -118,14 +118,16 @@
     canvas.width = 900;
     canvas.height = 1130;
     const ctx = canvas.getContext('2d');
-    const ink = '#0c2932';
+    const palette = getComputedStyle(ticket);
+    const color = name => palette.getPropertyValue('--brand-' + name).trim();
+    const ink = color('surface');
     ctx.fillStyle = ink;
     ctx.fillRect(0, 0, 900, 1130);
-    ctx.fillStyle = '#11525a';
+    ctx.fillStyle = color('wave');
     ctx.fill(new Path2D('M0 114 Q280 365 600 145 Q740 38 900 35 V1130 H0Z'));
-    ctx.fillStyle = '#007960';
+    ctx.fillStyle = color('crest');
     ctx.fill(new Path2D('M0 180 Q300 377 600 168 Q740 66 900 85 V1130 H0Z'));
-    ctx.fillStyle = '#09212b';
+    ctx.fillStyle = color('deep');
     ctx.fill(new Path2D('M0 240 Q260 378 604 190 Q740 106 900 124 V1130 H0Z'));
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 50px sans-serif';
@@ -151,7 +153,7 @@
     ctx.lineWidth = 3;
     ctx.setLineDash([7, 12]);
     ctx.stroke(new Path2D('M94 878H806'));
-    ctx.fillStyle = '#09212b';
+    ctx.fillStyle = color('deep');
     for (const x of [75, 825]) {
       ctx.beginPath();
       ctx.arc(x, 878, 18, 0, 2 * Math.PI);
