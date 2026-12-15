@@ -212,6 +212,7 @@ final class SettingsPanel extends ScrollView {
                     }
                 } else if (response != null) {
                     benefitStatus = response;
+                    benefitNotice = BenefitClient.invitationNotice(response.optString("invitationState"));
                     if (response.optBoolean("loginExpired")) benefitNotice = "登录已过期，请重新登录。";
                 } else if (failure != null) {
                     benefitNotice = "权益服务暂不可用，请稍后重试。";
@@ -267,7 +268,7 @@ final class SettingsPanel extends ScrollView {
     private void showLoginOptions() {
         ui.add(benefitRows, ui.bold(tr("用 Telegram 登录 Nosce"), 17, ui.ink), 0);
         if (!switchingAccount) {
-            benefitHint(R.drawable.benefit_invite, "邀请 1 位好友安装并打开 Island，本机永久解锁。");
+            benefitHint(R.drawable.benefit_invite, "邀请 1 位新好友用 Telegram 首次登录 Island，本机永久解锁。");
             benefitHint(R.drawable.benefit_devices, "Nosce Pro / Plus 登录后，最多 4 台设备永久可用。");
         }
         LinearLayout choices = ui.row();
@@ -428,7 +429,7 @@ final class SettingsPanel extends ScrollView {
         ui.add(pass, subtitle, 4);
         ui.add(benefitRows, pass, 0);
         if (!active && !code.isEmpty()) {
-            ui.add(benefitRows, ui.text(tr("邀请 1 位好友安装并打开 Island，本机永久解锁。其他设备需分别邀请。"),
+            ui.add(benefitRows, ui.text(tr("邀请 1 位新好友用 Telegram 首次登录 Island，本机永久解锁。其他设备需分别邀请。"),
                     14, ui.secondary, false), 14);
             TextView invite = ui.bold(code, 18, ui.ink);
             invite.setTypeface(android.graphics.Typeface.MONOSPACE);
@@ -581,7 +582,7 @@ final class SettingsPanel extends ScrollView {
         field.addView(code);
         AlertDialog prompt = new AlertDialog.Builder(activity)
                 .setTitle(tr("填写好友邀请码"))
-                .setMessage(tr("无需登录，首次打开后 24 小时内可填写。"))
+                .setMessage(tr("首次打开后 24 小时内填码并用 Telegram 登录。每个新账号和设备只能接受一次邀请。"))
                 .setView(field)
                 .setNegativeButton(tr("取消"), null)
                 .setPositiveButton(tr("确认邀请"), null).show();

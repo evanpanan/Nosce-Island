@@ -249,17 +249,22 @@ public final class MainActivity extends Activity {
             return;
         }
         BenefitClient.WORKER.execute(() -> {
-            String message = "邀请成功，好友的设备已解锁。";
+            String message;
+            String state = null;
             try {
-                new BenefitClient(this).registerOpen(code);
+                state = new BenefitClient(this).registerOpen(code);
+                message = BenefitClient.invitationNotice(state == null ? "" : state);
             } catch (Exception error) {
                 int status = error instanceof BenefitClient.Failure ? ((BenefitClient.Failure) error).status : 0;
                 message = status == 400 || status == 409 || status == 422
                         ? "邀请码无效或本机不符合条件。" : "权益服务暂不可用，请稍后重试。";
             }
-            String result = message;
+            String result = message != null ? message : "权益服务暂不可用，请稍后重试。";
+            boolean pending = "pending".equals(state);
             if (code != null) runOnUiThread(() -> {
-                if (!isDestroyed()) toast(IslandLanguage.text(this, result));
+                if (isDestroyed() || isFinishing()) return;
+                if (pending) switchScreen(Screen.SETTINGS);
+                toast(IslandLanguage.text(this, result));
             });
         });
     }

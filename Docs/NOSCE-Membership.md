@@ -1,14 +1,14 @@
 # Island 高级权益与 Nosce 对接
 
-基础行情、自选和确认好友邀请无需登录。申请高级权益需在 Island 的「设置 → 高级权益」通过 Telegram 登录。官网与客户端已停止独立购买和兑换，保留历史已激活记录、退款处理和 Apple 恢复入口。
+基础行情和自选无需登录。确认好友邀请和申请高级权益需在 Island 的「设置 → 高级权益」通过 Telegram 登录。官网与客户端已停止独立购买和兑换，保留历史已激活记录、退款处理和 Apple 恢复入口。
 
 ## 新版设备登录
 
 Mac、Android 和 iOS 请求 https://www.nosce.xyz/api/island/device 。设备生成 32 字节随机密钥，Mac 存于仅本用户可读写的应用目录，iOS 存于钥匙串，Android 存于禁止备份的应用私有存储。登录和邀请使用同一安装凭证。客户端请求 `/start`，用户通过 Telegram 或扫码核对确认，原设备请求 `/finish`，以后通过 GET 查询。
 
 - Nosce Pro / Plus 有效期间登录，账号永久获得最多四台同时激活的名额。到期后仍可登录。先移除旧设备再换新设备。
-- 普通账号在需解锁的设备上分享 `https://island.nosce.xyz/?invite=<inviteCode>#download`。好友安装后从邀请页点击「打开 Island」唤起 `nosceisland://invite/<inviteCode>`，也可在首次打开后 24 小时内在设置中填码。其他设备需分别邀请。
-- 客户端首次启动在 `/open` 登记，带码提交时由服务端校验。一次新安装只可确认一份邀请，同码重试不重复授予。奖励绑定发起账号与安装凭证，删除凭证或重装可能需重新邀请。匿名安装无法证明是真实独立硬件。
+- 普通账号在需解锁的设备上分享 `https://island.nosce.xyz/invite?invite=<inviteCode>`。好友安装后从邀请页点击「打开 Island」唤起 `nosceisland://invite/<inviteCode>`，也可手动填码。好友需要在首次打开后 24 小时内关联邀请码并用 Telegram 登录，已有 Nosce 账号但首次使用 Island 的用户也可接受邀请。其他设备需分别邀请。
+- 客户端首次启动在 `/open` 登记，未登录带码提交仅暂存，返回 pending。/finish 或已登录后补填由服务端校验，只有 accepted 表示成功。每个 Telegram 账号和设备各限一次，不能邀请自己，同码重试不重复授予。奖励绑定发起账号与安装凭证，删除凭证或重装可能需重新邀请。登录或提交邀请时发送 Island 专用的单向设备摘要，用于重装去重（Mac 取平台 UUID，Android 取应用签名及用户范围内的 Android ID，iOS 取设备钥匙串随机密钥）。不上传原始硬件标识。摘要不构成硬件证明。
 - `lifetime` 表示长期资格，`accessUntil` 是短期本地使用期限。客户端定期续期，离线超过期限需联网校验。保留未登录的行情功能。
 
 ## 旧版生产连接

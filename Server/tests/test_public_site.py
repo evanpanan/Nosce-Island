@@ -103,6 +103,9 @@ def test_localized_home_pages_have_static_copy_and_shared_downloads(tmp_path):
             assert f'<html lang="{locale}">' in invite.text
             assert f'href="{release["path"]}" download' in invite.text
             assert f'href="{mac_release()["url"]}"' in invite.text
+            steps = invite.text.split('id="open-island"', 1)[1].split('</p>', 1)[0]
+            assert 'Telegram' in steps and '24' in steps
+            assert '好友无需登录' not in invite.text and 'No sign-in needed' not in invite.text
             assert 'id="invite-form"' in invite.text and 'id="qr"' in invite.text
             assert "script-src 'self'" in response.headers['Content-Security-Policy']
 

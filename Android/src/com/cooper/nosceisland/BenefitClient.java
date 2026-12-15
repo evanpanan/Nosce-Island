@@ -27,6 +27,7 @@ final class BenefitClient {
     private static final String ACCESS_UNTIL = "access-until";
     private static final String LINK_UNTIL = "nosce-link-until-v2";
     private final SharedPreferences preferences;
+    private final Context app;
 
     static final class Failure extends IOException {
         final int status;
@@ -34,6 +35,7 @@ final class BenefitClient {
     }
 
     BenefitClient(Context context) {
+        app = context.getApplicationContext();
         preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
@@ -110,21 +112,54 @@ final class BenefitClient {
         }
     }
 
-    void registerOpen(String code) throws IOException, JSONException {
-        if (code == null && preferences.getBoolean("first-open", false)) return;
-        ensureKey();
+    static String referralHash(String id) {
+        if (id == null || id.isEmpty()) return null;
         try {
-            deviceRequest("/open", "POST", new JSONObject().put("code", code));
+            byte[] bytes = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(("nosce-island/referral/v1/android/" + id).getBytes(StandardCharsets.UTF_8));
+            return String.format(java.util.Locale.ROOT, "%064x", new java.math.BigInteger(1, bytes));
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
+    private String deviceHash() {
+        return referralHash(android.provider.Settings.Secure.getString(app.getContentResolver(),
+                android.provider.Settings.Secure.ANDROID_ID));
+    }
+
+    static String invitationNotice(String state) {
+        switch (state) {
+            case "pending": return "邀请码已保存。请在「设置 → 高级权益」用 Telegram 登录，完成邀请。";
+            case "accepted": return "邀请成功，好友的设备已解锁。";
+            case "rejected": return "邀请码无效或本机不符合条件。";
+            default: return null;
+        }
+    }
+
+    String registerOpen(String code) throws IOException, JSONException {
+        if (code == null && preferences.getBoolean("first-open", false)) return null;
+        ensureKey();
+        String state = null;
+        try {
+            JSONObject body = new JSONObject();
+            if (code != null) {
+                String hash = deviceHash();
+                if (hash == null) throw new IOException("Missing device identifier");
+                body.put("code", code).put("deviceHash", hash);
+            }
+            state = deviceRequest("/open", "POST", body).optString("invitationState");
         } catch (Failure failure) {
             if (code != null || failure.status != 409) throw failure;
         }
         preferences.edit().putBoolean("first-open", true).apply();
+        return state;
     }
 
     JSONObject startLogin(boolean qr) throws IOException, JSONException {
         ensureKey();
         JSONObject result = deviceRequest("/start", "POST", new JSONObject().put("label", "Android")
-                .put("mode", qr ? "qr" : "telegram"));
+                .put("deviceHash", deviceHash()).put("mode", qr ? "qr" : "telegram"));
         preferences.edit().putLong(LINK_UNTIL, (long) (result.getDouble("expiresAt") * 1000)).apply();
         return result;
     }
