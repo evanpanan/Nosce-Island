@@ -37,6 +37,18 @@ public final class EquityFeedChecks {
         check(quote.closed && quote.price == 125.5 && quote.change == -1.25);
         check(quote.tradedAt == Instant.parse("2025-07-03T17:00:01Z").toEpochMilli());
         check(!quote.supersedes(quote.receivedAt - 1, quote.tradedAt + 1, YahooEquities.SOURCE, 0));
+        check(!quote.supersedes(quote.receivedAt - 1, quote.tradedAt, YahooEquities.SOURCE, 0));
+        check(quote.supersedes(quote.receivedAt - 1, quote.tradedAt - 1, YahooEquities.SOURCE, 0));
+        check(quote.supersedes(quote.receivedAt - 3600000, quote.tradedAt, YahooEquities.SOURCE, 0));
+        check(YahooEquities.headlineQuote(quote) == quote);
+        String dual = YahooEquities.sourceLabel(quote, "Sina Finance", "NASDAQ", "Quote", "Candles", " · USD");
+        check(dual.equals("Quote Tencent Finance · USD\nCandles Sina Finance"));
+        check(YahooEquities.sourceLabel(quote, "Eastmoney", "HKEX", "报价", "K 线", "").equals("报价 Tencent Finance\nK 线 Eastmoney"));
+        check(YahooEquities.sourceLabel(quote, quote.stockSource, "NASDAQ", "Quote", "Candles", "").equals("Tencent Finance"));
+        check(YahooEquities.sourceLabel(null, "Sina Finance", "NASDAQ", "Quote", "Candles", "").equals("Sina Finance"));
+        check(YahooEquities.sourceLabel(null, null, "NASDAQ", "Quote", "Candles", "").equals("NASDAQ"));
+        check(YahooEquities.headlineQuote(new MarketData.Quote(200, null, null, 1, 1, 0, false, YahooEquities.SOURCE)) == null);
+        check(YahooEquities.headlineQuote(new MarketData.Quote(1, null, System.currentTimeMillis())) == null);
         fields.put(2, "MSFT.OQ");
         check(us.quote(row) == null);
         fields.put(2, "AAPL.OQ").put(30, "2099-01-01 10:00:00");

@@ -70,6 +70,7 @@ public final class TrendActivity extends Activity {
     };
     private MarketData data;
     private MarketData.Quote quote;
+    private MarketData.Quote stockHeadline;
     private boolean resumed;
     private boolean refreshingQuote;
     private boolean reconnectingCandles;
@@ -237,12 +238,19 @@ public final class TrendActivity extends Activity {
         boolean priceChanged = quote == null || latest == null
                 ? quote != latest : quote.price != latest.price || !Objects.equals(quote.movement, latest.movement)
                         || !Objects.equals(quote.change, latest.change);
-        boolean changed = priceChanged || quoteStale != stale;
+        boolean sourceChanged = quote != null && latest != null &&
+                (!quote.stockSource.equals(latest.stockSource) || quote.delay != latest.delay || quote.closed != latest.closed);
+        boolean changed = priceChanged || quoteStale != stale || sourceChanged
+                || (StockFeed.isStock(id) && quote != null && latest != null && quote.tradedAt != latest.tradedAt);
         quote = latest;
         quoteStale = stale;
+        if (changed && StockFeed.isStock(id)) updateSource();
         if (changed && history != null && plot.isShown()) {
             if (syncTrade()) showHistory(plot.selected < 0 ? -1 : plot.points.get(plot.selected).time, true);
-            else plot.select(plot.selected);
+            else {
+                if (StockFeed.isStock(id)) plot.updateScale();
+                plot.select(plot.selected);
+            }
         }
     }
 
@@ -264,7 +272,11 @@ public final class TrendActivity extends Activity {
                 if (!current(request) || (quote != null && !incoming.supersedes(quote))) return;
                 quote = incoming;
                 quoteStale = incoming.stale();
-                if (history != null && plot.isShown()) plot.select(plot.selected);
+                updateSource();
+                if (history != null && plot.isShown()) {
+                    plot.updateScale();
+                    plot.select(plot.selected);
+                }
             });
         }, provider -> runOnUiThread(() -> {
             if (!current(request)) return;
@@ -568,10 +580,19 @@ public final class TrendActivity extends Activity {
     }
 
     private void updateSource() {
-        source.setText(PersonalEquities.supports(this, id) ? PersonalEquities.SOURCE + " · USD · ET"
-                : YahooEquities.supports(id) ? (chartSource == null ? MarketData.source(id) : chartSource) + (StockFeed.isHK(id) ? " · HKD · HKT" : " · USD · ET")
-                        + " · " + IslandLanguage.text(this, "可能延迟")
-                : MarketData.isBinance(id) ? "Binance Futures" : "Hyperliquid");
+        stockHeadline = YahooEquities.headlineQuote(quote);
+        if (PersonalEquities.supports(this, id)) {
+            source.setText(PersonalEquities.SOURCE + " · USD · ET");
+        } else if (YahooEquities.supports(id)) {
+            String suffix = (StockFeed.isHK(id) ? " · HKD · HKT" : " · USD · ET")
+                    + " · " + IslandLanguage.text(this, "可能延迟");
+            source.setText(YahooEquities.sourceLabel(stockHeadline, chartSource, MarketData.source(id),
+                    IslandLanguage.text(this, "报价"), IslandLanguage.text(this, "K 线"), suffix));
+            // A slow or failed chart request should not blank a valid watchlist quote.
+            if (history == null) amount.setText(stockHeadline == null ? "" : stockHeadline.priceLabel(id));
+        } else {
+            source.setText(MarketData.isBinance(id) ? "Binance Futures" : "Hyperliquid");
+        }
     }
 
     private void chooseStudies() {
@@ -712,7 +733,6 @@ public final class TrendActivity extends Activity {
         range = next;
         chartSource = null;
         replaceHistory = false;
-        updateSource();
         reconnectingCandles = false;
         setDrawing(false);
         history = null;
@@ -731,6 +751,7 @@ public final class TrendActivity extends Activity {
         summary.setText(IslandLanguage.text(this, "正在加载走势…"));
         setCaptionDot(Color.TRANSPARENT);
         amount.setText("");
+        updateSource();
         dailyChange.setVisibility(View.GONE);
         progress.setVisibility(View.VISIBLE);
         retry.setVisibility(View.GONE);
@@ -887,12 +908,18 @@ public final class TrendActivity extends Activity {
         summary.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null);
     }
 
+    // A quote is a reference level. Never overwrite the OHLC of another provider.
+    private double referencePrice(MarketData.TrendPoint latest) {
+        return stockHeadline == null ? latest.close : stockHeadline.price;
+    }
+
     private void updateLiveQuote() {
         MarketData.TrendPoint latest = plot.points.get(plot.points.size() - 1);
         boolean live = latest.time > System.currentTimeMillis();
-        String price = format(latest.close);
+        double reference = referencePrice(latest);
+        String price = format(reference);
         if (!price.contentEquals(amount.getText())) amount.setText(price);
-        int color = DisplayOptions.changeColor(this, latest.close - latest.open, ui.dark, ui.ink);
+        int color = DisplayOptions.changeColor(this, reference - latest.open, ui.dark, ui.ink);
         if (liveColor != color) {
             liveColor = color;
             latestBadge.setBackground(ui.background(liveColor, 6, Color.TRANSPARENT));
@@ -913,6 +940,8 @@ public final class TrendActivity extends Activity {
             setCaptionDot(reconnecting ? 0xffdc912c : live ? ui.accent : ui.secondary);
             String caption = reconnecting
                     ? IslandLanguage.text(this, "正在重连")
+                    : stockHeadline != null ? IslandLanguage.text(this, stockHeadline.closed ? "最近收盘" : "最新成交价")
+                        + " · " + dates.format(new Date(stockHeadline.tradedAt))
                     : live ? IslandLanguage.text(this, "最新成交价")
                     : IslandLanguage.text(this, "最近收盘") + " · " + pointDate(latest.time);
             if (!caption.contentEquals(summary.getText())) summary.setText(caption);
@@ -1291,6 +1320,10 @@ public final class TrendActivity extends Activity {
                 min = latest.low;
                 max = latest.high;
             }
+            if (stockHeadline != null && axisAt(points.size() - 1) >= screenStart && axisAt(points.size() - 1) <= screenStart + screenSpan) {
+                min = Math.min(min, stockHeadline.price);
+                max = Math.max(max, stockHeadline.price);
+            }
             double pad = Math.max(max * .0001, (max - min) * .07);
             floor = Math.max(0, min - pad);
             ceiling = max + pad;
@@ -1405,7 +1438,7 @@ public final class TrendActivity extends Activity {
             MarketData.TrendPoint latest = points.get(points.size() - 1);
             float tip = xAt(latest, left(), right());
             float top = priceTop(), bottom = priceBottom();
-            float y = Math.max(ui.dp(17), Math.min(pricePaneBottom() - ui.dp(17), yAt(latest.close, top, bottom)));
+            float y = Math.max(ui.dp(17), Math.min(pricePaneBottom() - ui.dp(17), yAt(referencePrice(latest), top, bottom)));
             boolean show = tip >= left() && tip <= right();
             if (selected >= 0) {
                 float cursorY = Float.isNaN(cursorLevel) ? yAt(points.get(selected).close, top, bottom)
@@ -1415,7 +1448,7 @@ public final class TrendActivity extends Activity {
             latestBadge.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
             if (show) {
                 latestBadge.setTranslationY(y - ui.dp(17));
-                String label = new MarketData.Quote(latest.close, null, 0).amountLabel();
+                String label = new MarketData.Quote(referencePrice(latest), null, 0).amountLabel();
                 if (!label.contentEquals(latestPrice.getText())) {
                     latestPrice.setText(label);
                     latestPrice.setContentDescription(IslandLanguage.text(TrendActivity.this, "最新成交价") + " " + label);
@@ -1464,7 +1497,7 @@ public final class TrendActivity extends Activity {
             MarketData.TrendPoint latest = points.get(points.size() - 1);
             float tip = xAt(latest, left, right);
             if (tip >= left && tip <= right) {
-                float level = yAt(latest.close, top, bottom);
+                float level = yAt(referencePrice(latest), top, bottom);
                 paint.setColor(liveColor);
                 paint.setAlpha(190);
                 paint.setStrokeWidth(ui.dp(1));

@@ -236,7 +236,12 @@ final class MarketData {
 
         boolean supersedes(long received, long traded, String source, int priorDelay) {
             if (YahooEquities.publicSource(stockSource) && YahooEquities.publicSource(source)) {
-                return tradedAt > traded || (tradedAt == traded && receivedAt >= received);
+                // A slower fallback must not displace the primary feed for the same trade.
+                if (tradedAt != traded) return tradedAt > traded;
+                if (!stockSource.equals(source) && receivedAt - received < STALE_AFTER_MS) {
+                    return YahooEquities.SOURCE.equals(stockSource) && receivedAt >= received;
+                }
+                return receivedAt >= received;
             }
             if (!stockSource.equals(source) || delay != priorDelay) return receivedAt > received;
             return receivedAt >= received && tradedAt >= traded;

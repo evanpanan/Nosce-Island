@@ -67,6 +67,19 @@ final class YahooEquities {
         return SOURCE.equals(source) || AlternateEquities.SOURCE.equals(source);
     }
 
+    // Quotes and historical bars can come from different providers on restricted networks.
+    // Keep the watchlist price and attribution together, without rewriting another feed's OHLC.
+    static MarketData.Quote headlineQuote(MarketData.Quote quote) {
+        return quote != null && publicSource(quote.stockSource) && !quote.stale() ? quote : null;
+    }
+
+    static String sourceLabel(MarketData.Quote headline, String chartSource, String venue,
+                              String quoteTitle, String chartTitle, String suffix) {
+        if (headline == null) return (chartSource == null ? venue : chartSource) + suffix;
+        if (chartSource == null || chartSource.equals(headline.stockSource)) return headline.stockSource + suffix;
+        return quoteTitle + " " + headline.stockSource + suffix + "\n" + chartTitle + " " + chartSource;
+    }
+
     static String download(String url) throws IOException {
         boolean yahoo = url.startsWith("https://query1.finance.yahoo.com/");
         HttpsURLConnection conn = (HttpsURLConnection) new URL(url).openConnection();
