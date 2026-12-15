@@ -339,7 +339,8 @@ struct MarketTrendView: View {
             ProgressView(tr("正在加载走势…", "Loading trend…"))
                 .frame(maxWidth: .infinity, minHeight: 200, maxHeight: .infinity)
         case .complete(let history, let displayed):
-            let points = candlesticks ? history.filter { $0.candle != nil } : history
+            let points = candlesticks && history.contains(where: { $0.candle == nil })
+                ? history.filter { $0.candle != nil } : history
             if let first = points.first, let last = points.last, points.count >= (candlesticks ? 1 : 2) {
                 #if os(macOS) || os(iOS)
                 if candlesticks {
@@ -453,11 +454,7 @@ struct MarketTrendView: View {
 
         func mergeSnapshot(_ snapshot: [MarketTrendPoint]) {
             let previous = history
-            if history.isEmpty {
-                history = snapshot
-            } else {
-                for point in snapshot { history = MarketTrendPoint.merging(point, into: history) }
-            }
+            history = MarketTrendPoint.backfilling(history, preserving: snapshot)
             if history != previous {
                 publishHistory()
             } else if let latest = history.last, latest.candle != nil, latest.isOpen() {
@@ -625,6 +622,7 @@ struct MarketTrendView: View {
     private var trendLines: Binding<[CandleTrendLine]> {
         let key = item.id + "/" + displayedRange.rawValue
         return Binding {
+            guard !savedTrendLines.isEmpty else { return [] }
             let lines = try? JSONDecoder().decode([String: [CandleTrendLine]].self, from: savedTrendLines)
             return lines?[key] ?? []
         } set: { lines in

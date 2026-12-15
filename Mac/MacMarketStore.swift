@@ -2,6 +2,12 @@ import SwiftUI
 import AppKit
 import Network
 import ServiceManagement
+import Combine
+
+// Price ticks should invalidate quote surfaces without rebuilding the entire window.
+final class MacQuoteUpdates: ObservableObject {
+    let objectWillChange = ObservableObjectPublisher()
+}
 
 
 @MainActor final class MacMarketStore: ObservableObject {
@@ -10,7 +16,8 @@ import ServiceManagement
     }
     private var instrumentsByID: [String: Instrument] = [:]
     @Published private(set) var watchlist: MacWatchlist
-    @Published private(set) var quotes: [String: IslandQuote] = [:]
+    let priceUpdates = MacQuoteUpdates()
+    private(set) var quotes: [String: IslandQuote] = [:] { willSet { priceUpdates.objectWillChange.send() } }
     private var livePriceChanges: [String: Double] = [:]
     private var pendingQuotes: [String: IslandQuote] = [:]
     private var quoteUpdate: Task<Void, Never>?
@@ -19,10 +26,10 @@ import ServiceManagement
         let price: Double
         let change: Double?
     }
-    @Published private var chartTrade: ChartTrade?
+    private var chartTrade: ChartTrade? { willSet { priceUpdates.objectWillChange.send() } }
     private var chartTradeReceivedAt = Date.distantPast
     weak var chartWindow: NSWindow?
-    @Published private(set) var errors: [String: String] = [:]
+    private(set) var errors: [String: String] = [:] { willSet { priceUpdates.objectWillChange.send() } }
     @Published private(set) var catalogRevision = 0
     @Published private(set) var loadingCatalog = false
     @Published private(set) var catalogNotice: String?
@@ -30,14 +37,32 @@ import ServiceManagement
     @Published private(set) var isPro = false
     private var now = Date()
     @Published private var rotationSlot = 0
-    @Published var appearance = UserDefaults.standard.string(forKey: "mac.appearance") ?? "system" { didSet { persistPreferences() } }
-    @Published var redUp = UserDefaults.standard.bool(forKey: "mac.redUp") { didSet { persistPreferences() } }
-    @Published var rotate = UserDefaults.standard.bool(forKey: "mac.rotate") { didSet { persistPreferences() } }
-    @Published var floatingVisible = UserDefaults.standard.bool(forKey: "mac.floatingVisible") { didSet { persistPreferences(); panel?.update() } }
-    @Published var floatingPinned = UserDefaults.standard.object(forKey: "mac.floatingPinned") as? Bool ?? true { didSet { persistPreferences(); panel?.update() } }
-    @Published var floatingLocked = UserDefaults.standard.bool(forKey: "mac.floatingLocked") { didSet { persistPreferences(); panel?.update() } }
-    @Published var floatingOpacity = max(0.4, min(1, UserDefaults.standard.object(forKey: "mac.floatingOpacity") as? Double ?? 0.95)) { didSet { persistPreferences(); panel?.update() } }
-    @Published var loginEnabled = SMAppService.mainApp.status == .enabled
+    @Published var appearance = UserDefaults.standard.string(forKey: "mac.appearance") ?? "system" {
+        didSet { UserDefaults.standard.set(appearance, forKey: "mac.appearance") }
+    }
+    @Published var redUp = UserDefaults.standard.bool(forKey: "mac.redUp") {
+        didSet { UserDefaults.standard.set(redUp, forKey: "mac.redUp") }
+    }
+    @Published var rotate = UserDefaults.standard.bool(forKey: "mac.rotate") {
+        didSet { UserDefaults.standard.set(rotate, forKey: "mac.rotate") }
+    }
+    @Published var floatingVisible = UserDefaults.standard.bool(forKey: "mac.floatingVisible") {
+        didSet { UserDefaults.standard.set(floatingVisible, forKey: "mac.floatingVisible"); panel?.update() }
+    }
+    @Published var floatingPinned = UserDefaults.standard.object(forKey: "mac.floatingPinned") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(floatingPinned, forKey: "mac.floatingPinned"); panel?.update() }
+    }
+    @Published var floatingLocked = UserDefaults.standard.bool(forKey: "mac.floatingLocked") {
+        didSet { UserDefaults.standard.set(floatingLocked, forKey: "mac.floatingLocked"); panel?.update() }
+    }
+    @Published var floatingIsland = UserDefaults.standard.bool(forKey: "mac.floatingIsland") {
+        didSet { UserDefaults.standard.set(floatingIsland, forKey: "mac.floatingIsland"); panel?.update() }
+    }
+    @Published var floatingOpacity = max(0.4, min(1, UserDefaults.standard.object(forKey: "mac.floatingOpacity") as? Double ?? 0.95)) {
+        didSet { UserDefaults.standard.set(floatingOpacity, forKey: "mac.floatingOpacity"); panel?.updateOpacity() }
+    }
+    @Published private(set) var loginEnabled = false
+    @Published private(set) var loginApprovalRequired = false
     @Published var loginNotice: String?
     @Published var actionNotice: String?
     @Published private(set) var removal: WatchlistRemoval?
@@ -79,6 +104,9 @@ import ServiceManagement
             UserDefaults.standard.set(Array(hiddenFloating), forKey: "mac.hiddenFloating")
             panel?.update()
         }
+    }
+    var overlayTitle: String {
+        floatingIsland ? tr("灵动岛", "Dynamic Island") : tr("悬浮卡片", "Floating card")
     }
     var floatingItems: [Instrument] {
         watchlist.floatingIDs(isPro: isPro, excluding: hiddenFloating).map(instrument)
@@ -169,7 +197,7 @@ import ServiceManagement
                 let freshnessChanged = self.quotes.values.contains { $0.isStale(at: self.now) != $0.isStale(at: date) }
                 self.now = date
                 if rotationChanged { self.rotationSlot = slot }
-                else if freshnessChanged { self.objectWillChange.send() }
+                else if freshnessChanged { self.priceUpdates.objectWillChange.send() }
                 if self.isPro, self.expiry.map({ $0 <= date }) ?? true { self.applyExpiry(nil) }
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
@@ -204,13 +232,6 @@ import ServiceManagement
         expiry = date
         let next = expiry.map { $0 > Date() } ?? false
         if next != isPro { isPro = next; restartFeeds(); panel?.update() }
-    }
-    private func persistPreferences() {
-        let defaults = UserDefaults.standard
-        defaults.set(appearance, forKey: "mac.appearance"); defaults.set(redUp, forKey: "mac.redUp")
-        defaults.set(rotate, forKey: "mac.rotate"); defaults.set(floatingVisible, forKey: "mac.floatingVisible")
-        defaults.set(floatingPinned, forKey: "mac.floatingPinned"); defaults.set(floatingLocked, forKey: "mac.floatingLocked")
-        defaults.set(floatingOpacity, forKey: "mac.floatingOpacity")
     }
     func toggle(_ item: Instrument) {
         let index = watchlist.ids.firstIndex(of: item.id)
@@ -388,9 +409,8 @@ import ServiceManagement
         refreshLoginStatus()
     }
     func refreshLoginStatus() {
-        loginEnabled = SMAppService.mainApp.status == .enabled
-        if SMAppService.mainApp.status == .requiresApproval {
-            loginNotice = tr("请在系统设置中允许登录时启动。", "Allow launch at login in System Settings.")
-        }
+        let status = SMAppService.mainApp.status
+        if loginEnabled != (status == .enabled) { loginEnabled = status == .enabled }
+        if loginApprovalRequired != (status == .requiresApproval) { loginApprovalRequired = status == .requiresApproval }
     }
 }

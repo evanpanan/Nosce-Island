@@ -25,19 +25,8 @@ import AppKit
             }; CommandGroup(after: .windowArrangement) {
                 Button(tr("显示／隐藏悬浮卡片", "Toggle floating card")) { store.floatingVisible.toggle() }.keyboardShortcut("f", modifiers: [.command, .shift])
             } }
-        MenuBarExtra {
-            MacMenuView(store: store, showMain: showMain).environment(\.locale, locale)
-                .preferredColorScheme(store.colorScheme).task { startWatching() }
-        } label: {
-            // MenuBarExtra bridges a native title and icon, not an arbitrary HStack.
-            // Keep symbol and price in one Text so the price cannot be dropped.
-            Label {
-                Text(menuText).monospacedDigit().fixedSize()
-            } icon: {
-                Image(nsImage: menuIcon)
-            }.labelStyle(.titleAndIcon)
-                .accessibilityLabel(menuText + ", " + menuHealth.label).task { startWatching() }
-        }.menuBarExtraStyle(.window)
+        IslandMenuScene(store: store, prices: store.priceUpdates, locale: locale,
+                        showMain: showMain, startWatching: startWatching)
     }
 
     private var showMain: (MacRightTab) -> Void {
@@ -56,6 +45,33 @@ import AppKit
         store.openWatchlist = { showMain(.watchlist) }
         store.start()
         updates.start()
+    }
+
+}
+
+// Keep the native menu title live even when the main window is closed.
+private struct IslandMenuScene: Scene {
+    @ObservedObject var store: MacMarketStore
+    @ObservedObject var prices: MacQuoteUpdates
+    let locale: Locale
+    let showMain: (MacRightTab) -> Void
+    let startWatching: () -> Void
+
+    var body: some Scene {
+        let title = menuText
+        MenuBarExtra {
+            MacMenuView(store: store, showMain: showMain).environment(\.locale, locale)
+                .preferredColorScheme(store.colorScheme).task { startWatching() }
+        } label: {
+            // MenuBarExtra bridges a native title and icon, not an arbitrary HStack.
+            // Keep symbol and price in one Text so the price cannot be dropped.
+            Label {
+                Text(title).monospacedDigit().fixedSize()
+            } icon: {
+                Image(nsImage: menuIcon)
+            }.labelStyle(.titleAndIcon)
+                .accessibilityLabel(title + ", " + menuHealth.label).task { startWatching() }
+        }.menuBarExtraStyle(.window)
     }
 
     private var menuIcon: NSImage {
@@ -176,16 +192,70 @@ private struct MainWindowFrame: NSViewRepresentable {
 @MainActor final class FloatingPanelController: NSObject, NSWindowDelegate {
     private weak var store: MacMarketStore?
     private var panel: NSPanel?
+    private var island: NSPanel?
+    private var islandColumns = 0
     private var displayedRows = 0
     private let frameName = "NosceIslandCompactFloatingCard"
 
-    init(store: MacMarketStore) { self.store = store }
+    init(store: MacMarketStore) {
+        self.store = store
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(screenChanged),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    }
+
+    @objc private func screenChanged() {
+        if store?.floatingIsland == true { update() }
+    }
+
+    func updateOpacity() {
+        guard let store else { return }
+        let window = store.floatingIsland ? island : panel
+        window?.alphaValue = max(0.4, min(1, store.floatingOpacity))
+    }
+
+    private func showIsland(store: MacMarketStore, count: Int) {
+        guard let screen = island?.screen ?? store.chartWindow?.screen ?? NSScreen.main else { return }
+        var visible = screen.visibleFrame
+        visible.size.height = min(visible.maxY, screen.frame.maxY - screen.safeAreaInsets.top) - visible.minY
+        let layout = MacIslandLayout(count: count, visibleFrame: visible)
+        let window = island ?? NSPanel(contentRect: layout.frame, styleMask: [.borderless, .nonactivatingPanel],
+                                       backing: .buffered, defer: false)
+        if island == nil {
+            island = window
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.hasShadow = true
+            window.isMovable = false
+            window.hidesOnDeactivate = false
+            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        }
+        if islandColumns != layout.columns || window.contentView == nil {
+            let content = NSHostingView(rootView: MacIslandView(store: store, columns: layout.columns))
+            content.sizingOptions = []
+            window.contentView = content
+            islandColumns = layout.columns
+        }
+        if window.frame != layout.frame { window.setFrame(layout.frame, display: true) }
+        window.level = store.floatingPinned ? .floating : .normal
+        updateOpacity()
+        if !window.isVisible { window.orderFrontRegardless() }
+    }
 
     func update() {
         guard let store else { return }
-        if !store.floatingVisible { panel?.orderOut(nil); return }
         let count = store.floatingItems.count
-        guard count > 0 else { panel?.orderOut(nil); return }
+        if !store.floatingVisible || count == 0 || !store.floatingIsland {
+            island?.orderOut(nil)
+            island = nil
+            islandColumns = 0
+        }
+        guard store.floatingVisible, count > 0 else { panel?.orderOut(nil); return }
+        if store.floatingIsland {
+            panel?.orderOut(nil)
+            showIsland(store: store, count: count)
+            return
+        }
         if panel == nil {
             let window = MacFloatingPanel(contentRect: NSRect(x: 160, y: 220, width: MacFloatingView.width,
                                                               height: MacFloatingView.contentHeight(for: count)),
@@ -214,9 +284,9 @@ private struct MainWindowFrame: NSViewRepresentable {
         panel?.level = store.floatingPinned ? .floating : .normal
         panel?.isMovable = !store.floatingLocked
         panel?.isMovableByWindowBackground = !store.floatingLocked
-        panel?.alphaValue = max(0.4, min(1, store.floatingOpacity))
+        updateOpacity()
         // Do not activate the app or take keyboard focus from the user's current task.
-        panel?.orderFrontRegardless()
+        if panel?.isVisible == false { panel?.orderFrontRegardless() }
     }
 
     private func fitContents(of window: NSPanel, rows: Int, keepHeight: Bool, resetWidth: Bool = false, display: Bool) {

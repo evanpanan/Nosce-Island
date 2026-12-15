@@ -161,6 +161,36 @@ struct MacQuoteRow: View, Equatable {
 
 enum MacRightTab: Hashable { case watchlist, market, settings }
 
+private struct MacLiveQuotes<Content: View>: View {
+    @ObservedObject var updates: MacQuoteUpdates
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
+}
+
+// Ignore updates for other instruments. Keep the chart's own stream and UI state live.
+private struct MacTrendContent: View, Equatable {
+    let store: MacMarketStore
+    let item: Instrument
+    let redUp: Bool
+    let quote: IslandQuote?
+    let sidebarShown: Bool
+    @Binding var sidebarVisible: Bool
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.store === rhs.store && lhs.item == rhs.item && lhs.redUp == rhs.redUp &&
+            lhs.quote == rhs.quote && lhs.sidebarShown == rhs.sidebarShown
+    }
+
+    var body: some View {
+        MarketTrendView(item: item, plotHeight: nil, redUp: redUp, markQuote: quote,
+                        onStockQuote: store.acceptStockQuote, sidebarVisible: $sidebarVisible,
+                        onLatestTrade: { id, point in
+                            guard (store.trendInstrument?.id ?? store.activeIDs.first ?? store.primary.id) == id else { return }
+                            store.syncChartTrade(id: id, point: point)
+                        })
+    }
+}
+
 struct MacMainView: View {
     @ObservedObject var store: MacMarketStore
     @Binding var rightTab: MacRightTab
@@ -179,6 +209,7 @@ struct MacMainView: View {
     @State private var dropTarget: String?
     @State private var showMembership = false
     @State private var matches: [Instrument] = []
+    @State private var filterTask: Task<Void, Never>?
     @State private var showUpdateReminder = false
     private var displayedTrend: Instrument { store.trendInstrument ?? store.activeIDs.first.map(store.instrument) ?? store.primary }
     private var readyVersion: String? { updates.installing ? nil : updates.ready?.releaseVersion }
@@ -211,12 +242,10 @@ struct MacMainView: View {
                 }
             }
         }.tint(MarketPalette.accent)
-            .onAppear(perform: filterMarkets)
             .onChange(of: search) { _ in filterMarkets() }
             .onChange(of: market) { _ in filterMarkets() }
             .onChange(of: marketSort) { _ in filterMarkets() }
             .onChange(of: store.catalogRevision) { _ in filterMarkets() }
-            .task { await refreshRankings() }
             .task(id: readyVersion) {
                 showUpdateReminder = false
                 guard readyVersion != nil else { return }
@@ -229,14 +258,11 @@ struct MacMainView: View {
 
     private var trendPane: some View {
         let item = displayedTrend
-        return MarketTrendView(item: item, plotHeight: nil, redUp: store.redUp,
-                               markQuote: (item.id.hasPrefix("stock:") || store.health(for: item.id) == .current) ? store.quotes[item.id] : nil,
-                               onStockQuote: store.acceptStockQuote,
-                               sidebarVisible: $sidebarVisible,
-                               onLatestTrade: { id, point in
-                                   guard displayedTrend.id == id else { return }
-                                   store.syncChartTrade(id: id, point: point)
-                               })
+        return MacLiveQuotes(updates: store.priceUpdates) {
+            let available = item.id.hasPrefix("stock:") || store.health(for: item.id) == .current
+            MacTrendContent(store: store, item: item, redUp: store.redUp, quote: available ? store.quotes[item.id] : nil,
+                            sidebarShown: sidebarVisible, sidebarVisible: $sidebarVisible).equatable()
+        }
             .id(item.id)
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 9)
             .frame(maxHeight: .infinity, alignment: .topLeading)
@@ -307,28 +333,32 @@ struct MacMainView: View {
     }
 
     private var floatingCardToggle: some View {
-        Toggle(tr("悬浮卡片", "Floating card"), isOn: $store.floatingVisible)
+        Toggle(store.overlayTitle, isOn: $store.floatingVisible)
             .toggleStyle(.switch)
-            .help(tr("悬浮卡片", "Floating card"))
+            .help(store.overlayTitle)
     }
 
     @ViewBuilder private func watchPriceRow(_ item: Instrument) -> some View {
-        MacQuoteRow(store: store, item: item).equatable()
+        MacLiveQuotes(updates: store.priceUpdates) {
+            MacQuoteRow(store: store, item: item).equatable()
+                .help(item.typeLabel + " · " + (store.quotes[item.id]?.source ?? item.quoteSourceName))
+        }
     }
 
     private var watchlistPane: some View {
-        let breadth = store.watchlistBreadth
-        return VStack(spacing: 9) {
-            MarketBreadthHeader(total: store.activeIDs.count, rising: breadth.rising,
-                                 falling: breadth.falling, redUp: store.redUp)
-                .equatable().id(IslandLanguage.code)
-                .padding(.horizontal, 12)
+        VStack(spacing: 9) {
+            MacLiveQuotes(updates: store.priceUpdates) {
+                let breadth = store.watchlistBreadth
+                MarketBreadthHeader(total: store.activeIDs.count, rising: breadth.rising,
+                                    falling: breadth.falling, redUp: store.redUp)
+                    .equatable().id(IslandLanguage.code)
+                    .padding(.horizontal, 12)
+            }
             ScrollView {
                 LazyVStack(spacing: 3) {
                     ForEach(store.savedItems) { item in
                         watchPriceRow(item)
                         .modifier(QuoteSelection(selected: displayedTrend.id == item.id))
-                        .help(item.typeLabel + " · " + (store.quotes[item.id]?.source ?? item.quoteSourceName))
                         .onTapGesture { store.requestTrend(item) }
                         .accessibilityAction(named: Text(tr("查看走势", "View trend"))) { store.requestTrend(item) }
                         .padding(.top, showsInsertion(before: item.id) ? 10 : 0)
@@ -477,7 +507,10 @@ struct MacMainView: View {
                 marketRows.id(stockPage?.page)
                 stockPaging.padding(.horizontal, 16).padding(.vertical, 8)
             }
-        }.task { await refreshRankings() }
+        }
+        .onAppear(perform: filterMarkets)
+        .onDisappear { filterTask?.cancel() }
+        .task { await refreshRankings() }
         .task(id: market + marketSort.rawValue) { await loadPage() }
     }
 
@@ -524,19 +557,34 @@ struct MacMainView: View {
 
     private var searchingAll: Bool { market == "All" && !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private func filterMarkets() {
-        if stockMarket {
-            matches = StockRankingPage.matches(stockPage, catalog: store.catalog, market: market, query: search)
-            return
+        filterTask?.cancel()
+        guard sidebarVisible, rightTab == .market else { return }
+        // Snapshot the input before leaving the main actor. A newer query always wins.
+        let catalog = store.catalog
+        let page = stockPage
+        let sort = marketSort
+        filterTask = Task { @MainActor [market, search, rankings] in
+            let result = await Self.filtered(catalog, page: page, market: market, search: search,
+                                             rankings: rankings, sort: sort)
+            guard !Task.isCancelled else { return }
+            matches = result
         }
-        if searchingAll {
-            matches = USStockDirectory.bundled.matches(catalog: store.catalog, market: market, query: search)
-            return
+    }
+
+    private nonisolated static func filtered(_ catalog: [Instrument], page: StockRankingPage?, market: String,
+                                             search: String, rankings: MarketRankings, sort: MarketSort) async -> [Instrument] {
+        guard !Task.isCancelled else { return [] }
+        if market == "US" || market == "HK" {
+            return StockRankingPage.matches(page, catalog: catalog, market: market, query: search)
         }
-        guard rankings.hasValues(for: marketSort) else { matches = []; return }
-        let filtered = store.catalog.filter { item in
+        if market == "All", !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return USStockDirectory.bundled.matches(catalog: catalog, market: market, query: search)
+        }
+        guard rankings.hasValues(for: sort) else { return [] }
+        let filtered = catalog.filter { item in
             (market == "All" || item.market == market) && item.matchesMarketSearch(search)
         }
-        matches = rankings.ordered(filtered, by: marketSort)
+        return Task.isCancelled ? [] : rankings.ordered(filtered, by: sort)
     }
 }
 
@@ -551,12 +599,16 @@ struct MacMenuView: View {
                 Button {
                     store.requestTrend(item)
                     showMain(.watchlist)
-                } label: { MacQuoteRow(store: store, item: item, compact: true).equatable().contentShape(Rectangle()) }
+                } label: {
+                    MacLiveQuotes(updates: store.priceUpdates) {
+                        MacQuoteRow(store: store, item: item, compact: true).equatable().contentShape(Rectangle())
+                    }
+                }
                     .buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
             } } }
                 .frame(height: min(CGFloat(store.activeItems.count) * 76, 360))
             Divider()
-            Toggle(tr("悬浮卡片", "Floating card"), isOn: $store.floatingVisible)
+            Toggle(store.overlayTitle, isOn: $store.floatingVisible)
             HStack {
                 Button(tr("自选", "Watchlist")) { showMain(.watchlist) }
                 Button(tr("设置", "Settings")) { showMain(.settings) }
@@ -602,18 +654,20 @@ struct MacFloatingView: View {
                 }.help(tr("固定／移动位置", "Lock or move position"))
             }.buttonStyle(.borderless).frame(height: Self.headerHeight)
             Divider().frame(height: Self.dividerHeight)
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(store.floatingItems) { item in
-                        Button {
-                            store.requestTrend(item)
-                            store.openWatchlist?()
-                        } label: {
-                            quoteRow(item).contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
+            if store.floatingVisible && !store.floatingIsland {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(store.floatingItems) { item in
+                            Button {
+                                store.requestTrend(item)
+                                store.openWatchlist?()
+                            } label: {
+                                MacLiveQuotes(updates: store.priceUpdates) { quoteRow(item).contentShape(Rectangle()) }
+                            }.buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
+                        }
                     }
-                }
-            }.scrollIndicators(.hidden)
+                }.scrollIndicators(.hidden)
+            }
         }.padding(.horizontal, 10).padding(.top, Self.topPadding).padding(.bottom, Self.bottomPadding)
             .background(.ultraThinMaterial).preferredColorScheme(store.colorScheme).tint(MarketPalette.accent)
     }
@@ -675,6 +729,11 @@ struct MacSettingsView: View {
             }
             Section(tr("悬浮卡片", "Floating card")) {
                 Toggle(tr("显示卡片", "Show card"), isOn: $store.floatingVisible)
+                Toggle(isOn: $store.floatingIsland) {
+                    Text(tr("悬浮样式", "Overlay style"))
+                    Text(store.overlayTitle).font(.caption).foregroundStyle(.secondary)
+                }.toggleStyle(.switch)
+                    .help(tr("悬浮卡片", "Floating card") + " / " + tr("灵动岛", "Dynamic Island"))
                 if store.isPro || !store.hiddenFloating.isEmpty {
                     DisclosureGroup(tr("悬浮资产", "Floating assets")) {
                         Text(tr("按自选顺序显示前 8 个勾选资产。", "Shows the first 8 selected assets in watchlist order."))
@@ -692,7 +751,9 @@ struct MacSettingsView: View {
                     }
                 }
                 Toggle(tr("始终置顶", "Keep on top"), isOn: $store.floatingPinned)
-                Toggle(tr("固定位置", "Lock position"), isOn: $store.floatingLocked)
+                if !store.floatingIsland {
+                    Toggle(tr("固定位置", "Lock position"), isOn: $store.floatingLocked)
+                }
                 HStack(spacing: 8) {
                     Text(tr("不透明度", "Opacity"))
                     Slider(value: $store.floatingOpacity, in: 0.4...1)
@@ -705,17 +766,16 @@ struct MacSettingsView: View {
             Section(tr("启动", "Startup")) {
                 Toggle(tr("登录 Mac 时启动", "Launch at login"), isOn: Binding(get: { store.loginEnabled }, set: { store.setLogin($0) }))
                 if let notice = store.loginNotice { Text(notice).font(.caption).foregroundStyle(.secondary) }
-                if SMAppService.mainApp.status == .requiresApproval { Button(tr("打开系统设置", "Open System Settings")) { SMAppService.openSystemSettingsLoginItems() } }
-            }
-            Section {
-                Button { showFeedback = true } label: { Label(tr("意见反馈", "Feedback"), systemImage: "bubble.left") }
-            }
-            Section {
-                Button { NSApp.terminate(nil) } label: {
-                    Label(tr("退出 Nosce Island", "Quit Nosce Island"), systemImage: "power")
+                if store.loginApprovalRequired {
+                    Text(tr("请在系统设置中允许登录时启动。", "Allow launch at login in System Settings.")).font(.caption).foregroundStyle(.secondary)
+                    Button(tr("打开系统设置", "Open System Settings")) { SMAppService.openSystemSettingsLoginItems() }
                 }
             }
-            Section { Text("Nosce Island · Mac " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")).font(.caption).foregroundStyle(.secondary) }
+            Section(tr("关于", "About")) {
+                Button { showFeedback = true } label: { Label(tr("意见反馈", "Feedback"), systemImage: "bubble.left") }
+                Text("Nosce Island · Mac " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }.formStyle(.grouped).scrollContentBackground(.hidden).background(MarketPalette.paper)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .sheet(isPresented: $showFeedback) { NavigationStack { IslandFeedbackView() } }
@@ -833,5 +893,65 @@ struct MacUpdateControl: View {
             if let percent { Text(percent).font(.caption.monospacedDigit()).fixedSize() }
         }.tint(MarketPalette.accent)
             .accessibilityElement(children: .ignore).accessibilityLabel(detail).help(detail)
+    }
+}
+
+struct MacIslandView: View {
+    @ObservedObject var store: MacMarketStore
+    @AppStorage(IslandLanguage.preference) private var language = "system"
+    let columns: Int
+
+    var body: some View {
+        let _ = language
+        let items = store.floatingItems
+        VStack(spacing: 0) {
+            ForEach(0..<((items.count + columns - 1) / columns), id: \.self) { row in
+                HStack(spacing: 0) {
+                    ForEach(items.dropFirst(row * columns).prefix(columns)) { item in
+                        Button {
+                            store.requestTrend(item)
+                            store.openWatchlist?()
+                        } label: {
+                            MacLiveQuotes(updates: store.priceUpdates) { tile(item) }
+                        }.buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(MarketPalette.brandSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .environment(\.colorScheme, .dark)
+        .contextMenu {
+            Toggle(tr("始终置顶", "Keep on top"), isOn: $store.floatingPinned)
+            Button(tr("悬浮卡片", "Floating card")) { store.floatingIsland = false }
+            Button(tr("关闭悬浮卡片", "Close floating card")) { store.floatingVisible = false }
+        }
+    }
+
+    private func tile(_ item: Instrument) -> some View {
+        let quote = store.displayedQuote(for: item.id)
+        let health = store.health(for: item.id)
+        let price = quote?.formattedPrice ?? item.missingPrice
+        return HStack(spacing: 7) {
+            MacAssetLogo(item: item, size: 21)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.symbol).font(.system(size: 12, weight: .semibold))
+                if let status = quote?.delayLabel ?? (health == .current ? nil : health.label) {
+                    Text(status).font(.system(size: 10)).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(price).font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(store.livePriceColor(for: item.id))
+                if let quote, quote.change != nil {
+                    Text(quote.changeWithPeriod).font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(MarketPalette.price(quote.priceTone(redUp: store.redUp), darkSurface: true))
+                }
+            }.monospacedDigit().layoutPriority(1)
+        }
+        .lineLimit(1).minimumScaleFactor(0.72).padding(.horizontal, 12)
+        .frame(maxWidth: 212).frame(height: MacIslandLayout.rowHeight)
+        .contentShape(Rectangle()).help([item.symbol, price, health.label, quote?.lastReceivedLabel].compactMap { $0 }.joined(separator: " · "))
     }
 }

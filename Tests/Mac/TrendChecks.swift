@@ -101,6 +101,10 @@ struct Instrument {
         let restoredHistory = MarketTrendPoint.backfilling(withOpen, preserving: [liveTick, next])
         precondition(restoredHistory == revised + [next])
         precondition(MarketTrendPoint.backfilling(withOpen, preserving: [next]) == withOpen + [next])
+        precondition(MarketTrendPoint.backfilling([withOpen[1], open, next],
+                                                  preserving: [withOpen[0], withOpen[2], liveTick]) == restoredHistory)
+        precondition(MarketTrendPoint.backfilling([], preserving: revised) == revised)
+        precondition(MarketTrendPoint.backfilling(revised, preserving: []) == revised)
         let binanceTick = Data("""
         {"stream":"ethusdt@kline_15m","data":{"e":"kline","k":{"s":"ETHUSDT","i":"15m","T":\(now+60_000),
           "o":"11","h":"12","l":"10","c":"11.5","v":"3","x":false}}}

@@ -28,3 +28,21 @@ final class MacFloatingPanel: NSPanel {
         return proposed
     }
 }
+
+/// The island has its own frame so it cannot overwrite the movable card's saved position.
+struct MacIslandLayout {
+    static let rowHeight: CGFloat = 44
+    let columns: Int
+    let frame: NSRect
+
+    init(count: Int, visibleFrame: NSRect) {
+        let width = max(1, visibleFrame.width - 24)
+        let capacity = max(1, min(4, Int(width / 188)))
+        let items = max(1, count)
+        let rows = (items + capacity - 1) / capacity
+        columns = (items + rows - 1) / rows
+        let size = NSSize(width: min(width, CGFloat(columns) * 212), height: CGFloat(rows) * Self.rowHeight)
+        frame = NSRect(x: floor(visibleFrame.midX - size.width / 2), y: visibleFrame.maxY - size.height - 6,
+                       width: size.width, height: size.height)
+    }
+}

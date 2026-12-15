@@ -97,8 +97,21 @@ struct MarketTrendPoint: Identifiable, Equatable {
 
     // Preserve candles received while a slower history request was in flight.
     static func backfilling(_ snapshot: [Self], preserving live: [Self]) -> [Self] {
-        var result = snapshot
-        for point in live { result = merging(point, into: result) }
+        // Both inputs are sorted by close time. Copy each candle at most once.
+        guard !snapshot.isEmpty else { return live }
+        guard !live.isEmpty else { return snapshot }
+        var result: [Self] = []
+        result.reserveCapacity(max(snapshot.count, live.count))
+        var index = 0
+        for point in live {
+            while index < snapshot.count && snapshot[index].time < point.time {
+                result.append(snapshot[index])
+                index += 1
+            }
+            if index < snapshot.count && snapshot[index].time == point.time { index += 1 }
+            result.append(point)
+        }
+        result.append(contentsOf: snapshot[index...])
         return result
     }
 

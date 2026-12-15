@@ -5,6 +5,18 @@ import AppKit
 struct FloatingPanelChecks {
     static func main() {
         _ = NSApplication.shared
+        for width in [640, 1024, 1920] {
+            let visible = NSRect(x: -width, y: 100, width: width, height: 640)
+            for count in 1...8 {
+                let layout = MacIslandLayout(count: count, visibleFrame: visible)
+                precondition(visible.contains(layout.frame))
+                precondition(abs(layout.frame.midX - visible.midX) < 1 && layout.frame.maxY == visible.maxY - 6)
+                precondition((1...4).contains(layout.columns))
+                let rows = (count + layout.columns - 1) / layout.columns
+                precondition(layout.frame.height == CGFloat(rows) * MacIslandLayout.rowHeight)
+            }
+        }
+
         let panel = MacFloatingPanel(
             contentRect: NSRect(x: 160, y: 220, width: 252, height: 69),
             styleMask: [.titled, .closable, .resizable, .nonactivatingPanel],
