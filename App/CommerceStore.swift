@@ -188,12 +188,23 @@ struct IslandBenefitStatus: Decodable, Equatable {
     let deviceLimit: Int
     let accounts: [Account]
     let accessUntil: Double?
+    var invitationState: String? = nil
 }
 
 enum IslandBenefitCopy {
+    static func invitationMessage(_ state: String?) -> String? {
+        switch state {
+        case "pending": return tr("邀请码已保存。请在「设置 → 高级权益」用 Telegram 登录，完成邀请。",
+                                  "Code saved. Sign in with Telegram in Settings → Premium access to complete the invitation.")
+        case "accepted": return tr("邀请成功，好友的设备已解锁。", "Invitation confirmed. Your friend’s device is unlocked.")
+        case "rejected": return tr("邀请码无效或本机不符合条件。", "Invalid code or this installation is not eligible.")
+        default: return nil
+        }
+    }
+
     static var eligibility: String {
-        tr("登录后邀请 1 位好友安装并打开 Island，本机永久免费。Nosce Pro / Plus 登录后，账号永久享有最多 4 台设备的高级权益。",
-           "Sign in and invite one friend to install and open Island for lifetime access on this device. Sign in with Nosce Pro or Plus for lifetime access on up to four devices.")
+        tr("邀请 1 位新好友用 Telegram 首次登录 Island，本机永久解锁。Nosce Pro / Plus 登录后，最多 4 台设备永久解锁。",
+           "Invite a friend to sign in to Island for the first time with Telegram to unlock this device for life. Nosce Pro / Plus includes lifetime access on up to four devices after sign-in.")
     }
 
     static var settingsGuide: String {
@@ -323,7 +334,7 @@ struct IslandBenefitSection: View {
                 Divider()
                 invitationEntry
             }
-            if let notice {
+            if let notice = notice ?? IslandBenefitCopy.invitationMessage(status?.invitationState) {
                 Text(notice).font(.callout).foregroundStyle(MarketPalette.muted)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
@@ -360,7 +371,7 @@ struct IslandBenefitSection: View {
             }
             if !switching {
                 VStack(alignment: .leading, spacing: 9) {
-                    Label(tr("邀请 1 位好友安装并打开 Island，本机永久解锁。", "Invite one friend to install and open Island for lifetime access on this device."), systemImage: "person.badge.plus")
+                    Label(tr("邀请 1 位新好友用 Telegram 首次登录 Island，本机永久解锁。", "Invite a friend to sign in to Island for the first time with Telegram to unlock this device for life."), systemImage: "person.badge.plus")
                     Label(tr("Nosce Pro / Plus 登录后，最多 4 台设备永久可用。", "Sign in with Nosce Pro or Plus for lifetime access on up to 4 devices."), systemImage: "desktopcomputer")
                 }
                 .font(.callout).foregroundStyle(MarketPalette.muted)
@@ -391,7 +402,7 @@ struct IslandBenefitSection: View {
                 }.buttonStyle(.plain)
             }
             if showField || enteringCode {
-                Text(tr("无需登录，首次打开后 24 小时内可填写。", "Enter within 24 hours of first launch. No sign-in required."))
+                Text(tr("首次打开后 24 小时内填码并用 Telegram 登录。每个新账号和设备只能接受一次邀请。", "Enter the code and sign in with Telegram within 24 hours of first launch. One invitation per new account and device."))
                     .font(.caption).foregroundStyle(MarketPalette.muted).fixedSize(horizontal: false, vertical: true)
                 #if os(iOS)
                 let layout = AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
@@ -463,7 +474,7 @@ struct IslandBenefitSection: View {
 
             if !account.active, let code = account.inviteCode,
                let link = URL(string: "https://island.nosce.xyz/invite?invite=" + code) {
-                Text(tr("邀请 1 位好友安装并打开 Island，本机永久解锁。其他设备需分别邀请。", "Invite one friend to install and open Island. Each device needs its own invitation."))
+                Text(tr("邀请 1 位新好友用 Telegram 首次登录 Island，本机永久解锁。其他设备需分别邀请。", "Invite a friend to sign in to Island for the first time with Telegram to unlock this device for life. Each device needs its own invitation."))
                     .fixedSize(horizontal: false, vertical: true)
                 accountRow {
                     Text(code).font(.headline.monospaced()).textSelection(.enabled)
@@ -591,7 +602,7 @@ struct IslandBenefitSection: View {
                 let result = try await commerce.api.finishNosceLink()
                 guard expires == deadline else { return }
                 commerce.applyDeviceAccess(result)
-                notice = nil
+                notice = IslandBenefitCopy.invitationMessage(result.invitationState)
                 endLogin()
                 return
             } catch {
@@ -644,8 +655,8 @@ extension CommerceStore {
         let invalid = tr("邀请码无效或本机不符合条件。", "Invalid code or this installation is not eligible.")
         guard code.count == 12, code.allSatisfy({ $0.isHexDigit }) else { return invalid }
         do {
-            try await api.registerOpen(code: code)
-            return tr("邀请成功，好友的设备已解锁。", "Invitation confirmed. Your friend’s device is unlocked.")
+            let state = try await api.registerOpen(code: code)
+            return IslandBenefitCopy.invitationMessage(state) ?? IslandBenefitCopy.serviceUnavailable
         } catch ServiceError.unavailable(let code) where [400,409,422].contains(code) {
             return invalid
         } catch { return IslandBenefitCopy.serviceUnavailable }

@@ -2,6 +2,7 @@ import Foundation
 import Security
 #if os(macOS)
 import LocalAuthentication
+import IOKit
 #endif
 import CryptoKit
 import Combine
@@ -429,9 +430,35 @@ struct MacIslandSession {
         guard code == 200 else { throw ServiceError.unavailable(code) }
         return data
     }
-    func registerOpen(code: String? = nil) async throws {
-        let body = try JSONEncoder().encode(code.map { ["code": $0] } ?? [:])
-        _ = try await deviceRequest("/open", method: "POST", body: body)
+    // Only send an Island-specific digest when linking or accepting an invitation.
+    private func referralHash() async throws -> String {
+        #if os(macOS)
+        let entry = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+        guard entry != IO_OBJECT_NULL else { throw ServiceError.configuration }
+        defer { IOObjectRelease(entry) }
+        guard let identifier = IORegistryEntryCreateCFProperty(entry, "IOPlatformUUID" as CFString,
+            kCFAllocatorDefault, 0)?.takeRetainedValue() as? String, !identifier.isEmpty else {
+            throw ServiceError.configuration
+        }
+        #else
+        // The installation key is already device-only and survives ordinary reinstalls.
+        let identifier = try await secrets.existingOrSave(
+            SymmetricKey(size: .bits256).withUnsafeBytes { Data($0).map { String(format: "%02x", $0) }.joined() },
+            service: service, account: deviceAccount)
+        #endif
+        return SHA256.hash(data: Data(("nosce-island/referral/v1/" + identifier).utf8))
+            .map { String(format: "%02x", $0) }.joined()
+    }
+
+    @discardableResult
+    func registerOpen(code: String? = nil) async throws -> String? {
+        var payload = [String: String]()
+        if let code {
+            payload = ["code": code, "deviceHash": try await referralHash()]
+        }
+        let data = try await deviceRequest("/open", method: "POST", body: JSONEncoder().encode(payload))
+        struct Receipt: Decodable { let invitationState: String? }
+        return try JSONDecoder().decode(Receipt.self, from: data).invitationState
     }
 
     func benefits() async throws -> IslandBenefitStatus {
@@ -442,7 +469,9 @@ struct MacIslandSession {
         return try JSONDecoder().decode(IslandBenefitStatus.self, from: await deviceRequest())
     }
     func startNosceLink(label: String, qr: Bool) async throws -> IslandBenefitLogin {
-        let body = try JSONEncoder().encode(["label": label, "mode": qr ? "qr" : "telegram"])
+        var payload = ["label": label, "mode": qr ? "qr" : "telegram"]
+        payload["deviceHash"] = try? await referralHash()
+        let body = try JSONEncoder().encode(payload)
         let data = try await deviceRequest("/start", method: "POST", body: body)
         return try JSONDecoder().decode(IslandBenefitLogin.self, from: data)
     }
