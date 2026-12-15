@@ -12,10 +12,10 @@
   <meta property="og:image" content="https://island.nosce.xyz/site-assets/island-touch.png">
   <link rel="icon" href="/site-assets/mark.svg?v=3">
   <link rel="stylesheet" href="/site-assets/site.css?v=38">
-  <link rel="stylesheet" href="/site-assets/invite.css?v=3">
+  <link rel="stylesheet" href="/site-assets/invite.css?v=4">
   <script src="/site-assets/site-language.js?v=3" defer></script>
   <script src="/site-assets/qr.min.js?v=1" defer></script>
-  <script src="/site-assets/invite.js?v=3" defer></script>
+  <script src="/site-assets/invite.js?v=4" defer></script>
 </head>
 <body class="invitation">
   <header class="invite-nav">
@@ -80,7 +80,8 @@
         </div>
         <div class="ticket-body">
           <div id="compose">
-            <p data-host>En el dispositivo que quieras desbloquear, inicia sesión en Island con Telegram y copia tu código o enlace en Ajustes → Acceso prémium.</p>
+            <p data-host id="manual-hint">¿Has iniciado sesión en Nosce? Tu tarjeta aparece automáticamente. También puedes pegar el código de Ajustes → Acceso premium en Island.</p>
+            <p id="confirmed-hint" hidden>Tu amigo ha confirmado la invitación. Inicia sesión en Island con la misma cuenta para ver tus beneficios.</p>
             <p data-guest hidden>Pega el código o enlace de tu amigo.</p>
             <form id="invite-form" novalidate>
               <label for="entry">Código o enlace de invitación</label>
@@ -97,6 +98,11 @@
             <a class="text-link" id="to-host" href="/es/invite" data-guest hidden>Invitar a un amigo</a>
           </div>
           <div id="share-card" hidden>
+            <div id="targets" hidden>
+              <span id="target-label">Dispositivo a desbloquear</span>
+              <div id="devices" role="group" aria-labelledby="target-label"></div>
+            </div>
+            <p id="reserved" hidden>Inicia sesión en Island con la misma cuenta. El próximo dispositivo que necesite una invitación usará este código.</p>
             <button type="button" id="preview" aria-label="Ampliar invitación" aria-haspopup="dialog">
               <canvas id="qr" role="img" aria-label="Código QR de invitación"></canvas>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
@@ -143,8 +149,8 @@
     <section class="guide" data-host>
       <h2>Cómo obtener acceso prémium</h2>
       <ol>
-        <li><h3>Inicia sesión en Island</h3><p>Ve a Ajustes → Acceso prémium e inicia sesión con Telegram.</p></li>
-        <li><h3>Comparte tu invitación</h3><p>Comparte tu enlace desde Island o crea una tarjeta aquí.</p></li>
+        <li><h3>Inicia sesión en Nosce</h3><p>Inicia sesión en Nosce en este navegador o usa Telegram en Island desde Ajustes → Acceso premium.</p></li>
+        <li><h3>Comparte tu invitación</h3><p>Copia tu enlace o guarda tu tarjeta aquí. Si tienes varios dispositivos, elige primero el que quieres desbloquear.</p></li>
         <li><h3>Acceso de por vida en este dispositivo</h3><p>Actualiza tus beneficios en Ajustes cuando tu amigo inicie sesión por primera vez mediante tu invitación.</p></li>
       </ol>
     </section>
@@ -152,7 +158,7 @@
       <h2>Preguntas frecuentes</h2>
       <div>
         <details><summary>¿Cuándo se confirma la invitación?</summary><p>Tu amigo debe usar tu enlace o código e iniciar sesión con Telegram en las 24 horas tras abrir Island por primera vez. Una cuenta de Nosce existente también sirve si es su primer acceso a Island.</p><p>Solo se admite una invitación por cuenta de Telegram y dispositivo. No cuentan las invitaciones a uno mismo, las reinstalaciones ni los cambios de cuenta. Solo recibe la recompensa quien invita.</p></details>
-        <details><summary>¿Puedo cambiar de dispositivo?</summary><p>La recompensa se vincula a la cuenta e instalación de origen. Cada dispositivo requiere su propia invitación. Es posible que debas volver a invitar tras reinstalar o borrar los datos.</p></details>
+        <details><summary>¿Puedo cambiar de dispositivo?</summary><p>Cada invitación desbloquea un dispositivo. Si no hay ninguno vinculado, el código se reserva para el siguiente dispositivo de la misma cuenta que lo necesite. Los demás requieren otra invitación.</p></details>
         <details><summary>¿Necesito invitar si tengo Nosce Pro o Plus?</summary><p>Inicia sesión por Telegram en los ajustes de Island con Nosce Pro o Plus activo. Mantendrás el acceso prémium en hasta 4 dispositivos incluso si caduca la membresía.</p></details>
         <details><summary>¿Qué incluye el acceso prémium?</summary><p>Activa ventanas flotantes con varios activos, rotación en la barra de menús y widgets medianos y grandes. Las cotizaciones básicas y los favoritos no requieren iniciar sesión.</p></details>
       </div>

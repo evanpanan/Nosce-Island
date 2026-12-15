@@ -65,6 +65,7 @@ jobs:
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
       - run: node Tests/Web/responsive-layout.cjs
+      - run: node Tests/Web/personal-invites.cjs
 
   macos:
     runs-on: macos-26

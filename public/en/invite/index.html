@@ -12,10 +12,10 @@
   <meta property="og:image" content="https://island.nosce.xyz/site-assets/island-touch.png">
   <link rel="icon" href="/site-assets/mark.svg?v=3">
   <link rel="stylesheet" href="/site-assets/site.css?v=38">
-  <link rel="stylesheet" href="/site-assets/invite.css?v=3">
+  <link rel="stylesheet" href="/site-assets/invite.css?v=4">
   <script src="/site-assets/site-language.js?v=3" defer></script>
   <script src="/site-assets/qr.min.js?v=1" defer></script>
-  <script src="/site-assets/invite.js?v=3" defer></script>
+  <script src="/site-assets/invite.js?v=4" defer></script>
 </head>
 <body class="invitation">
   <header class="invite-nav">
@@ -80,7 +80,8 @@
         </div>
         <div class="ticket-body">
           <div id="compose">
-            <p data-host>On the device you want to unlock, sign in to Island with Telegram. Copy your code or link from Settings → Premium access.</p>
+            <p data-host id="manual-hint">Signed in to Nosce? Your card appears automatically. You can also paste a code from Island’s Settings → Premium access.</p>
+            <p id="confirmed-hint" hidden>Your friend confirmed the invitation. Sign in to Island with the same account to see your benefits.</p>
             <p data-guest hidden>Paste the invitation code or link from your friend.</p>
             <form id="invite-form" novalidate>
               <label for="entry">Invitation code or link</label>
@@ -97,6 +98,11 @@
             <a class="text-link" id="to-host" href="/en/invite" data-guest hidden>Invite a friend</a>
           </div>
           <div id="share-card" hidden>
+            <div id="targets" hidden>
+              <span id="target-label">Device to unlock</span>
+              <div id="devices" role="group" aria-labelledby="target-label"></div>
+            </div>
+            <p id="reserved" hidden>Sign in to Island with the same account. The next device that needs an invitation will use this code.</p>
             <button type="button" id="preview" aria-label="Enlarge invitation" aria-haspopup="dialog">
               <canvas id="qr" role="img" aria-label="Invitation QR code"></canvas>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
@@ -143,8 +149,8 @@
     <section class="guide" data-host>
       <h2>How to unlock premium access</h2>
       <ol>
-        <li><h3>Sign in to Island</h3><p>Go to Settings → Premium access and sign in with Telegram.</p></li>
-        <li><h3>Share your invitation</h3><p>Share your link directly from Island or make an invitation card here.</p></li>
+        <li><h3>Sign in to Nosce</h3><p>Sign in to Nosce in this browser, or use Telegram in Island under Settings → Premium access.</p></li>
+        <li><h3>Share your invitation</h3><p>Copy your link or save your card here. If you have multiple devices, first choose the one to unlock.</p></li>
         <li><h3>Unlock this device for life</h3><p>Refresh your access in Settings after your friend first signs in through your invitation.</p></li>
       </ol>
     </section>
@@ -152,7 +158,7 @@
       <h2>FAQ</h2>
       <div>
         <details><summary>When does an invitation count?</summary><p>Within 24 hours of first opening Island, your friend must use your link or code and sign in with Telegram. Existing Nosce users qualify if this is their first Island sign-in.</p><p>Each Telegram account and each device can accept one invitation. Self-invites, reinstalls and account switches do not count. Only the inviter earns the reward.</p></details>
-        <details><summary>Can I switch devices?</summary><p>The reward is tied to the inviting account and installation. Other devices need separate invitations. Reinstalling or clearing data may require a new invitation.</p></details>
+        <details><summary>Can I switch devices?</summary><p>Each invitation unlocks one selected device. If none is linked, your code is reserved for the next device that needs one on the same account. Other devices require separate invitations.</p></details>
         <details><summary>Do Nosce Pro or Plus members need to invite anyone?</summary><p>Sign in via Telegram in Island settings while your Nosce Pro or Plus membership is active. Your account keeps premium access on up to 4 devices even after membership expires.</p></details>
         <details><summary>What does premium include?</summary><p>Unlock multi-asset overlays, menu bar rotation, and medium and large widgets. Basic quotes and watchlists work without signing in.</p></details>
       </div>

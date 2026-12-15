@@ -12,6 +12,9 @@
   const valid = value => /^[a-f0-9]{12}$/i.test(value || '');
   const link = code => origin + '/invite?invite=' + code;
   let guest = false;
+  let lookup;
+  let automatic = false;
+  let selectedCode = null;
 
   // The illustration can be replayed without disturbing the form or the QR code.
   function replay(flightOnly = false) {
@@ -214,7 +217,83 @@
     else field.focus({preventScroll:true});
   }
 
+  function resetCard() {
+    lookup?.abort();
+    lookup = null;
+    if (automatic) {
+      automatic = false;
+      field.value = '';
+      byId('devices').replaceChildren();
+      byId('targets').hidden = byId('reserved').hidden = byId('confirmed-hint').hidden = true;
+      byId('manual-hint').hidden = false;
+      byId('share-url').value = '';
+      byId('qr').width = 0;
+      byId('poster-image').removeAttribute('src');
+      show('host', null, {animate:false});
+    }
+  }
+
+  function showPersonalCard(items) {
+    const devices = byId('devices');
+    const choose = code => {
+      selectedCode = field.value = code;
+      show('host', code, {animate:false});
+      [...devices.children].forEach((button, i) => {
+        if (button.tagName === 'BUTTON') button.setAttribute('aria-pressed', items[i].code === code);
+      });
+    };
+    const counters = new Map();
+    for (const {label, code} of items) {
+      if (!label) continue;
+      const number = (counters.get(label) || 0) + 1;
+      counters.set(label, number);
+      const button = document.createElement(items.length > 1 ? 'button' : 'span');
+      button.textContent = items.filter(item => item.label === label).length > 1 ? label + ' ' + number : label;
+      if (items.length > 1) {
+        button.type = 'button';
+        button.addEventListener('click', () => choose(code));
+      }
+      devices.append(button);
+    }
+    byId('targets').hidden = !devices.childElementCount;
+    byId('reserved').hidden = Boolean(devices.childElementCount);
+    choose(items.find(item => item.code === selectedCode)?.code || items[0].code);
+  }
+
+  async function loadPersonalCard() {
+    if (location.origin !== origin || guest || document.hidden || field.value || byId('compose').hidden) return;
+    lookup?.abort();
+    const controller = lookup = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 6000);
+    try {
+      const response = await fetch('https://www.nosce.xyz/api/island/invitations', {
+        method:'POST', credentials:'include', cache:'no-store', redirect:'error',
+        referrerPolicy:'no-referrer', signal:controller.signal
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      if (controller.signal.aborted || guest || field.value || byId('compose').hidden) return;
+      if (data.confirmed) {
+        automatic = true;
+        byId('manual-hint').hidden = true;
+        byId('confirmed-hint').hidden = false;
+      } else if (Array.isArray(data.invitations) && data.invitations.length &&
+          data.invitations.every(item => typeof item?.code === 'string' && valid(item.code)
+            && [null,'Mac','iOS','Android'].includes(item.label))) {
+        automatic = true;
+        showPersonalCard(data.invitations);
+      }
+    } catch {
+      // A missing session or an unreachable main site never blocks manual sharing.
+    } finally {
+      clearTimeout(timeout);
+      if (lookup === controller) lookup = null;
+    }
+  }
+
   function route(search, animate = true) {
+    resetCard();
+    field.value = '';
     const params = new URLSearchParams(search);
     const code = params.get('invite');
     const invalid = params.has('invite') && !valid(code);
@@ -227,6 +306,7 @@
     document.querySelectorAll('.site-languages a[hreflang]').forEach(a => { a.search = params; });
     show(params.has('join') || code ? 'guest' : 'host', valid(code) ? code.toLowerCase() : null,
       {animate, invalid:params.has('invalid')});
+    if (!guest) loadPersonalCard();
   }
 
   function navigate(search) {
@@ -234,13 +314,30 @@
     route(search);
   }
   window.addEventListener('popstate', () => route(location.search));
-  field.addEventListener('input', () => updateEntry());
+  // Keep the user's own code out of history, storage and guest URLs. Recheck the
+  // main-site session on return, including browser back/forward cache restores.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) resetCard();
+    else loadPersonalCard();
+  });
+  window.addEventListener('pagehide', resetCard);
+  window.addEventListener('pageshow', event => { if (event.persisted) loadPersonalCard(); });
+  field.addEventListener('input', () => {
+    lookup?.abort();
+    if (automatic) {
+      automatic = false;
+      byId('manual-hint').hidden = false;
+      byId('confirmed-hint').hidden = true;
+    }
+    updateEntry();
+  });
   byId('clear').addEventListener('click', () => {
     field.value = '';
     updateEntry();
     field.focus();
   });
   byId('paste').addEventListener('click', async () => {
+    lookup?.abort();
     try {
       const text = await navigator.clipboard.readText();
       if (field.value || byId('compose').hidden) return;
@@ -267,6 +364,7 @@
     navigate('');
   });
   byId('edit').addEventListener('click', () => {
+    resetCard();
     show('host');
     field.select();
   });

@@ -12,10 +12,10 @@
   <meta property="og:image" content="https://island.nosce.xyz/site-assets/island-touch.png">
   <link rel="icon" href="/site-assets/mark.svg?v=3">
   <link rel="stylesheet" href="/site-assets/site.css?v=38">
-  <link rel="stylesheet" href="/site-assets/invite.css?v=3">
+  <link rel="stylesheet" href="/site-assets/invite.css?v=4">
   <script src="/site-assets/site-language.js?v=3" defer></script>
   <script src="/site-assets/qr.min.js?v=1" defer></script>
-  <script src="/site-assets/invite.js?v=3" defer></script>
+  <script src="/site-assets/invite.js?v=4" defer></script>
 </head>
 <body class="invitation">
   <header class="invite-nav">
@@ -80,7 +80,8 @@
         </div>
         <div class="ticket-body">
           <div id="compose">
-            <p data-host>이용할 기기에서 Telegram으로 Island에 로그인한 뒤 설정 → 프리미엄에서 초대 코드 또는 링크를 복사하세요.</p>
+            <p data-host id="manual-hint">Nosce에 로그인하면 초대장이 자동으로 표시됩니다. Island의 설정 → 프리미엄에서 복사한 코드를 붙여넣어도 됩니다.</p>
+            <p id="confirmed-hint" hidden>친구가 초대를 확인했습니다. 같은 계정으로 Island에 로그인하여 혜택을 확인하세요.</p>
             <p data-guest hidden>친구가 보낸 초대 코드나 링크를 붙여 넣으세요.</p>
             <form id="invite-form" novalidate>
               <label for="entry">초대 코드 또는 링크</label>
@@ -97,6 +98,11 @@
             <a class="text-link" id="to-host" href="/ko/invite" data-guest hidden>친구 초대</a>
           </div>
           <div id="share-card" hidden>
+            <div id="targets" hidden>
+              <span id="target-label">잠금 해제할 기기</span>
+              <div id="devices" role="group" aria-labelledby="target-label"></div>
+            </div>
+            <p id="reserved" hidden>같은 계정으로 Island에 로그인하면 다음에 초대 코드가 필요한 기기에 이 코드가 적용됩니다.</p>
             <button type="button" id="preview" aria-label="초대장 확대" aria-haspopup="dialog">
               <canvas id="qr" role="img" aria-label="초대 QR 코드"></canvas>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
@@ -143,8 +149,8 @@
     <section class="guide" data-host>
       <h2>프리미엄 이용 방법</h2>
       <ol>
-        <li><h3>Island 로그인</h3><p>설정 → 프리미엄에서 Telegram으로 로그인하세요.</p></li>
-        <li><h3>초대 공유</h3><p>앱에서 초대 링크를 공유하거나 여기서 초대장을 만드세요.</p></li>
+        <li><h3>Nosce 로그인</h3><p>이 브라우저에서 Nosce에 로그인하거나 Island 설정 → 프리미엄에서 Telegram으로 로그인하세요.</p></li>
+        <li><h3>초대 공유</h3><p>여기서 링크를 복사하거나 초대장을 저장하세요. 기기가 여러 대라면 먼저 잠금 해제할 기기를 선택하세요.</p></li>
         <li><h3>이 기기에서 평생 이용</h3><p>친구가 초대를 통해 처음 로그인하면 설정에서 혜택을 새로 고치세요.</p></li>
       </ol>
     </section>
@@ -152,7 +158,7 @@
       <h2>자주 묻는 질문</h2>
       <div>
         <details><summary>언제 초대가 완료되나요?</summary><p>친구가 Island를 처음 실행한 후 24시간 안에 링크나 코드를 사용하고 Telegram으로 로그인해야 합니다. 기존 Nosce 사용자도 Island 첫 로그인이면 가능합니다.</p><p>Telegram 계정과 기기당 한 번만 초대를 받을 수 있습니다. 본인 초대, 재설치, 계정 전환은 인정되지 않습니다. 보상은 초대한 사람에게 지급됩니다.</p></details>
-        <details><summary>다른 기기에서도 사용할 수 있나요?</summary><p>혜택은 초대한 계정과 설치에 연결됩니다. 다른 기기에서는 별도로 초대해야 하며 재설치 또는 데이터 삭제 후에도 다시 초대해야 할 수 있어요.</p></details>
+        <details><summary>다른 기기에서도 사용할 수 있나요?</summary><p>초대마다 선택한 기기 한 대만 잠금 해제됩니다. 연결된 기기가 없으면 같은 계정에서 다음에 코드가 필요한 기기에 적용됩니다. 기기마다 별도 초대가 필요합니다.</p></details>
         <details><summary>Nosce Pro / Plus 회원도 초대해야 하나요?</summary><p>Nosce Pro 또는 Plus 기간 중 Island 설정에서 Telegram으로 로그인하세요. 멤버십이 만료되어도 최대 4대에서 평생 사용할 수 있어요.</p></details>
         <details><summary>프리미엄에는 무엇이 포함되나요?</summary><p>여러 자산 플로팅 창, 메뉴 막대 순환 표시, 중형 및 대형 위젯을 이용할 수 있어요. 기본 시세와 관심 목록은 로그인 없이 사용할 수 있어요.</p></details>
       </div>

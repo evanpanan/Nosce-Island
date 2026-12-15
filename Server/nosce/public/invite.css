@@ -65,6 +65,12 @@
 #invalid { color:var(--red); font-size:14px; margin-top:6px; }
 #share-card { text-align:center; }
 #share-card p { margin:10px 0 16px; }
+#targets, #share-card #reserved { margin:0 0 20px; font-size:13px; color:var(--muted); }
+#targets { display:flex; align-items:center; justify-content:center; gap:8px 12px; flex-wrap:wrap; }
+#devices { display:flex; flex-wrap:wrap; gap:5px; justify-content:center; }
+#devices :is(button,span) { padding:6px 12px; border-radius:9px; font-weight:600; font-size:14px; }
+#devices button { background:var(--paper); color:var(--muted); transition:background .18s; }
+#devices :is(span,button[aria-pressed=true],button:hover) { color:var(--action); background:#def7ee; }
 #share-url { font-size:13px; text-overflow:ellipsis; }
 #preview { position:relative; width:164px; border-radius:16px; box-shadow:0 0 0 1px var(--line); transition:box-shadow .2s; cursor:zoom-in; }
 #qr { display:block; width:100%; height:auto; image-rendering:pixelated; border-radius:inherit; }

@@ -12,10 +12,10 @@
   <meta property="og:image" content="https://island.nosce.xyz/site-assets/island-touch.png">
   <link rel="icon" href="/site-assets/mark.svg?v=3">
   <link rel="stylesheet" href="/site-assets/site.css?v=38">
-  <link rel="stylesheet" href="/site-assets/invite.css?v=3">
+  <link rel="stylesheet" href="/site-assets/invite.css?v=4">
   <script src="/site-assets/site-language.js?v=3" defer></script>
   <script src="/site-assets/qr.min.js?v=1" defer></script>
-  <script src="/site-assets/invite.js?v=3" defer></script>
+  <script src="/site-assets/invite.js?v=4" defer></script>
 </head>
 <body class="invitation">
   <header class="invite-nav">
@@ -80,7 +80,8 @@
         </div>
         <div class="ticket-body">
           <div id="compose">
-            <p data-host>在想要解锁的设备上，用 Telegram 登录 Island。前往「设置 → 高级权益」，复制邀请码或邀请链接。</p>
+            <p data-host id="manual-hint">已登录 Nosce？邀请卡会自动生成。也可以粘贴 Island「设置 → 高级权益」里的邀请码。</p>
+            <p id="confirmed-hint" hidden>好友已确认邀请。请用同一账号登录 Island 查看权益。</p>
             <p data-guest hidden>请粘贴好友发来的邀请码或链接。</p>
             <form id="invite-form" novalidate>
               <label for="entry">邀请码或邀请链接</label>
@@ -97,6 +98,11 @@
             <a class="text-link" id="to-host" href="/zh/invite" data-guest hidden>邀请好友</a>
           </div>
           <div id="share-card" hidden>
+            <div id="targets" hidden>
+              <span id="target-label">解锁设备</span>
+              <div id="devices" role="group" aria-labelledby="target-label"></div>
+            </div>
+            <p id="reserved" hidden>用同一账号登录 Island，下一台需要邀请码的设备将使用此码。</p>
             <button type="button" id="preview" aria-label="放大邀请卡" aria-haspopup="dialog">
               <canvas id="qr" role="img" aria-label="邀请二维码"></canvas>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
@@ -143,8 +149,8 @@
     <section class="guide" data-host>
       <h2>如何解锁高级权益？</h2>
       <ol>
-        <li><h3>登录 Island</h3><p>打开「设置 → 高级权益」，用 Telegram 登录。</p></li>
-        <li><h3>分享专属邀请</h3><p>直接分享应用内的邀请链接，或在这里生成邀请卡。</p></li>
+        <li><h3>登录 Nosce</h3><p>在同一浏览器登录 Nosce，或在 Island「设置 → 高级权益」用 Telegram 登录。</p></li>
+        <li><h3>分享专属邀请</h3><p>在这里复制专属链接或保存邀请卡。有多台设备时，先选择要解锁的设备。</p></li>
         <li><h3>本机永久解锁</h3><p>好友通过邀请首次登录 Island 后，在设置里刷新权益。</p></li>
       </ol>
     </section>
@@ -152,7 +158,7 @@
       <h2>常见问题</h2>
       <div>
         <details><summary>怎样才算邀请成功？</summary><p>好友首次打开 Island 后 24 小时内，通过邀请链接或邀请码关联邀请，并用 Telegram 登录。已有 Nosce 账号、首次登录 Island 的好友也算。</p><p>每个 Telegram 账号、每台设备只能接受一次邀请。不能邀请自己，重装或切换账号不会重复计入。奖励归邀请人。</p></details>
-        <details><summary>换设备后还能使用吗？</summary><p>邀请奖励绑定发起邀请的账号和本机安装。其他设备需分别邀请，重装或清除数据后也可能需要重新邀请。</p></details>
+        <details><summary>换设备后还能使用吗？</summary><p>每次邀请只解锁所选设备。还没绑定设备时，网页邀请码会留给同一账号下一台需要邀请码的设备。其他设备需分别邀请。</p></details>
         <details><summary>Nosce Pro / Plus 也需要邀请吗？</summary><p>用 Nosce Pro 或 Plus 账号在 Island 设置中通过 Telegram 登录，即可永久解锁最多 4 台设备。会员到期后仍可使用。</p></details>
         <details><summary>高级权益包含什么？</summary><p>解锁多资产悬浮窗、菜单栏轮播和中、大号桌面小组件。基础行情和自选无需登录。</p></details>
       </div>

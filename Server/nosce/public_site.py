@@ -30,6 +30,10 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' 
        "connect-src 'self' https://api.hyperliquid.xyz wss://api.hyperliquid.xyz; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 
 
+INVITE_CSP = CSP.replace("https://api.hyperliquid.xyz wss://api.hyperliquid.xyz",
+                         "https://www.nosce.xyz/api/island/invitations")
+
+
 def public_url(value):
     """Ignore invalid environment defaults as well as malformed stored links."""
     if not isinstance(value, str) or not value or len(value) > 1000:
@@ -51,7 +55,7 @@ def mount_public_site(app, settings):
         async def show():
             if invite:
                 return HTMLResponse(render_invite(locale, ANDROID_RELEASE, mac_release()), headers={
-                    'Content-Security-Policy': CSP, 'Referrer-Policy': 'no-referrer',
+                    'Content-Security-Policy': INVITE_CSP, 'Referrer-Policy': 'no-referrer',
                 })
             return HTMLResponse(render_home(locale), headers={
                 'Content-Security-Policy': CSP, 'Referrer-Policy': 'strict-origin-when-cross-origin',

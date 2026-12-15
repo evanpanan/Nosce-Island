@@ -12,10 +12,10 @@
   <meta property="og:image" content="https://island.nosce.xyz/site-assets/island-touch.png">
   <link rel="icon" href="/site-assets/mark.svg?v=3">
   <link rel="stylesheet" href="/site-assets/site.css?v=38">
-  <link rel="stylesheet" href="/site-assets/invite.css?v=3">
+  <link rel="stylesheet" href="/site-assets/invite.css?v=4">
   <script src="/site-assets/site-language.js?v=3" defer></script>
   <script src="/site-assets/qr.min.js?v=1" defer></script>
-  <script src="/site-assets/invite.js?v=3" defer></script>
+  <script src="/site-assets/invite.js?v=4" defer></script>
 </head>
 <body class="invitation">
   <header class="invite-nav">
@@ -80,7 +80,8 @@
         </div>
         <div class="ticket-body">
           <div id="compose">
-            <p data-host>Sur l’appareil à débloquer, connectez-vous à Island via Telegram. Copiez le code ou le lien dans Réglages → Accès premium.</p>
+            <p data-host id="manual-hint">Déjà connecté à Nosce ? Votre carte apparaît automatiquement. Vous pouvez aussi coller le code disponible dans Réglages → Accès premium dans Island.</p>
+            <p id="confirmed-hint" hidden>Votre ami a confirmé l’invitation. Connectez-vous à Island avec le même compte pour voir vos avantages.</p>
             <p data-guest hidden>Collez le code ou le lien envoyé par votre ami.</p>
             <form id="invite-form" novalidate>
               <label for="entry">Code ou lien d’invitation</label>
@@ -97,6 +98,11 @@
             <a class="text-link" id="to-host" href="/fr/invite" data-guest hidden>Inviter un ami</a>
           </div>
           <div id="share-card" hidden>
+            <div id="targets" hidden>
+              <span id="target-label">Appareil à débloquer</span>
+              <div id="devices" role="group" aria-labelledby="target-label"></div>
+            </div>
+            <p id="reserved" hidden>Connectez-vous à Island avec le même compte. Le prochain appareil nécessitant une invitation utilisera ce code.</p>
             <button type="button" id="preview" aria-label="Agrandir l’invitation" aria-haspopup="dialog">
               <canvas id="qr" role="img" aria-label="Code QR d’invitation"></canvas>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
@@ -143,8 +149,8 @@
     <section class="guide" data-host>
       <h2>Comment débloquer l’accès premium ?</h2>
       <ol>
-        <li><h3>Connexion à Island</h3><p>Dans Réglages → Accès premium, connectez-vous via Telegram.</p></li>
-        <li><h3>Partage de l’invitation</h3><p>Partagez le lien depuis Island ou créez une carte ici.</p></li>
+        <li><h3>Connexion à Nosce</h3><p>Connectez-vous à Nosce dans ce navigateur ou via Telegram dans Island, sous Réglages → Accès premium.</p></li>
+        <li><h3>Partage de l’invitation</h3><p>Copiez votre lien ou enregistrez votre carte ici. Si vous avez plusieurs appareils, sélectionnez d’abord celui à débloquer.</p></li>
         <li><h3>Accès à vie sur cet appareil</h3><p>Actualisez vos droits dans Réglages après la première connexion de votre ami via votre invitation.</p></li>
       </ol>
     </section>
@@ -152,7 +158,7 @@
       <h2>FAQ</h2>
       <div>
         <details><summary>Quand une invitation est-elle validée ?</summary><p>Dans les 24 h après la première ouverture, votre ami doit utiliser le lien ou le code et se connecter via Telegram. Un compte Nosce existant convient pour une première connexion à Island.</p><p>Une seule invitation par compte Telegram et par appareil. Les auto-invitations, réinstallations et changements de compte ne comptent pas. Seul le parrain reçoit la récompense.</p></details>
-        <details><summary>Puis-je changer d’appareil ?</summary><p>La récompense est liée au compte et à l’installation d’origine. Chaque appareil nécessite sa propre invitation. Une réinstallation ou un effacement des données peut en nécessiter une nouvelle.</p></details>
+        <details><summary>Puis-je changer d’appareil ?</summary><p>Chaque invitation débloque un appareil. Si aucun n’est associé, le code est réservé au prochain appareil du même compte qui en aura besoin. Les autres nécessitent une invitation distincte.</p></details>
         <details><summary>Faut-il inviter un ami avec Nosce Pro ou Plus ?</summary><p>Dans les réglages d’Island, connectez-vous via Telegram avec un abonnement Nosce Pro ou Plus actif. L’accès reste valable sur 4 appareils maximum même après expiration.</p></details>
         <details><summary>Que comprend l’accès premium ?</summary><p>Suivez plusieurs actifs en fenêtre flottante, faites défiler les cours dans la barre des menus et utilisez les widgets moyens et grands. Cours et favoris restent accessibles sans connexion.</p></details>
       </div>
