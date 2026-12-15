@@ -76,8 +76,8 @@ final class YahooEquities {
     static String sourceLabel(MarketData.Quote headline, String chartSource, String venue,
                               String quoteTitle, String chartTitle, String suffix) {
         if (headline == null) return (chartSource == null ? venue : chartSource) + suffix;
-        if (chartSource == null || chartSource.equals(headline.stockSource)) return headline.stockSource + suffix;
-        return quoteTitle + " " + headline.stockSource + suffix + "\n" + chartTitle + " " + chartSource;
+        String quoteLine = quoteTitle + " " + headline.stockSource + suffix;
+        return chartSource == null ? quoteLine : quoteLine + "\n" + chartTitle + " " + chartSource;
     }
 
     static String download(String url) throws IOException {

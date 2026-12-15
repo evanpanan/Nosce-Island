@@ -44,7 +44,11 @@ public final class EquityFeedChecks {
         String dual = YahooEquities.sourceLabel(quote, "Sina Finance", "NASDAQ", "Quote", "Candles", " · USD");
         check(dual.equals("Quote Tencent Finance · USD\nCandles Sina Finance"));
         check(YahooEquities.sourceLabel(quote, "Eastmoney", "HKEX", "报价", "K 线", "").equals("报价 Tencent Finance\nK 线 Eastmoney"));
-        check(YahooEquities.sourceLabel(quote, quote.stockSource, "NASDAQ", "Quote", "Candles", "").equals("Tencent Finance"));
+        String same = YahooEquities.sourceLabel(quote, quote.stockSource, "NASDAQ", "Quote", "Candles", " · USD");
+        String loading = YahooEquities.sourceLabel(quote, null, "NASDAQ", "Quote", "Candles", " · USD");
+        check(loading.equals("Quote Tencent Finance · USD"));
+        check(same.equals(loading + "\nCandles Tencent Finance"));
+        check(dual.startsWith(loading + "\n"));
         check(YahooEquities.sourceLabel(null, "Sina Finance", "NASDAQ", "Quote", "Candles", "").equals("Sina Finance"));
         check(YahooEquities.sourceLabel(null, null, "NASDAQ", "Quote", "Candles", "").equals("NASDAQ"));
         check(YahooEquities.headlineQuote(new MarketData.Quote(200, null, null, 1, 1, 0, false, YahooEquities.SOURCE)) == null);
