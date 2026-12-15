@@ -1,5 +1,6 @@
 from dataclasses import replace
 from hashlib import sha256
+from types import SimpleNamespace
 import re
 from fastapi.testclient import TestClient
 from nosce.main import create_app
@@ -161,3 +162,22 @@ def test_cdn_website_build_never_opens_database(tmp_path):
         assert data['zip_sha256'] == published['zip_sha256']
     assert not (root / 'public/site-assets/admin.html').exists()
     assert not (root / 'public/site-assets/config.py').exists()
+
+
+def test_serverless_downloads_avoid_db_even_when_configured(tmp_path, monkeypatch):
+    settings = replace(cfg(tmp_path), database='postgresql://offline.invalid/island', serverless=True,
+                       privacy_url='https://example.org/privacy', terms_url='javascript:invalid')
+    store = Store(':memory:', settings.token_key)
+    app = create_app(settings, injected_store=store)
+
+    def unavailable(*args, **kwargs):
+        raise AssertionError('downloads must not query the database')
+
+    monkeypatch.setattr(store, 'db', SimpleNamespace(request_session=unavailable, close=store.db.close))
+    monkeypatch.setattr(store, 'get_cache', unavailable)
+    with TestClient(app) as client:
+        response = client.get('/api/public/downloads')
+        assert response.status_code == 200
+        assert response.json() == dict(mac=mac_release(), ios=None,
+                                       android='https://island.nosce.xyz' + android_release()['path'],
+                                       privacy='https://example.org/privacy', terms=None)

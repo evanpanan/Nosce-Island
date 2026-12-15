@@ -106,6 +106,10 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
                     '/api/public/market-rankings', '/api/public/candles', '/chart/'}
     public_pages.update(f'/{code}/{page}' for code in LANGUAGES for page in ('', 'chart/'))
 
+    # Serverless downloads ship with the CDN build and must work during DB outages.
+    if settings.serverless:
+        public_pages.add('/api/public/downloads')
+
     @asynccontextmanager
     async def request_database(path,metrics):
         # Public HTML, configuration and liveness require no database round trip.
@@ -126,7 +130,7 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
             # Reverse proxy also enforces a body limit for chunked transfers.
         try:
             async with request_database(request.url.path,metrics):
-                configured=request.url.path.startswith(('/api/public/downloads','/readyz','/v1/catalog','/v1/quotes','/v1/widget','/v1/sessions','/v1/me','/v1/app-store','/v1/purchases','/admin/api/overview','/admin/api/services'))
+                configured=request.url.path not in public_pages and request.url.path.startswith(('/api/public/downloads','/readyz','/v1/catalog','/v1/quotes','/v1/widget','/v1/sessions','/v1/me','/v1/app-store','/v1/purchases','/admin/api/overview','/admin/api/services'))
                 with runtime.bind() if configured else nullcontext():
                     if settings.serverless and request.url.path.startswith(("/readyz","/v1/catalog","/v1/sessions")):
                         load_snapshot()

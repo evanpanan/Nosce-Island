@@ -103,10 +103,13 @@ def mount_public_site(app, settings):
     @app.get('/api/public/downloads', include_in_schema=False)
     async def downloads():
         # Never serialize Settings or operator configuration to a public visitor.
+        android = public_url(settings.android_download_url)
+        if settings.serverless and ANDROID_RELEASE:
+            android = 'https://island.nosce.xyz' + ANDROID_RELEASE['path']
         return {
             'mac': mac_release(),
             'ios': public_url(settings.ios_download_url),
-            'android': public_url(settings.android_download_url),
+            'android': android,
             'privacy': public_url(settings.privacy_url),
             'terms': public_url(settings.terms_url),
         }
