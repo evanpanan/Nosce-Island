@@ -3,10 +3,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from fastapi import HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
+from .public_candles import mount_candles
 from .market_rankings import mount_market_rankings
 from .plans import plan_catalog
 from .public_release import android_release, mac_release
-from .website_languages import LANGUAGES, SOURCE_LANGUAGE, render_home, render_invite
+from .website_languages import LANGUAGES, SOURCE_LANGUAGE, render_home, render_invite, render_chart
 
 PUBLIC = Path(__file__).with_name('public')
 ASSETS = {'site.css': 'text/css', 'site.js': 'text/javascript', 'site-language.js': 'text/javascript', 'hero-texture.js': 'text/javascript', 'market-feed.js': 'text/javascript', 'mark.svg': 'image/svg+xml'}
@@ -17,6 +18,7 @@ ASSETS.update({'upgrade.css': 'text/css', 'upgrade.js': 'text/javascript',
 ASSETS.update({'island-touch.png': 'image/png', 'island-tide.svg': 'image/svg+xml'})
 ASSETS.update({'invite.css': 'text/css', 'invite.js': 'text/javascript',
                'invite-art.svg': 'image/svg+xml', 'qr.min.js': 'text/javascript'})
+ASSETS.update({'chart.css': 'text/css', 'chart.js': 'text/javascript'})
 ASSETS['mac-release.json'] = 'application/json'
 for published in ('0.1.0-beta.1', '0.1.0-beta.4', '0.1.0-beta.14', '0.1.0-beta.15', '0.1.0-beta.16', '0.1.0-beta.18',
                   '0.1.0-beta.20', '0.1.0-beta.21', '0.1.0-beta.22', '0.1.0-beta.23', '0.1.0-beta.24', '0.1.0-beta.25',
@@ -51,6 +53,17 @@ def public_url(value):
 
 def mount_public_site(app, settings):
     mount_market_rankings(app)
+    mount_candles(app)
+
+    def chart(locale):
+        async def show():
+            return HTMLResponse(render_chart(locale), headers={'Content-Security-Policy': CSP})
+        return show
+
+    app.add_api_route('/chart/', chart(SOURCE_LANGUAGE), include_in_schema=False)
+    for code in LANGUAGES:
+        app.add_api_route(f'/{code}/chart/', chart(code), include_in_schema=False)
+
     def website(locale, invite=False):
         async def show():
             if invite:

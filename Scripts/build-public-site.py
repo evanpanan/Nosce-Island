@@ -37,6 +37,9 @@ android_name = Path(android['path']).name
 shutil.copyfile(SOURCE / android_name, assets / android_name)
 (assets / 'android-release.json').write_text(json.dumps(android, ensure_ascii=False) + '\n')
 for code in ('', *website_languages.LANGUAGES):
+    folder = OUTPUT / code / 'chart'
+    folder.mkdir(exist_ok=True)
+    (folder / 'index.html').write_text(website_languages.render_chart(code or website_languages.SOURCE_LANGUAGE), encoding='utf-8')
     folder = OUTPUT / code / 'invite'
     folder.mkdir(exist_ok=True)
     page = website_languages.render_invite(code or website_languages.SOURCE_LANGUAGE, android, release)

@@ -103,7 +103,8 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
         return await request_validation_exception_handler(request,exc)
 
     public_pages = {'/', '/admin', '/healthz', '/admin/api/config', '/api/public/plans', '/api/public/benefits',
-                    '/api/public/market-rankings'} | {f'/{code}/' for code in LANGUAGES}
+                    '/api/public/market-rankings', '/api/public/candles', '/chart/'}
+    public_pages.update(f'/{code}/{page}' for code in LANGUAGES for page in ('', 'chart/'))
 
     @asynccontextmanager
     async def request_database(path,metrics):
@@ -135,7 +136,8 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
                                   headers={"Retry-After": "30"})
         result.headers['Server-Timing']='app;dur=%.1f, db_connect;dur=%.1f, db;dur=%.1f, queries;desc="%s"'%(
             (time.perf_counter()-started)*1000,metrics.get('connect_ms',0),metrics.get('query_ms',0),metrics.get('queries',0))
-        if not request.url.path.startswith('/site-assets/'):
+        if not request.url.path.startswith('/site-assets/') and not (
+                request.url.path == '/api/public/candles' and result.status_code == 200):
             result.headers["Cache-Control"] = "no-store"
         result.headers["X-Content-Type-Options"] = "nosniff"
         return result

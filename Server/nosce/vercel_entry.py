@@ -12,6 +12,8 @@ if not missing:
     app=create_app(replace(Settings.from_env(),serverless=True),run_workers=False)
 else:
     app=FastAPI(docs_url=None,redoc_url=None)
+    from .public_candles import mount_candles
+    mount_candles(app)
     @app.get("/")
     async def home():return RedirectResponse("/admin")
     @app.get("/admin",response_class=HTMLResponse)

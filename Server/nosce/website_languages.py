@@ -109,7 +109,7 @@ def render_home(code):
     output = ''.join(renderer.parts)
     script_messages = set(SCRIPT_MESSAGES.findall((PUBLIC / 'site.js').read_text(encoding='utf-8')))
     localized = {message: messages[message] for message in sorted(script_messages)} if code != SOURCE_LANGUAGE else {}
-    return (output.replace('<html lang="zh-CN">', f'<html lang="{locale}">', 1)
+    return (output.replace('href="/chart/"', f'href="/{code}/chart/"').replace('<html lang="zh-CN">', f'<html lang="{locale}">', 1)
             .replace('<!-- SITE_LANGUAGE_MENU -->', language_menu(code, messages['语言']))
             .replace('<!-- SITE_LOCALIZED_METADATA -->', language_links(code))
             .replace('href="/invite"', f'href="/{code}/invite"')
@@ -131,3 +131,15 @@ def render_invite(code, android, mac):
             .replace('<!-- INVITE_ART -->', (PUBLIC / 'invite-art.svg').read_text(encoding='utf-8').strip())
             .replace('ANDROID_URL', escape(android['path']) if android else f'/{code}/#download')
             .replace('MAC_URL', escape(mac['url']) if mac else f'/{code}/#download'))
+
+@lru_cache(maxsize=len(LANGUAGES))
+def render_chart(code):
+    messages = catalog()[code]
+    renderer = LocalizedHTML(messages)
+    renderer.feed((PUBLIC / 'chart.html').read_text(encoding='utf-8'))
+    renderer.close()
+    return (''.join(renderer.parts)
+            .replace('<html lang="zh-CN">', f'<html lang="{LANGUAGES[code][0]}">')
+            .replace('<!-- SITE_LANGUAGE_MENU -->', language_menu(code, messages['语言'], 'chart/'))
+            .replace('href="/"', f'href="/{code}/"')
+            .replace('href="/#download"', f'href="/{code}/#download"'))

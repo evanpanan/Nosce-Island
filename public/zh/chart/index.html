@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>行情图表 · Nosce Island</title>
+<link rel="icon" href="/site-assets/mark.svg?v=3">
+<link rel="stylesheet" href="/site-assets/site.css?v=39">
+<link rel="stylesheet" href="/site-assets/chart.css?v=1">
+<script defer src="/site-assets/site-language.js?v=3"></script>
+<script defer src="/site-assets/chart.js?v=1"></script>
+</head>
+<body class="charts">
+<header class="mast">
+  <a class="brand" href="/zh/"><img src="/site-assets/mark.svg?v=3" width="32" height="32" alt="">Nosce Island</a>
+  <a class="get" href="/zh/#download">下载 Island</a>
+  <button id="theme" aria-label="切换明暗主题" title="切换明暗主题"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/></svg></button>
+  <details class="site-languages"><summary aria-label="语言 · 简体中文"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><ellipse cx="12" cy="12" rx="4" ry="9"/></svg></summary><ul aria-label="语言"><li><a href="/en/chart/" lang="en-US" hreflang="en-US">English</a></li><li><a href="/zh/chart/" lang="zh-CN" hreflang="zh-CN" aria-current="page">简体中文</a></li><li><a href="/fr/chart/" lang="fr-FR" hreflang="fr-FR">Français</a></li><li><a href="/ko/chart/" lang="ko-KR" hreflang="ko-KR">한국어</a></li><li><a href="/es/chart/" lang="es-ES" hreflang="es-ES">Español</a></li></ul></details>
+</header>
+<main class="desk">
+<aside>
+  <div class="group" id="markets" aria-label="市场">
+    <button data-market="crypto">加密合约</button><button data-market="us">美股</button><button data-market="hk">港股</button>
+  </div>
+  <form id="lookup" role="search">
+    <input id="ticker" aria-label="输入资产代码" autocomplete="off" spellcheck="false" maxlength="16">
+    <button aria-label="搜索" title="搜索"><svg width="18" height="18" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></svg></button>
+  </form>
+  <div id="symbols"></div>
+</aside>
+<article>
+  <header class="quote">
+    <div><h1 id="instrument">BTC</h1><div class="byline"><span id="provider"></span><span id="delayed" hidden>可能延迟</span></div></div>
+    <div class="number"><strong id="price">—</strong><span id="currency"></span><div class="byline" id="stamp"></div></div>
+  </header>
+  <div class="controls">
+    <div class="group" id="periods" aria-label="周期">
+      <button data-interval="15m">15m</button><button data-interval="1h">1H</button><button data-interval="4h">4H</button><button data-interval="1d">1D</button><button data-interval="1w">1W</button>
+    </div>
+    <div class="instruments">
+      <button data-study="MA">MA</button><button data-study="BOLL">BOLL</button><button data-study="VOL">VOL</button><button data-study="MACD">MACD</button>
+      <button id="draw" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24"><circle cx="5" cy="19" r="3"/><circle cx="19" cy="5" r="3"/><path d="m7 17 10-10"/></svg>画线</button>
+      <button id="delete" hidden>删除</button>
+    </div>
+    <div class="group zoom">
+      <button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">+</button>
+      <button id="reset" aria-label="重置图表" title="重置图表"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6"/></svg></button>
+    </div>
+  </div>
+  <div class="ohlc"><time id="at">—</time><span>O <b>—</b></span><span>H <b>—</b></span><span>L <b>—</b></span><span>C <b>—</b></span></div>
+  <div class="plot">
+    <canvas tabindex="0" aria-label="K 线图"></canvas>
+    <div class="message" role="status"><span id="pending">正在加载走势…</span><span id="unavailable" hidden>暂时没有行情，请检查代码或稍后重试。</span><button id="retry" hidden>重试</button></div>
+  </div>
+  <footer><span id="feed"><i></i><span id="stream" hidden>实时更新</span><span id="poll" hidden>定时更新</span><span id="stale" hidden>更新中断，已保留上次数据</span></span><span id="help">拖动平移，滚轮或双指缩放</span><span id="lineHelp" hidden>依次选择两个端点，点选线段可删除。</span></footer>
+</article>
+</main>
+</body>
+</html>

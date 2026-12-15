@@ -798,3 +798,7 @@
 .mac-screen.compact-menu-demo .mac-menu-panel:not([hidden]) ~ .mac-float:not([hidden]) {
   visibility: hidden;
 }
+.nav-chart { display:inline-flex; gap:5px; align-items:center; justify-content:center; color:var(--green); font-size:14px; font-weight:650; min-height:40px; white-space:nowrap; }
+.nav-chart:hover { color:var(--ink); }
+@media(max-width:560px) { .nav-chart span {display:none} .nav-chart {width:30px} .nav-chart svg {width:21px;height:21px} }
+@media(max-width:355px) { .nav .nav-actions {gap:3px} .nav .brand {gap:4px; font-size:14px} .nav .nav-chart {width:25px} }
