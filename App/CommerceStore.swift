@@ -21,8 +21,57 @@ struct AccountProfile: Decodable {
     var onAccessChange: ((Date?) -> Void)?
     @Published var profile: AccountProfile? { didSet { onAccessChange?(accessExpiry) } }
     @Published private(set) var deviceAccess: IslandBenefitStatus? {
-        didSet { onAccessChange?(accessExpiry) }
+        didSet { onAccessChange?(accessExpiry); reconcileWatchlist() }
     }
+    // A device binding has a different public ID after a change of account.
+    var readFavorites: (() -> [String])?
+    var applyFavorites: (([String]) -> Bool)?
+    private var syncingFavorites = false
+    private var favoritesChanged = false
+
+    func reconcileWatchlist() {
+        guard let local = readFavorites?(), let applyFavorites else { return }
+        let defaults = UserDefaults.standard
+        let owner = "island.watchlist.owner", base = "island.watchlist.base", guest = "island.watchlist.guest"
+        let previous = defaults.string(forKey: owner)
+        let account = deviceAccess?.accounts.first?.id
+        if previous != account {
+            // Only import the original guest list once. Signing in again must not revive deletions.
+            let firstImport = defaults.object(forKey: guest) == nil && previous == nil
+            if previous == nil { defaults.set(local, forKey: guest) }
+            if !firstImport {
+                let fallback = account == nil ? defaults.stringArray(forKey: guest) ?? ["hl:BTC"] : ["hl:BTC"]
+                guard local == fallback || applyFavorites(fallback) else { return }
+            }
+            defaults.set(account, forKey: owner)
+            defaults.removeObject(forKey: base)
+        }
+        guard let account, let items = readFavorites?() else { return }
+        if syncingFavorites { favoritesChanged = true; return }
+        syncingFavorites = true
+        let baseline = defaults.stringArray(forKey: base)
+        Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.syncingFavorites = false
+                if self.favoritesChanged {
+                    self.favoritesChanged = false
+                    self.reconcileWatchlist()
+                }
+            }
+            // On failure retain the last acknowledged snapshot and retry on the next refresh.
+            guard let remote = try? await self.api.syncWatchlist(account: account, base: baseline, items: items),
+                  self.deviceAccess?.accounts.first?.id == account,
+                  defaults.string(forKey: owner) == account else { return }
+            if self.readFavorites?() != items {
+                defaults.set(items, forKey: base)
+                self.favoritesChanged = true
+            } else if !remote.isEmpty, remote == items || applyFavorites(remote) {
+                defaults.set(remote, forKey: base)
+            }
+        }
+    }
+
     var accessExpiry: Date? {
         #if os(macOS)
         return deviceAccess?.accessUntil.map(Date.init(timeIntervalSince1970:))

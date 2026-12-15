@@ -156,6 +156,13 @@ final class BenefitClient {
         return state;
     }
 
+    org.json.JSONArray syncWatchlist(String account, String baseline, org.json.JSONArray items)
+            throws IOException, JSONException {
+        JSONObject body = new JSONObject().put("account", account).put("items", items);
+        if (baseline != null) body.put("base", new org.json.JSONArray(baseline));
+        return deviceRequest("/watchlist", "POST", body).getJSONArray("items");
+    }
+
     JSONObject invitationCard(String account) throws IOException, JSONException {
         JSONObject card = deviceRequest("/invitations", "POST", new JSONObject().put("account", account));
         if (!card.has("code") || inviteLink(card.isNull("code") ? null : card.getString("code")) == null)

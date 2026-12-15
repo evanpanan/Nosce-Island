@@ -236,7 +236,11 @@ final class SettingsPanel extends ScrollView {
                     JSONObject account = currentAccount();
                     if (account != null && isShown()) showInviteCard(account);
                 }
-                if (response != null && !response.has("url")) activity.applyBenefitAccess();
+                if (response != null && !response.has("url")) {
+                    JSONObject account = currentAccount();
+                    activity.bindWatchlist(account == null ? null : account.optString("id", null));
+                    activity.applyBenefitAccess();
+                }
                 removeCallbacks(checkBenefitLogin);
                 if (benefits.linkDeadline() > System.currentTimeMillis() && isShown()) {
                     postDelayed(checkBenefitLogin, 3000);

@@ -41,6 +41,12 @@ import WidgetKit
     lazy var commerce: CommerceStore = {
         let value = CommerceStore(api: api)
         value.onAccessChange = { [weak self] date in self?.applyMembership(date) }
+        value.readFavorites = { [weak self] in self?.selected ?? [] }
+        value.applyFavorites = { [weak self] ids in
+            guard let self, !self.activityStarting, self.applySelection(ids, sync: false) else { return false }
+            self.removal = nil
+            return true
+        }
         return value
     }()
     var access: MembershipAccess { MembershipAccess(expiresAt: proExpiresAt) }
@@ -223,11 +229,12 @@ import WidgetKit
         if self.removal == removal { self.removal = nil }
     }
 
-    private func applySelection(_ next: [String]) -> Bool {
+    private func applySelection(_ next: [String], sync: Bool = true) -> Bool {
         guard activitySelectionAllowed(access.displayIDs(in: next)) else { return false }
         let before = activityIDs
         selected = next
         UserDefaults.standard.set(next, forKey: "selectedServerV1")
+        if sync, commerce.deviceAccess != nil { commerce.reconcileWatchlist() }
         syncWidgets(force: true)
         if foreground { startRefreshing() }
         if before != activityIDs { Task { await updateActivity() } }
@@ -241,6 +248,7 @@ import WidgetKit
         guard activitySelectionAllowed(access.displayIDs(in: next)) else { return }
         selected = next
         UserDefaults.standard.set(next, forKey: "selectedServerV1")
+        if commerce.deviceAccess != nil { commerce.reconcileWatchlist() }
         pageOrigin = Date(); initialPage = 0
         syncWidgets(force: true)
         Task { await updateActivity() }

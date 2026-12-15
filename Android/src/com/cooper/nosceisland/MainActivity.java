@@ -2,6 +2,9 @@ package com.cooper.nosceisland;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.SharedPreferences;
+import org.json.JSONArray;
+import org.json.JSONException;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -1099,8 +1102,73 @@ public final class MainActivity extends Activity {
         saveSelection();
     }
 
+    private String watchAccount;
+    private boolean syncingWatchlist, watchlistDirty;
+
+    void bindWatchlist(String account) {
+        SharedPreferences prefs = getSharedPreferences("market", MODE_PRIVATE);
+        String previous = prefs.getString("watchOwner", null);
+        watchAccount = account;
+        if (!TextUtils.equals(previous, account)) {
+            SharedPreferences.Editor edit = prefs.edit().putString("watchOwner", account).remove("watchBase");
+            if (previous == null) edit.putString("watchGuest", new JSONArray(watchlist).toString());
+            if (previous != null || prefs.contains("watchGuest")) {
+                String initial = new JSONArray(Collections.singletonList("BTC")).toString();
+                edit.putString(MarketData.WATCHLIST_KEY,
+                        account == null ? prefs.getString("watchGuest", initial) : initial);
+            }
+            edit.apply();
+        }
+        syncWatchlist();
+    }
+
+    private void syncWatchlist() {
+        final String account = watchAccount;
+        if (account == null) return;
+        if (syncingWatchlist) { watchlistDirty = true; return; }
+        SharedPreferences prefs = getSharedPreferences("market", MODE_PRIVATE);
+        String baseline = prefs.getString("watchBase", null);
+        List<String> local = data.watchlist();
+        JSONArray items = new JSONArray();
+        for (String id : local) items.put(MarketData.isBinance(id) || StockFeed.isStock(id) ? id : "hl:" + id);
+        syncingWatchlist = true;
+        BenefitClient.WORKER.execute(() -> {
+            try {
+                JSONArray remote = new BenefitClient(this).syncWatchlist(account, baseline, items);
+                List<String> next = new ArrayList<>();
+                for (int i = 0; i < remote.length(); i++) {
+                    String id = remote.getString(i);
+                    next.add(id.startsWith("hl:") ? id.substring(3) : id);
+                }
+                handler.post(() -> {
+                    if (isDestroyed() || !account.equals(watchAccount) ||
+                            !account.equals(prefs.getString("watchOwner", null))) return;
+                    if (!local.equals(data.watchlist())) {
+                        prefs.edit().putString("watchBase", items.toString()).apply();
+                        watchlistDirty = true;
+                        return;
+                    }
+                    prefs.edit().putString("watchBase", remote.toString())
+                            .putString(MarketData.WATCHLIST_KEY, new JSONArray(next).toString()).apply();
+                    if (!local.equals(next)) applyBenefitAccess();
+                });
+            } catch (java.io.IOException | JSONException ignored) {
+                // Keep edits offline. The next successful account refresh retries the merge.
+            } finally {
+                handler.post(() -> {
+                    syncingWatchlist = false;
+                    if (watchlistDirty && !isDestroyed()) {
+                        watchlistDirty = false;
+                        syncWatchlist();
+                    }
+                });
+            }
+        });
+    }
+
     private void saveSelection() {
         data.saveWatchlist(watchlist);
+        syncWatchlist();
         watchlist = data.watchlist();
         WatchWidget.renderAll(this);
         redraw();

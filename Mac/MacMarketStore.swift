@@ -70,6 +70,14 @@ final class MacQuoteUpdates: ObservableObject {
     lazy var commerce: CommerceStore = {
         let commerce = CommerceStore(api: api)
         commerce.onAccessChange = { [weak self] date in self?.applyExpiry(date) }
+        commerce.readFavorites = { [weak self] in self?.watchlist.ids ?? [] }
+        commerce.applyFavorites = { [weak self] ids in
+            guard let self, MacWatchlist(ids).ids == ids else { return false }
+            self.removal = nil
+            self.watchlist = MacWatchlist(ids)
+            self.saveSelection(sync: false)
+            return true
+        }
         return commerce
     }()
     private var expiry: Date?
@@ -266,8 +274,9 @@ final class MacQuoteUpdates: ObservableObject {
         watchlist.move(id, onto: target)
         if previous != watchlist { saveSelection() }
     }
-    private func saveSelection() {
+    private func saveSelection(sync: Bool = true) {
         UserDefaults.standard.set(watchlist.ids, forKey: "mac.watchlist")
+        if sync, commerce.deviceAccess != nil { commerce.reconcileWatchlist() }
         livePriceChanges = livePriceChanges.filter { watchlist.ids.contains($0.key) }
         actionNotice = nil; restartFeeds(); panel?.update()
     }

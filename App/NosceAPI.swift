@@ -468,6 +468,14 @@ struct MacIslandSession {
         }
         return try JSONDecoder().decode(IslandBenefitStatus.self, from: await deviceRequest())
     }
+    func syncWatchlist(account: String, base: [String]?, items: [String]) async throws -> [String] {
+        struct Edit: Encodable { let account: String; let base: [String]?; let items: [String] }
+        struct Snapshot: Decodable { let items: [String] }
+        let body = try JSONEncoder().encode(Edit(account: account, base: base, items: items))
+        let data = try await deviceRequest("/watchlist", method: "POST", body: body)
+        return try JSONDecoder().decode(Snapshot.self, from: data).items
+    }
+
     func invitationCard(account: String) async throws -> IslandInviteCard {
         let body = try JSONEncoder().encode(["account": account])
         let data = try await deviceRequest("/invitations", method: "POST", body: body)
