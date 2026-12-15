@@ -15,14 +15,31 @@
   <link rel="stylesheet" href="/site-assets/invite.css?v=4">
   <script src="/site-assets/site-language.js?v=3" defer></script>
   <script src="/site-assets/qr.min.js?v=1" defer></script>
-  <script src="/site-assets/invite.js?v=4" defer></script>
+  <script src="/site-assets/invite.js?v=5" defer></script>
+<link rel="stylesheet" href="/site-assets/session.css?v=1">
+<script defer src="/site-assets/session.js?v=1"></script>
 </head>
 <body class="invitation">
   <header class="invite-nav">
     <a href="/zh/" class="invite-brand"><img width="34" height="34" src="/site-assets/mark.svg?v=3" alt="">Nosce Island</a>
     <a href="/zh/#download" class="home-link" data-host>下载 Island</a>
     <a href="/zh/" class="home-link" data-guest hidden>返回官网</a>
-    <details class="site-languages"><summary aria-label="语言 · 简体中文"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><ellipse cx="12" cy="12" rx="4" ry="9"/></svg></summary><ul aria-label="语言"><li><a href="/en/invite" lang="en-US" hreflang="en-US">English</a></li><li><a href="/zh/invite" lang="zh-CN" hreflang="zh-CN" aria-current="page">简体中文</a></li><li><a href="/fr/invite" lang="fr-FR" hreflang="fr-FR">Français</a></li><li><a href="/ko/invite" lang="ko-KR" hreflang="ko-KR">한국어</a></li><li><a href="/es/invite" lang="es-ES" hreflang="es-ES">Español</a></li></ul></details>
+    <div class="site-account" data-session="checking">
+  <svg class="account-avatar" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+    <circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/>
+  </svg>
+  <a class="account-login" aria-label="登录 Nosce" title="登录 Nosce" href="https://www.nosce.xyz/" target="_blank" rel="noopener noreferrer"><span>登录</span></a>
+  <button class="account-retry" type="button" aria-label="无法确认登录状态，点击重试" title="无法确认登录状态，点击重试" hidden><span>重试</span></button>
+  <details hidden>
+    <summary aria-label="已登录 Nosce" title="已登录 Nosce"><span>已登录</span></summary>
+    <div class="account-panel">
+      <strong>已登录 Nosce</strong>
+      <a href="/zh/invite">邀请好友</a>
+      <a href="https://www.nosce.xyz/" target="_blank" rel="noopener noreferrer">Nosce 主站</a>
+    </div>
+  </details>
+</div>
+<details class="site-languages"><summary aria-label="语言 · 简体中文"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><ellipse cx="12" cy="12" rx="4" ry="9"/></svg></summary><ul aria-label="语言"><li><a href="/en/invite" lang="en-US" hreflang="en-US">English</a></li><li><a href="/zh/invite" lang="zh-CN" hreflang="zh-CN" aria-current="page">简体中文</a></li><li><a href="/fr/invite" lang="fr-FR" hreflang="fr-FR">Français</a></li><li><a href="/ko/invite" lang="ko-KR" hreflang="ko-KR">한국어</a></li><li><a href="/es/invite" lang="es-ES" hreflang="es-ES">Español</a></li></ul></details>
   </header>
   <main>
     <section class="invite-hero">

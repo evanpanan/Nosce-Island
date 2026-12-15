@@ -80,6 +80,11 @@ class LocalizedHTML(HTMLParser):
     def handle_decl(self, declaration):
         self.parts.append(f'<!{declaration}>')
 
+def site_template(name):
+    html = (PUBLIC / name).read_text(encoding='utf-8')
+    return html.replace('<!-- SITE_ACCOUNT -->', (PUBLIC / 'account.html').read_text(encoding='utf-8'))
+
+
 def language_menu(code, label, page=''):
     native = LANGUAGES[code][1]
     links = []
@@ -104,7 +109,7 @@ def render_home(code):
     locale = LANGUAGES[code][0]
     messages = catalog()[code]
     renderer = LocalizedHTML(messages)
-    renderer.feed((PUBLIC / 'index.html').read_text(encoding='utf-8'))
+    renderer.feed(site_template('index.html'))
     renderer.close()
     output = ''.join(renderer.parts)
     script_messages = set(SCRIPT_MESSAGES.findall((PUBLIC / 'site.js').read_text(encoding='utf-8')))
@@ -120,7 +125,7 @@ def render_invite(code, android, mac):
     """Use the same validated downloads as the home page, without requiring a database."""
     messages = catalog()[code]
     renderer = LocalizedHTML(messages)
-    renderer.feed((PUBLIC / 'invite.html').read_text(encoding='utf-8'))
+    renderer.feed(site_template('invite.html'))
     renderer.close()
     return (''.join(renderer.parts)
             .replace('<html lang="zh-CN">', f'<html lang="{LANGUAGES[code][0]}">', 1)
@@ -136,10 +141,11 @@ def render_invite(code, android, mac):
 def render_chart(code):
     messages = catalog()[code]
     renderer = LocalizedHTML(messages)
-    renderer.feed((PUBLIC / 'chart.html').read_text(encoding='utf-8'))
+    renderer.feed(site_template('chart.html'))
     renderer.close()
     return (''.join(renderer.parts)
             .replace('<html lang="zh-CN">', f'<html lang="{LANGUAGES[code][0]}">')
             .replace('<!-- SITE_LANGUAGE_MENU -->', language_menu(code, messages['语言'], 'chart/'))
+            .replace('href="/invite"', f'href="/{code}/invite"')
             .replace('href="/"', f'href="/{code}/"')
             .replace('href="/#download"', f'href="/{code}/#download"'))

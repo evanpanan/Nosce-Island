@@ -5,16 +5,33 @@
 <title>시세 차트 · Nosce Island</title>
 <link rel="icon" href="/site-assets/mark.svg?v=3">
 <link rel="stylesheet" href="/site-assets/site.css?v=39">
-<link rel="stylesheet" href="/site-assets/chart.css?v=1">
+<link rel="stylesheet" href="/site-assets/chart.css?v=2">
 <script defer src="/site-assets/site-language.js?v=3"></script>
 <script defer src="/site-assets/chart.js?v=1"></script>
+<link rel="stylesheet" href="/site-assets/session.css?v=1">
+<script defer src="/site-assets/session.js?v=1"></script>
 </head>
 <body class="charts">
 <header class="mast">
   <a class="brand" href="/ko/"><img src="/site-assets/mark.svg?v=3" width="32" height="32" alt="">Nosce Island</a>
   <a class="get" href="/ko/#download">Island 다운로드</a>
   <button id="theme" aria-label="화면 테마 전환" title="화면 테마 전환"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/></svg></button>
-  <details class="site-languages"><summary aria-label="언어 · 한국어"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><ellipse cx="12" cy="12" rx="4" ry="9"/></svg></summary><ul aria-label="언어"><li><a href="/en/chart/" lang="en-US" hreflang="en-US">English</a></li><li><a href="/zh/chart/" lang="zh-CN" hreflang="zh-CN">简体中文</a></li><li><a href="/fr/chart/" lang="fr-FR" hreflang="fr-FR">Français</a></li><li><a href="/ko/chart/" lang="ko-KR" hreflang="ko-KR" aria-current="page">한국어</a></li><li><a href="/es/chart/" lang="es-ES" hreflang="es-ES">Español</a></li></ul></details>
+  <div class="site-account" data-session="checking">
+  <svg class="account-avatar" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+    <circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/>
+  </svg>
+  <a class="account-login" aria-label="Nosce 로그인" title="Nosce 로그인" href="https://www.nosce.xyz/" target="_blank" rel="noopener noreferrer"><span>로그인</span></a>
+  <button class="account-retry" type="button" aria-label="로그인 상태를 확인할 수 없습니다. 다시 시도하세요." title="로그인 상태를 확인할 수 없습니다. 다시 시도하세요." hidden><span>다시 시도</span></button>
+  <details hidden>
+    <summary aria-label="Nosce에 로그인됨" title="Nosce에 로그인됨"><span>로그인됨</span></summary>
+    <div class="account-panel">
+      <strong>Nosce에 로그인됨</strong>
+      <a href="/ko/invite">친구 초대</a>
+      <a href="https://www.nosce.xyz/" target="_blank" rel="noopener noreferrer">Nosce 메인 사이트</a>
+    </div>
+  </details>
+</div>
+<details class="site-languages"><summary aria-label="언어 · 한국어"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><ellipse cx="12" cy="12" rx="4" ry="9"/></svg></summary><ul aria-label="언어"><li><a href="/en/chart/" lang="en-US" hreflang="en-US">English</a></li><li><a href="/zh/chart/" lang="zh-CN" hreflang="zh-CN">简体中文</a></li><li><a href="/fr/chart/" lang="fr-FR" hreflang="fr-FR">Français</a></li><li><a href="/ko/chart/" lang="ko-KR" hreflang="ko-KR" aria-current="page">한국어</a></li><li><a href="/es/chart/" lang="es-ES" hreflang="es-ES">Español</a></li></ul></details>
 </header>
 <main class="desk">
 <aside>

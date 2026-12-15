@@ -22,9 +22,9 @@
 .charts button {justify-content:center;background:transparent;border:0;border-radius:8px;padding:0 10px;min-height:34px;white-space:nowrap;color:var(--muted);font-weight:580;font-size:13px}
 .charts button:hover,.charts button[aria-pressed=true]{color:var(--green);background:color-mix(in srgb,var(--up) 10%,transparent)}
 .charts button:focus-visible{outline-offset:0}
-.desk {display:grid;grid-template-columns:clamp(234px,19vw,286px) minmax(0,1fr);gap:16px;min-height:615px;height:calc(100dvh - 88px)}
+.desk {display:grid;grid-template-columns:minmax(0,1fr) clamp(234px,19vw,286px);grid-template-areas:"chart assets";gap:16px;min-height:615px;height:calc(100dvh - 88px)}
 .desk aside,.desk article{background:var(--card);border:1px solid var(--line);border-radius:20px;min-width:0}
-.desk aside{padding:14px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.desk aside{grid-area:assets;padding:14px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
 .group{gap:0;background:var(--paper);padding:3px;border-radius:11px}
 .group button{flex:1;padding:0 8px}
 #markets button{font-size:12px;padding:0 5px}
@@ -37,7 +37,7 @@
 #symbols button small{margin-left:auto;color:var(--muted);font-weight:500;font-size:11px}
 #symbols button[aria-pressed=true]{color:var(--green)}
 #symbols img,#symbols b{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#edf4f4;color:#235761;font-size:12px}
-.desk article{display:flex;flex-direction:column;overflow:hidden}
+.desk article{grid-area:chart;display:flex;flex-direction:column;overflow:hidden}
 .quote,.charts footer{justify-content:space-between}
 .quote{padding:18px 24px;min-height:99px}
 .quote h1,.number strong{font-size:clamp(21px,2.2vw,34px);line-height:1.14;font-weight:700;letter-spacing:-.035em;margin:0}
@@ -61,7 +61,7 @@
 #feed i{width:7px;height:7px;border-radius:50%;background:var(--up)}
 #feed:has(#stale:not([hidden])) i{background:var(--gold)}
 @media(max-width:1000px){
-  .desk{grid-template-columns:1fr;grid-template-rows:auto 1fr;gap:10px;min-height:690px}
+  .desk{grid-template-areas:"assets" "chart";grid-template-columns:1fr;grid-template-rows:auto 1fr;gap:10px;min-height:690px}
   .desk aside{display:grid;grid-template-columns:auto 1fr;gap:6px;padding:8px}
   #symbols{grid-column:1/-1;flex-direction:row;scrollbar-width:none}
   #symbols button{font-size:13px;min-height:36px;gap:6px;flex:none}

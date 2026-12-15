@@ -20,6 +20,10 @@ const csp = headers.find(rule => rule.source.endsWith(')/invite')).headers
     let pending, calls = 0;
     await page.route('**/*', async route => {
       const request = route.request(), url = new URL(request.url());
+      if (request.url() === 'https://www.nosce.xyz/api/island/session') {
+        return route.fulfill({headers:{'Access-Control-Allow-Origin':site,
+          'Access-Control-Allow-Credentials':'true'}, json:{authenticated:items.length > 0}});
+      }
       if (request.url() === api) {
         calls++;
         assert.equal(request.method(),'POST');
@@ -39,6 +43,7 @@ const csp = headers.find(rule => rule.source.endsWith(')/invite')).headers
     const host = site + '/zh/invite';
     await page.goto(host);
     await page.waitForSelector('#qr');
+    await page.waitForSelector('.site-account[data-session=active]');
     assert.equal(await page.inputValue('#entry'),first);
     assert.equal(await page.inputValue('#share-url'),site+'/invite?invite='+first);
     const qr = () => page.locator('#qr').evaluate(canvas => canvas.toDataURL());

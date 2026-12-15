@@ -259,3 +259,7 @@ K 线图	Candlestick chart	Graphique en chandeliers	캔들 차트	Gráfico de ve
 更新中断，已保留上次数据	Disconnected · Last data shown	Connexion perdue · Dernières données	연결 끊김 · 이전 데이터 표시	Desconectado · Últimos datos
 拖动平移，滚轮或双指缩放	Drag to pan · Scroll or pinch to zoom	Faites glisser pour naviguer, pincez ou défilez pour zoomer	드래그하여 이동, 스크롤 또는 두 손가락으로 확대	Arrastra para mover · Rueda o pellizca para ampliar
 依次选择两个端点，点选线段可删除。	Select two points. Select a line to delete it.	Choisissez deux points. Sélectionnez une ligne pour la supprimer.	두 지점을 선택하세요. 선을 선택하면 삭제할 수 있습니다.	Elige dos puntos. Selecciona la línea para borrarla.
+登录	Sign in	Connexion	로그인	Acceder
+已登录	Signed in	Connecté	로그인됨	En línea
+已登录 Nosce	Signed in to Nosce	Connecté à Nosce	Nosce에 로그인됨	Sesión iniciada en Nosce
+无法确认登录状态，点击重试	Could not check sign-in status. Try again.	Échec de la vérification de la connexion. Réessayer.	로그인 상태를 확인할 수 없습니다. 다시 시도하세요.	No se pudo verificar la sesión. Reintentar.

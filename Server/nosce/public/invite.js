@@ -320,6 +320,16 @@
     if (document.hidden) resetCard();
     else loadPersonalCard();
   });
+  // Also handle Nosce in a separate window, where visibility need not change.
+  window.addEventListener('focus', () => {
+    if (document.hidden || lookup || guest) return;
+    resetCard();
+    loadPersonalCard();
+  });
+  document.addEventListener('nosce-session', event => {
+    if (!event.detail.authenticated) resetCard();
+    else if (!automatic && !lookup) loadPersonalCard();
+  });
   window.addEventListener('pagehide', resetCard);
   window.addEventListener('pageshow', event => { if (event.persisted) loadPersonalCard(); });
   field.addEventListener('input', () => {
