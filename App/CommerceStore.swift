@@ -394,7 +394,9 @@ struct IslandBenefitSection: View {
             if showField || enteringCode {
                 Text(tr("无需登录，首次打开后 24 小时内可填写。", "Enter within 24 hours of first launch. No sign-in required."))
                     .font(.caption).foregroundStyle(MarketPalette.muted).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
+                let layout = inSheet ? AnyLayout(HStackLayout(spacing: 8))
+                                     : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                layout {
                     TextField(tr("12 位邀请码", "12-character code"), text: $invitation)
                         .labelsHidden().textFieldStyle(.plain).font(.body.monospaced())
                         .focused($codeFocused).onSubmit(confirmCode)
@@ -418,6 +420,17 @@ struct IslandBenefitSection: View {
         Task {
             defer { busy = false }
             notice = await commerce.acceptInvitation(code)
+        }
+    }
+
+    // Keep actions legible in the narrow sidebar and with longer translations.
+    private func accountRow<L: View, R: View>(@ViewBuilder leading: () -> L,
+                                             @ViewBuilder trailing: () -> R) -> some View {
+        let first = leading().fixedSize()
+        let last = trailing().fixedSize()
+        return ViewThatFits(in: .horizontal) {
+            HStack { first; Spacer(minLength: 8); last }
+            VStack(alignment: .leading, spacing: 12) { first; last }
         }
     }
 
@@ -445,17 +458,18 @@ struct IslandBenefitSection: View {
                let link = URL(string: "https://island.nosce.xyz/invite?invite=" + code) {
                 Text(tr("邀请 1 位好友安装并打开 Island，本机永久解锁。其他设备需分别邀请。", "Invite one friend to install and open Island. Each device needs its own invitation."))
                     .fixedSize(horizontal: false, vertical: true)
-                HStack {
+                accountRow {
                     Text(code).font(.headline.monospaced()).textSelection(.enabled)
-                        .lineLimit(1).minimumScaleFactor(0.75)
-                    Spacer()
-                    Button { Task { await load() } } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }.buttonStyle(.borderless).disabled(busy)
-                        .accessibilityLabel(tr("刷新权益", "Refresh access")).help(tr("刷新权益", "Refresh access"))
-                    ShareLink(item: link) {
-                        Label(tr("邀请好友", "Invite a friend"), systemImage: "square.and.arrow.up")
-                    }.buttonStyle(.borderedProminent)
+                } trailing: {
+                    HStack(spacing: 12) {
+                        Button { Task { await load() } } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }.buttonStyle(.borderless).disabled(busy)
+                            .accessibilityLabel(tr("刷新权益", "Refresh access")).help(tr("刷新权益", "Refresh access"))
+                        ShareLink(item: link) {
+                            Label(tr("邀请好友", "Invite a friend"), systemImage: "square.and.arrow.up")
+                        }.buttonStyle(.borderedProminent)
+                    }
                 }
             }
             if account.inviteCode == nil {
@@ -475,9 +489,9 @@ struct IslandBenefitSection: View {
                 }
             }
             Divider()
-            HStack {
+            accountRow {
                 Button(tr("切换账号", "Switch account")) { switching = true; notice = nil }
-                Spacer()
+            } trailing: {
                 Button(role: .destructive) {
                     if let current = account.devices.first(where: \.current) {
                         pendingRemoval = Removal(account: account.id, device: current)
