@@ -14,10 +14,10 @@ swiftc Mac/MacFloatingPanel.swift Tests/Mac/FloatingPanelChecks.swift -o "$task_
 swiftc Shared/IslandLanguage.swift Shared/IslandQuote.swift Shared/MarketPalette.swift Shared/MarketTrendHistory.swift Mac/MacCandleChart.swift Tests/Mac/TrendChecks.swift -o "$task_bin/trend-checks"
 "$task_bin/trend-checks"
 
-swiftc Shared/YahooEquities.swift Shared/PersonalEquities.swift Shared/MarketTrendHistory.swift App/NosceAPI.swift App/CommerceStore.swift Shared/IslandLanguage.swift Shared/IslandQuote.swift \
+swiftc Shared/YahooEquities.swift Shared/PersonalEquities.swift Shared/MarketTrendHistory.swift App/NosceAPI.swift App/CommerceStore.swift Shared/MarketPalette.swift Shared/IslandLanguage.swift Shared/IslandQuote.swift \
   Shared/HyperliquidWire.swift Shared/WidgetSnapshot.swift Tests/Mac/BinanceQuoteChecks.swift Tests/Mac/PersonalEquityChecks.swift -o "$task_bin/binance-quote-checks"
 "$task_bin/binance-quote-checks"
 
-swiftc Shared/YahooEquities.swift Shared/PersonalEquities.swift Shared/MarketTrendHistory.swift App/NosceAPI.swift App/CommerceStore.swift Shared/IslandLanguage.swift Shared/IslandQuote.swift \
+swiftc Shared/YahooEquities.swift Shared/PersonalEquities.swift Shared/MarketTrendHistory.swift App/NosceAPI.swift App/CommerceStore.swift Shared/MarketPalette.swift Shared/IslandLanguage.swift Shared/IslandQuote.swift \
   Shared/HyperliquidWire.swift Shared/WidgetSnapshot.swift Tests/Mac/DeviceAccessChecks.swift -o "$task_bin/device-access-checks"
 "$task_bin/device-access-checks"

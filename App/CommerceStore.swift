@@ -43,6 +43,16 @@ struct AccountProfile: Decodable {
     #if os(macOS)
     let api: NosceAPI
     init(api: NosceAPI) { self.api = api }
+    // Sign out by releasing only this binding. Keep the installation identity
+    // so a later login can recover an invitation earned on this Mac.
+    func removeDevice(accountID: String, device: IslandBenefitStatus.Account.Device) async throws {
+        guard deviceAccess?.accounts.first(where: { $0.id == accountID })?.devices.contains(device) == true else {
+            throw ServiceError.unavailable(404)
+        }
+        let result = try await api.removeBenefitDevice(account: accountID, device: device.id)
+        applyDeviceAccess(result)
+    }
+
     func start() async { await refresh() }
     func refresh() async { try? await refreshDeviceAccess() }
     #else
@@ -273,6 +283,233 @@ struct IslandBenefitSection: View {
     }
 
     var body: some View {
+        panel
+            .task(id: suspended) { if !suspended { await load() } }
+            .task(id: suspended ? nil : expires) {
+                if !suspended { await checkLogin() }
+            }
+    }
+
+    #if os(macOS)
+    var inSheet = false
+    @State private var pendingRemoval: Removal?
+    @State private var enteringCode = false
+    @FocusState private var codeFocused: Bool
+    private struct Removal: Identifiable {
+        let account: String
+        let device: IslandBenefitStatus.Account.Device
+        var id: String { device.id }
+    }
+
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let expires {
+                confirmation(until: expires)
+            } else if let status {
+                if switching || status.accounts.isEmpty {
+                    if status.nosceAvailable {
+                        macLogin
+                    } else {
+                        Text(tr("Nosce 会员登录尚未开放。", "Nosce member sign-in is not available yet."))
+                    }
+                } else {
+                    ForEach(status.accounts) { account in macAccount(account) }
+                }
+            } else if busy || notice == nil {
+                ProgressView(tr("正在检查高级权益…", "Checking premium access…")).controlSize(.small)
+            } else {
+                Button(tr("重试", "Retry")) { Task { await load() } }
+            }
+            if expires == nil && !active && !switching {
+                Divider()
+                macInvitation
+            }
+            if let notice {
+                Text(notice).font(.callout).foregroundStyle(MarketPalette.muted)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(inSheet ? 18 : 4)
+        .background(inSheet ? MarketPalette.surface : Color.clear, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(inSheet ? MarketPalette.rule : .clear))
+        .alert(item: $pendingRemoval) { target in
+            let local = target.device.current
+            let action = local ? tr("退出登录", "Sign out") : tr("移除", "Remove")
+            return Alert(title: Text(local ? tr("退出本机登录？", "Sign out on this Mac?")
+                                          : tr("移除设备", "Remove device") + " · " + target.device.label),
+                         message: Text(local
+                            ? tr("本机将恢复基础权益。自选和设置会保留，其他设备不受影响。", "This Mac will return to basic access. Your watchlist, settings and other devices are unaffected.")
+                            : tr("这台设备需要重新登录才能使用高级权益。", "This device will need to sign in again for premium access.")),
+                         primaryButton: .destructive(Text(action)) { Task { await remove(target) } },
+                         secondaryButton: .cancel(Text(tr("取消", "Cancel"))))
+        }
+    }
+
+    private var macLogin: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(tr("用 Telegram 登录 Nosce", "Sign in to Nosce with Telegram"))
+                    .font(.system(size: inSheet ? 16 : 14, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if busy { ProgressView().controlSize(.small) }
+                if switching {
+                    Button(tr("取消", "Cancel")) { switching = false; notice = nil }
+                        .buttonStyle(.borderless).disabled(busy)
+                }
+            }
+            if !switching {
+                VStack(alignment: .leading, spacing: 9) {
+                    Label(tr("邀请 1 位好友安装并打开 Island，本机永久解锁。", "Invite one friend to install and open Island for lifetime access on this Mac."), systemImage: "person.badge.plus")
+                    Label(tr("Nosce Pro / Plus 登录后，最多 4 台设备永久可用。", "Sign in with Nosce Pro or Plus for lifetime access on up to 4 devices."), systemImage: "desktopcomputer")
+                }
+                .font(.callout).foregroundStyle(MarketPalette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 10) { signInButton(qr: false); signInButton(qr: true) }
+        }
+    }
+
+    private var macInvitation: some View {
+        let showField = inSheet && status?.accounts.isEmpty == true
+        return VStack(alignment: .leading, spacing: 10) {
+            if showField {
+                Label(tr("填写好友邀请码", "Enter a friend’s code"), systemImage: "ticket")
+                    .fontWeight(.medium).foregroundStyle(MarketPalette.accent)
+            } else {
+                Button {
+                    enteringCode.toggle()
+                    codeFocused = enteringCode
+                } label: {
+                    HStack {
+                        Image(systemName: "ticket").foregroundStyle(MarketPalette.accent)
+                        Text(tr("填写好友邀请码", "Enter a friend’s code")).fontWeight(.medium)
+                        Spacer()
+                        Image(systemName: enteringCode ? "chevron.up" : "chevron.down")
+                            .font(.caption.bold()).foregroundStyle(.secondary)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+            if showField || enteringCode {
+                Text(tr("无需登录，首次打开后 24 小时内可填写。", "Enter within 24 hours of first launch. No sign-in required."))
+                    .font(.caption).foregroundStyle(MarketPalette.muted).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    TextField(tr("12 位邀请码", "12-character code"), text: $invitation)
+                        .labelsHidden().textFieldStyle(.plain).font(.body.monospaced())
+                        .focused($codeFocused).onSubmit(confirmCode)
+                        .padding(.horizontal, 10).frame(minWidth: 72, minHeight: 34)
+                        .background(MarketPalette.paper, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8)
+                            .stroke(codeFocused ? MarketPalette.accent : MarketPalette.rule))
+                        .disabled(busy)
+                    Button(tr("确认邀请", "Confirm invitation"), action: confirmCode)
+                        .buttonStyle(.borderedProminent).fixedSize()
+                        .disabled(busy || invitation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }.controlSize(.large)
+            }
+        }
+    }
+
+    private func confirmCode() {
+        guard !busy, !invitation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let code = invitation
+        busy = true
+        Task {
+            defer { busy = false }
+            notice = await commerce.acceptInvitation(code)
+        }
+    }
+
+    private func macAccount(_ account: IslandBenefitStatus.Account) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: account.active ? "checkmark.seal.fill" : "person.crop.circle.fill")
+                    .font(.title).foregroundStyle(MarketPalette.accent)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(account.planName.map { "Nosce " + $0 } ?? "Nosce Island")
+                        .font(.title3.weight(.semibold))
+                    if account.lifetime == true {
+                        Text(account.inviteCode == nil ? tr("永久有效 · 最多 4 台设备", "Lifetime · Up to 4 devices") : tr("永久有效 · 仅限本机", "Lifetime · This device only"))
+                    } else if account.active, let until = account.validUntil {
+                        Text(tr("有效至 ", "Active through ") + Date(timeIntervalSince1970: until).formatted(date: .abbreviated, time: .shortened))
+                    } else {
+                        Text(tr("已登录", "Signed in"))
+                    }
+                }.font(.callout)
+                Spacer(minLength: 0)
+                if busy { ProgressView().controlSize(.small) }
+            }.padding(12).background(MarketPalette.tint, in: RoundedRectangle(cornerRadius: 12))
+
+            if !account.active, let code = account.inviteCode,
+               let link = URL(string: "https://island.nosce.xyz/invite?invite=" + code) {
+                Text(tr("邀请 1 位好友安装并打开 Island，本机永久解锁。其他设备需分别邀请。", "Invite one friend to install and open Island. Each device needs its own invitation."))
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Text(code).font(.headline.monospaced()).textSelection(.enabled)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                    Spacer()
+                    Button { Task { await load() } } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }.buttonStyle(.borderless).disabled(busy)
+                        .accessibilityLabel(tr("刷新权益", "Refresh access")).help(tr("刷新权益", "Refresh access"))
+                    ShareLink(item: link) {
+                        Label(tr("邀请好友", "Invite a friend"), systemImage: "square.and.arrow.up")
+                    }.buttonStyle(.borderedProminent)
+                }
+            }
+            if account.inviteCode == nil {
+                Text(tr("已激活设备", "Active devices") + "  \(account.devices.count)/\(status?.deviceLimit ?? 4)")
+                    .font(.subheadline.weight(.semibold))
+                ForEach(account.devices) { device in
+                    HStack {
+                        Label(device.label, systemImage: device.label == "Mac" ? "desktopcomputer" : "iphone")
+                        Spacer()
+                        if device.current {
+                            Text(tr("本机", "This device")).foregroundStyle(.secondary)
+                        } else {
+                            Button(tr("移除", "Remove")) { pendingRemoval = Removal(account: account.id, device: device) }
+                                .buttonStyle(.borderless).disabled(busy)
+                        }
+                    }
+                }
+            }
+            Divider()
+            HStack {
+                Button(tr("切换账号", "Switch account")) { switching = true; notice = nil }
+                Spacer()
+                Button(role: .destructive) {
+                    if let current = account.devices.first(where: \.current) {
+                        pendingRemoval = Removal(account: account.id, device: current)
+                    } else {
+                        Task { await load() }
+                    }
+                } label: {
+                    Label(tr("退出登录", "Sign out"), systemImage: "rectangle.portrait.and.arrow.right")
+                }.tint(MarketPalette.loss)
+            }.buttonStyle(.borderless).disabled(busy)
+        }
+    }
+
+    private func remove(_ target: Removal) async {
+        guard !busy, expires == nil else { return }
+        busy = true
+        defer { busy = false }
+        notice = nil
+        do {
+            try await commerce.removeDevice(accountID: target.account, device: target.device)
+            if target.device.current {
+                endLogin()
+                enteringCode = false
+                invitation = ""
+            }
+        } catch ServiceError.unavailable(404) {
+            do { try await commerce.refreshDeviceAccess() }
+            catch { notice = IslandBenefitCopy.serviceUnavailable }
+        } catch { show(error) }
+    }
+    #else
+    private var panel: some View {
         Section(tr("高级权益", "Premium access")) {
             if let expires {
                 confirmation(until: expires)
@@ -363,11 +600,8 @@ struct IslandBenefitSection: View {
                 }
             }
         }
-        .task(id: suspended) { if !suspended { await load() } }
-        .task(id: suspended ? nil : expires) {
-            if !suspended { await checkLogin() }
-        }
     }
+    #endif
 
     private func load() async {
         guard !busy else { return }

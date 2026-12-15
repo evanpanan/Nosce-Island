@@ -659,7 +659,9 @@ struct MacSettingsView: View {
     @State private var showFeedback = false
     var body: some View {
         Form {
-            IslandBenefitSection(commerce: store.commerce, suspended: membershipPresented)
+            Section(tr("高级权益", "Premium access")) {
+                IslandBenefitSection(commerce: store.commerce, suspended: membershipPresented)
+            }
             Section(tr("显示", "Display")) {
                 Picker(tr("语言", "Language"), selection: $language) {
                     Text(tr("跟随系统", "System")).tag("system")
@@ -708,6 +710,11 @@ struct MacSettingsView: View {
             Section {
                 Button { showFeedback = true } label: { Label(tr("意见反馈", "Feedback"), systemImage: "bubble.left") }
             }
+            Section {
+                Button { NSApp.terminate(nil) } label: {
+                    Label(tr("退出 Nosce Island", "Quit Nosce Island"), systemImage: "power")
+                }
+            }
             Section { Text("Nosce Island · Mac " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")).font(.caption).foregroundStyle(.secondary) }
         }.formStyle(.grouped).scrollContentBackground(.hidden).background(MarketPalette.paper)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -740,21 +747,34 @@ struct MacMembershipView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Nosce Island").font(.title2.weight(.semibold))
-                Spacer()
-                Button(tr("完成", "Done")) { dismiss() }.keyboardShortcut(.cancelAction)
-            }.padding(.horizontal, 22).padding(.top, 18)
-            Form {
-                IslandBenefitSection(commerce: commerce)
-                Section {
-                    Text(tr("悬浮卡片和菜单栏轮播最多显示 8 个自选。",
-                            "Up to 8 watchlist assets on the floating card, with rotation in the menu bar."))
-                        .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles").font(.title2)
+                    .foregroundStyle(MarketPalette.accent)
+                    .frame(width: 40, height: 40)
+                    .background(MarketPalette.tint, in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(tr("高级权益", "Premium access")).font(.title2.weight(.semibold))
+                    Text("Nosce Island").font(.callout).foregroundStyle(MarketPalette.muted)
                 }
-            }.formStyle(.grouped).scrollContentBackground(.hidden)
-        }.frame(width: 460, height: 520).background(MarketPalette.paper)
+                Spacer()
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.body.weight(.medium))
+                        .frame(width: 28, height: 28).background(MarketPalette.surface, in: Circle())
+                }.buttonStyle(.plain).keyboardShortcut(.cancelAction)
+                    .accessibilityLabel(tr("完成", "Done")).help(tr("完成", "Done"))
+            }.padding(.horizontal, 22).padding(.top, 20)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    IslandBenefitSection(commerce: commerce, inSheet: true)
+                    Label(tr("悬浮卡片和菜单栏轮播最多显示 8 个自选。",
+                             "Up to 8 watchlist assets on the floating card, with rotation in the menu bar."),
+                          systemImage: "rectangle.on.rectangle")
+                        .font(.callout).foregroundStyle(MarketPalette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }.padding(20)
+            }
+        }.frame(width: 456, height: 446).background(MarketPalette.paper).tint(MarketPalette.accent)
     }
 }
 

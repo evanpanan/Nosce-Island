@@ -86,8 +86,14 @@ import LocalAuthentication
             store.profile = AccountProfile(userId: "test", storeLinked: true, pro: true,
                                            expiresAt: 2_050_000_000, verificationEnabled: true,
                                            purchaseEnabled: false, productIds: [], privacyURL: nil, termsURL: nil)
+            let local = status.accounts[0].devices[0]
             store.applyDeviceAccess(free)
-            precondition(observed == nil)
+            // A stale confirmation must never unlink the next session.
+            do {
+                try await store.removeDevice(accountID: status.accounts[0].id, device: local)
+                preconditionFailure("A stale sign-out must be rejected before contacting the service")
+            } catch ServiceError.unavailable(404) {}
+            precondition(store.deviceAccess == free && observed == nil)
             store.profile = nil
             precondition(observed == nil)
         }
