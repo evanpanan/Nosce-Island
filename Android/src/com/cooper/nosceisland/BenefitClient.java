@@ -156,6 +156,18 @@ final class BenefitClient {
         return state;
     }
 
+    JSONObject invitationCard(String account) throws IOException, JSONException {
+        JSONObject card = deviceRequest("/invitations", "POST", new JSONObject().put("account", account));
+        if (!card.has("code") || inviteLink(card.isNull("code") ? null : card.getString("code")) == null)
+            throw new IOException("Invalid invitation");
+        return card;
+    }
+
+    static String inviteLink(String code) {
+        if (code == null) return "https://island.nosce.xyz/#download";
+        return code.matches("[a-fA-F0-9]{12}") ? "https://island.nosce.xyz/invite?invite=" + code : null;
+    }
+
     JSONObject startLogin(boolean qr) throws IOException, JSONException {
         ensureKey();
         JSONObject result = deviceRequest("/start", "POST", new JSONObject().put("label", "Android")

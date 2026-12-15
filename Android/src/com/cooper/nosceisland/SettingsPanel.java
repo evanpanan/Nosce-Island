@@ -47,6 +47,7 @@ final class SettingsPanel extends ScrollView {
     private JSONObject benefitStatus;
     private JSONObject pendingLogin;
     private boolean switchingAccount;
+    private boolean inviteAfterLogin;
     private boolean cancelRequested;
     private String benefitNotice;
     private final Runnable checkBenefitLogin = this::refreshBenefits;
@@ -230,6 +231,11 @@ final class SettingsPanel extends ScrollView {
                 }
                 updateAssetChoices();
                 if (redraw) renderBenefits();
+                if (inviteAfterLogin && benefits.linkDeadline() == 0) {
+                    inviteAfterLogin = false;
+                    JSONObject account = currentAccount();
+                    if (account != null && isShown()) showInviteCard(account);
+                }
                 if (response != null && !response.has("url")) activity.applyBenefitAccess();
                 removeCallbacks(checkBenefitLogin);
                 if (benefits.linkDeadline() > System.currentTimeMillis() && isShown()) {
@@ -258,8 +264,11 @@ final class SettingsPanel extends ScrollView {
         });
     }
 
-    private void startLogin(boolean qr) {
+    private void startLogin(boolean qr) { startLogin(qr, false); }
+
+    private void startLogin(boolean qr, boolean fromInvite) {
         if (benefitBusy) return;
+        inviteAfterLogin = fromInvite;
         benefitRows.removeAllViews();
         ui.add(benefitRows, ui.text(tr("正在准备登录…"), 14, ui.secondary, false), 10);
         benefitRequest(() -> benefits.startLogin(qr));
@@ -298,27 +307,131 @@ final class SettingsPanel extends ScrollView {
         ui.add(benefitRows, line, 10);
     }
 
+    private JSONObject currentAccount() {
+        JSONArray accounts = benefitStatus == null ? null : benefitStatus.optJSONArray("accounts");
+        return accounts == null ? null : accounts.optJSONObject(0);
+    }
+
+    private void addInviteButton(JSONObject account) {
+        TextView button = benefitAction("邀请好友", ui.accent, () -> showInviteCard(account));
+        withIcon(button, R.drawable.benefit_invite, ui.accent);
+        button.setBackground(ui.interactive(ui.tint, 11, Color.TRANSPARENT));
+        button.setPadding(dp(14), 0, dp(14), 0);
+        ui.add(benefitRows, button, 12);
+    }
+
+    private boolean addQR(LinearLayout parent, JSONObject data, String description) {
+        Bitmap bitmap;
+        try {
+            byte[] bytes = Base64.decode(data.optString("qrPng"), Base64.DEFAULT);
+            bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+        } catch (IllegalArgumentException ignored) { return false; }
+        if (bitmap == null) return false;
+        ImageView image = new ImageView(activity);
+        image.setImageBitmap(bitmap);
+        image.setContentDescription(tr(description));
+        image.setPadding(dp(4), dp(4), dp(4), dp(4));
+        image.setBackground(ui.background(Color.WHITE, 12, Color.TRANSPARENT));
+        LinearLayout.LayoutParams box = new LinearLayout.LayoutParams(dp(192), dp(192));
+        box.gravity = Gravity.CENTER_HORIZONTAL;
+        box.topMargin = dp(10);
+        parent.addView(image, box);
+        return true;
+    }
+
+    private void showInviteCard(JSONObject account) {
+        LinearLayout body = ui.column();
+        body.setPadding(dp(22), dp(14), dp(22), dp(6));
+        body.setBackgroundColor(ui.surface);
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(body);
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(tr("邀请好友"))
+                .setView(scroll).setNegativeButton(tr("完成"), null).show();
+        if (account == null) {
+            ui.add(body, ui.text(tr("登录后即可生成专属邀请卡。已在浏览器登录 Nosce？也可以直接打开官网邀请页。"),
+                    14, ui.ink, false), 0);
+            ui.add(body, ui.button(tr("本机登录"), 14, () -> {
+                dialog.dismiss();
+                startLogin(false, true);
+            }), 14);
+            ui.add(body, ui.button(tr("扫码登录"), 14, () -> {
+                dialog.dismiss();
+                startLogin(true, true);
+            }), 8);
+        } else {
+            LinearLayout content = ui.column();
+            ui.add(body, content, 0);
+            loadInviteCard(dialog, content, account);
+        }
+        ui.add(body, benefitAction("打开官网邀请页", ui.accent, () -> {
+            try {
+                activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://island.nosce.xyz/invite")));
+            } catch (ActivityNotFoundException missing) { toast(tr("权益服务暂不可用，请稍后重试。")); }
+        }), 8);
+    }
+
+    private void loadInviteCard(AlertDialog dialog, LinearLayout content, JSONObject account) {
+        String id = account.optString("id");
+        content.removeAllViews();
+        ui.add(content, ui.text(tr("正在检查高级权益…"), 14, ui.secondary, false), 12);
+        BenefitClient.WORKER.execute(() -> {
+            JSONObject result;
+            try { result = benefits.invitationCard(id); }
+            catch (java.io.IOException | org.json.JSONException failure) { result = null; }
+            JSONObject card = result;
+            activity.runOnUiThread(() -> {
+                if (!dialog.isShowing() || activity.isDestroyed() || activity.isFinishing()) return;
+                JSONObject current = currentAccount();
+                if (current == null || !id.equals(current.optString("id"))) {
+                    dialog.dismiss();
+                    return;
+                }
+                content.removeAllViews();
+                if (card == null) {
+                    ui.add(content, ui.text(tr("权益服务暂不可用，请稍后重试。"), 14, ui.secondary, false), 12);
+                    ui.add(content, ui.button(tr("重试"), 14, () -> loadInviteCard(dialog, content, account)), 10);
+                    return;
+                }
+                addQR(content, card, "邀请好友");
+                String code = card.isNull("code") ? null : card.optString("code");
+                String link = BenefitClient.inviteLink(code);
+                if (code != null) {
+                    TextView token = ui.bold(code, 19, ui.ink);
+                    token.setTypeface(android.graphics.Typeface.MONOSPACE);
+                    token.setTextIsSelectable(true);
+                    token.setGravity(Gravity.CENTER);
+                    ui.add(content, token, 10);
+                    if (!card.isNull("label")) {
+                        String label = code.equals(current.optString("inviteCode")) ? tr("本机") : card.optString("label");
+                        TextView target = ui.text(tr("解锁设备") + " · " + label, 14, ui.accent, true);
+                        target.setGravity(Gravity.CENTER);
+                        ui.add(content, target, 6);
+                    }
+                }
+                TextView hint = ui.text(tr(code == null ? "邀请已确认。可继续分享下载链接。" :
+                        "扫码下载 Island，用 Telegram 首次登录后确认邀请。"), 14, ui.secondary, false);
+                hint.setGravity(Gravity.CENTER);
+                ui.add(content, hint, 12);
+                TextView share = ui.button(tr("分享链接"), 15, () -> {
+                    Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link);
+                    activity.startActivity(Intent.createChooser(send, tr("邀请好友")));
+                });
+                share.setTextColor(0xff0c292e);
+                share.setBackground(ui.interactive(0xff52e0b1, 11, Color.TRANSPARENT));
+                ui.add(content, share, 14);
+                ui.add(content, ui.button(tr("复制链接"), 14, () -> {
+                    android.content.ClipboardManager clipboard = activity.getSystemService(android.content.ClipboardManager.class);
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(tr("邀请好友"), link));
+                    toast(tr("已复制"));
+                }), 8);
+            });
+        });
+    }
+
     private void showConfirmation() {
         boolean qr = pendingLogin != null && pendingLogin.has("qrPng");
-        if (qr) {
-            Bitmap bitmap = null;
-            try {
-                byte[] data = Base64.decode(pendingLogin.optString("qrPng"), Base64.DEFAULT);
-                bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
-            } catch (IllegalArgumentException ignored) { }
-            if (bitmap == null) {
-                benefitNotice = "权益服务暂不可用，请稍后重试。";
-            } else {
-                ImageView image = new ImageView(activity);
-                image.setImageBitmap(bitmap);
-                image.setContentDescription(tr("扫码登录"));
-                image.setPadding(dp(4), dp(4), dp(4), dp(4));
-                image.setBackground(ui.background(Color.WHITE, 12, Color.TRANSPARENT));
-                LinearLayout.LayoutParams box = new LinearLayout.LayoutParams(dp(192), dp(192));
-                box.gravity = Gravity.CENTER_HORIZONTAL;
-                box.topMargin = dp(10);
-                benefitRows.addView(image, box);
-            }
+        if (qr && !addQR(benefitRows, pendingLogin, "扫码登录")) {
+            benefitNotice = "权益服务暂不可用，请稍后重试。";
         }
         TextView prompt = ui.text(tr(qr ? "用另一台手机扫码，在 Telegram 中核对并确认。" :
                 "请在 Telegram 中核对并确认。"), 14, ui.ink, false);
@@ -353,6 +466,7 @@ final class SettingsPanel extends ScrollView {
         }
         ui.add(benefitRows, check, 8);
         ui.add(benefitRows, ui.button(tr("取消登录"), 14, () -> {
+            inviteAfterLogin = false;
             if (benefitBusy) cancelRequested = true;
             else benefitRequest(benefits::cancelLogin);
         }), 10);
@@ -383,6 +497,7 @@ final class SettingsPanel extends ScrollView {
                 if (account != null) showAccount(account);
             }
         }
+        if (!switchingAccount && currentAccount() == null) addInviteButton(null);
         if (!switchingAccount && !BenefitClient.hasPremiumAccess(activity)) {
             View separator = new View(activity);
             separator.setBackgroundColor(ui.border);
@@ -428,6 +543,7 @@ final class SettingsPanel extends ScrollView {
         subtitle.setPadding(dp(26), 0, 0, 0);
         ui.add(pass, subtitle, 4);
         ui.add(benefitRows, pass, 0);
+        addInviteButton(account);
         if (!active && !code.isEmpty()) {
             ui.add(benefitRows, ui.text(tr("邀请 1 位新好友用 Telegram 首次登录 Island，本机永久解锁。其他设备需分别邀请。"),
                     14, ui.secondary, false), 14);
@@ -436,18 +552,7 @@ final class SettingsPanel extends ScrollView {
             invite.setTextIsSelectable(true);
             invite.setGravity(Gravity.CENTER);
             ui.add(benefitRows, invite, 12);
-            LinearLayout actions = ui.row();
-            actions.addView(benefitAction("刷新权益", ui.accent, this::refreshBenefits),
-                    new LinearLayout.LayoutParams(0, -2, 1));
-            TextView share = ui.button(tr("邀请好友"), 14, () -> {
-                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, "https://island.nosce.xyz/invite?invite=" + Uri.encode(code));
-                activity.startActivity(Intent.createChooser(send, tr("邀请好友")));
-            });
-            share.setTextColor(0xff0c292e);
-            share.setBackground(ui.interactive(0xff52e0b1, 11, Color.TRANSPARENT));
-            actions.addView(share, new LinearLayout.LayoutParams(0, -2, 1));
-            ui.add(benefitRows, actions, 10);
+            ui.add(benefitRows, benefitAction("刷新权益", ui.accent, this::refreshBenefits), 10);
         }
         JSONObject local = null;
         if (code.isEmpty()) {
