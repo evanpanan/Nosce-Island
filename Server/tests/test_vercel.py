@@ -129,6 +129,11 @@ def test_unconfigured_vercel_shows_setup_without_default_password(monkeypatch):
         assert c.get('/admin').status_code==200
         config=c.get('/admin/api/config').json()
         assert not config['configured'] and 'DATABASE_URL' in config['missing']
+        downloads = c.get('/api/public/downloads').json()
+        from nosce.public_release import android_release, mac_release
+        assert downloads['mac'] == mac_release()
+        assert downloads['android'] == 'https://island.nosce.xyz' + android_release()['path']
+        assert downloads['ios'] is None
         assert c.post('/admin/api/login',json={'username':'admin','password':'admin'}).status_code==503
 
 

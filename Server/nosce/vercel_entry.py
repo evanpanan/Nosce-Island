@@ -13,7 +13,15 @@ if not missing:
 else:
     app=FastAPI(docs_url=None,redoc_url=None)
     from .public_candles import mount_candles
+    from .public_release import android_release, mac_release
     mount_candles(app)
+    # The CDN release manifests are verified independently of the optional Island DB.
+    android = android_release()
+    @app.get("/api/public/downloads", include_in_schema=False)
+    async def public_downloads():
+        return {"mac": mac_release(), "android": "https://island.nosce.xyz" + android["path"] if android else None,
+                "ios": None, "privacy": None, "terms": None}
+
     @app.get("/")
     async def home():return RedirectResponse("/admin")
     @app.get("/admin",response_class=HTMLResponse)
