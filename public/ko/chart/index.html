@@ -5,9 +5,9 @@
 <title>시세 차트 · Nosce Island</title>
 <link rel="icon" href="/site-assets/mark.svg?v=3">
 <link rel="stylesheet" href="/site-assets/site.css?v=39">
-<link rel="stylesheet" href="/site-assets/chart.css?v=3">
+<link rel="stylesheet" href="/site-assets/chart.css?v=4">
 <script defer src="/site-assets/site-language.js?v=3"></script>
-<script defer src="/site-assets/chart.js?v=3"></script>
+<script defer src="/site-assets/chart.js?v=4"></script>
 <link rel="stylesheet" href="/site-assets/session.css?v=1">
 <script defer src="/site-assets/session.js?v=1"></script>
 </head>
@@ -45,6 +45,7 @@
   </form>
   <button id="watchRetry" hidden>동기화 실패. 다시 시도</button>
   <span id="emptyWatch" hidden>종목 옆 별표를 눌러 추가하세요.</span>
+  <div class="symbol-head"><span>자산</span><span>현재가</span><span id="change24">24시간 %</span><span id="changeDay" hidden>등락률</span></div>
   <div id="symbols"></div>
 </aside>
 <article>

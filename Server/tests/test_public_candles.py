@@ -80,3 +80,40 @@ def test_binance_contract_does_not_fall_back_to_another_exchange(monkeypatch):
         result = client.get(path + "ETHUSDT").json()
         assert result["source"] == "Binance Futures"
         assert result["market"] == "bn"
+
+
+def test_batched_chart_quotes_validate_market_and_reference_prices(monkeypatch):
+    import httpx
+    from nosce import public_chart_quotes as feed
+
+    app = FastAPI()
+    charts.mount_candles(app)
+    calls = []
+
+    def upstream(request):
+        calls.append(request.url.host)
+        if request.url.host == 'api.hyperliquid.xyz':
+            return httpx.Response(200, json=[
+                {'universe': [{'name': 'ETH'}, {'name': 'BTC'}, {'name': 'SOL'}]},
+                [{'markPx': '101', 'prevDayPx': '100'}, {'markPx': 'nan', 'prevDayPx': '20'},
+                 {'markPx': '30', 'prevDayPx': '0'}]])
+        if request.url.host == 'fapi.binance.com':
+            return httpx.Response(200, json={'symbol': 'ETHUSDT', 'lastPrice': '99', 'openPrice': '100'})
+        assert request.url.host == 'qt.gtimg.cn'
+        return httpx.Response(200, content=b'v_hk00700="100~a~00700~35.2~36";\nv_usAAPL="200~a~AAPL.OQ~200~190";')
+
+    factory = httpx.AsyncClient
+    monkeypatch.setattr(feed.httpx, 'AsyncClient', lambda **kw: factory(transport=httpx.MockTransport(upstream), **kw))
+    with TestClient(app) as client:
+        path = '/api/public/chart-quotes?market='
+        for query in ['us&symbols=../bad', 'crypto&symbols=BTC,xyz:ETH', 'hk&symbols=0',
+                      'bn&symbols=ETH', 'us&symbols=' + ','.join(['AAPL'] * 33)]:
+            assert client.get(path + query).status_code == 400
+        assert not calls
+        result = client.get(path + 'crypto&symbols=ETH,BTC,SOL')
+        assert result.json() == {'ETH': {'price': 101, 'previous': 100}}
+        assert 's-maxage=5' in result.headers['cache-control']
+        assert client.get(path + 'bn&symbols=ETHUSDT').json() == {'ETHUSDT': {'price': 99, 'previous': 100}}
+        assert client.get(path + 'us&symbols=AAPL').json() == {'AAPL': {'price': 200, 'previous': 190}}
+        assert client.get(path + 'hk&symbols=00700').json() == {'00700': {'price': 35.2, 'previous': 36}}
+        assert len(calls) == 4

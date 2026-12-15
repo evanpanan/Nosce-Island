@@ -22,7 +22,7 @@
 .charts button {justify-content:center;background:transparent;border:0;border-radius:8px;padding:0 10px;min-height:34px;white-space:nowrap;color:var(--muted);font-weight:580;font-size:13px}
 .charts button:hover,.charts button[aria-pressed=true]{color:var(--green);background:color-mix(in srgb,var(--up) 10%,transparent)}
 .charts button:focus-visible{outline-offset:0}
-.desk {display:grid;grid-template-columns:minmax(0,1fr) clamp(234px,19vw,286px);grid-template-areas:"chart assets";gap:16px;min-height:615px;height:calc(100dvh - 88px)}
+.desk {display:grid;grid-template-columns:minmax(0,1fr) clamp(314px,24vw,348px);grid-template-areas:"chart assets";gap:16px;min-height:615px;height:calc(100dvh - 88px)}
 .desk aside,.desk article{background:var(--card);border:1px solid var(--line);border-radius:20px;min-width:0}
 .desk aside{grid-area:assets;padding:14px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
 .group{gap:0;background:var(--paper);padding:3px;border-radius:11px}
@@ -32,11 +32,21 @@
 #lookup{border:1px solid var(--line);border-radius:11px;padding:2px 2px 2px 12px}
 #lookup:focus-within{border-color:var(--green)}
 #lookup input{min-width:0;flex:1;color:var(--ink);background:none;border:0;outline:none;font:inherit;font-size:15px}
-#symbols{overflow:auto;display:flex;flex-direction:column;gap:4px}
-#symbols button{min-height:53px;justify-content:flex-start;font-size:15px;border-radius:12px;color:var(--ink);gap:11px}
-#symbols button small{margin-left:auto;color:var(--muted);font-weight:500;font-size:11px}
-#symbols button[aria-pressed=true]{color:var(--green)}
-#symbols img,#symbols b{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#edf4f4;color:#235761;font-size:12px}
+#symbols{overflow:auto;display:flex;flex-direction:column;gap:2px;scrollbar-width:none}
+.symbol-head,#symbols button{display:grid;grid-template-columns:22px minmax(0,1fr) 90px 66px;column-gap:6px;padding:0 8px;text-align:right}
+.symbol-head{font-size:11px;color:var(--muted);margin:3px 0 -5px}
+.symbol-head span:first-child{grid-column:1/3;text-align:left}
+#symbols button{min-height:46px;border-radius:10px;color:var(--ink);font-weight:560;font-size:13px;letter-spacing:-.015em}
+#symbols .pair{overflow:hidden;text-overflow:ellipsis;text-align:left}
+#symbols .pair small{color:var(--muted);font-size:10px;font-weight:480}
+#symbols .last{font-weight:540}
+#symbols .last,#symbols .change{overflow:hidden;text-overflow:ellipsis}
+#symbols .last.wide,#symbols .change.wide{font-size:11px}
+#symbols .change{color:var(--muted);font-size:12px}
+#symbols [data-direction=up]{color:var(--up)}
+#symbols [data-direction=down]{color:var(--down)}
+#symbols button[aria-pressed=true] .pair{color:var(--green)}
+#symbols img,#symbols b{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#edf4f4;color:#235761;font-size:10px}
 .desk article{grid-area:chart;display:flex;flex-direction:column;overflow:hidden}
 .quote,.charts footer{justify-content:space-between}
 .quote{padding:18px 24px;min-height:99px}
@@ -64,9 +74,12 @@
   .desk{grid-template-areas:"assets" "chart";grid-template-columns:1fr;grid-template-rows:auto 1fr;gap:10px;min-height:690px}
   .desk aside{display:grid;grid-template-columns:auto 1fr;gap:6px;padding:8px}
   #symbols{grid-column:1/-1;flex-direction:row;scrollbar-width:none}
-  #symbols button{font-size:13px;min-height:36px;gap:6px;flex:none}
-  #symbols button small{display:none}
-  #symbols img,#symbols b{width:22px;height:22px;font-size:10px}
+  .symbol-head{display:none}
+  #symbols button{grid-template-columns:18px auto auto;grid-template-rows:17px 17px;gap:1px 5px;padding:5px 9px;flex:none;font-size:12px}
+  #symbols img,#symbols b{width:17px;height:17px;font-size:9px}
+  #symbols .pair{grid-column:2/-1}
+  #symbols .last{grid-column:1/3;text-align:left}
+  #symbols .change{font-size:11px}
   #markets button{padding-inline:12px}
   .controls{padding:6px 10px}
 }
@@ -114,5 +127,4 @@
 #symbols button[draggable=true]:active{cursor:grabbing}
 @media(max-width:1000px){
   .desk aside:has([data-market=favorites]:not([hidden])){grid-template-columns:minmax(0,auto) minmax(82px,1fr)}
-  #symbols button[data-source] small{display:block;font-size:10px}
 }

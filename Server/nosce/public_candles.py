@@ -150,6 +150,9 @@ async def binance(client, symbol, interval):
 
 
 def mount_candles(app):
+    from .public_chart_quotes import mount_chart_quotes
+    mount_chart_quotes(app, PATTERNS)
+
     @app.get("/api/public/candles", include_in_schema=False)
     async def candles(market: str, symbol: str, interval: str):
         if (market not in PATTERNS or interval not in MINUTES or not re.fullmatch(PATTERNS[market], symbol)

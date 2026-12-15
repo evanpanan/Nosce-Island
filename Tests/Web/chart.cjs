@@ -10,14 +10,21 @@ const path = require('node:path');
       const page=await browser.newPage({viewport:{width,height:844},hasTouch:mobile,isMobile:mobile,locale:'zh-CN'});
       const errors=[];
       page.on('pageerror',e=>errors.push(e.message));
+      let tick;
       await page.routeWebSocket('wss://api.hyperliquid.xyz/ws',ws=>{
         ws.onMessage(data=>{
           const {coin,interval}=JSON.parse(data).subscription;
-          ws.send(JSON.stringify({channel:'candle',data:{s:coin,i:interval,t:Date.now(),o:200,h:205,l:195,c:203,v:10}}));
+          tick=c=>ws.send(JSON.stringify({channel:'candle',data:{s:coin,i:interval,t:Date.now(),o:200,h:205,l:195,c,v:10}}));
+          tick(203);
         });
       });
       await page.route('**/*',route=>{
         const url=new URL(route.request().url());
+        if(url.pathname==='/api/public/chart-quotes'){
+          const names=url.searchParams.get('symbols').split(',');
+          const previous=url.searchParams.get('market')==='bn'?210:200;
+          return route.fulfill({json:Object.fromEntries(names.map(n=>[n,{price:198,previous}]))});
+        }
         if(url.pathname==='/api/public/candles'){
           const {market,symbol,interval}=Object.fromEntries(url.searchParams);
           if(symbol==='INVALID')return route.fulfill({status:503,json:{}});
@@ -32,11 +39,27 @@ const path = require('node:path');
       await page.click('.nav-chart');
       await page.waitForSelector('#stream:visible');
       assert.equal(await page.innerText('#price'),'203.00');
+      await page.waitForFunction(()=>document.querySelector('#symbols .change').textContent==='+1.50%');
+      assert.match(await page.title(),/^203.00 BTC\/USD · Hyperliquid/);
+      assert.equal(await page.innerText('#symbols .last'),'203.00');
+      assert.equal(await page.innerText('#symbols button:nth-child(2) .change'),'-1.00%');
+      await page.evaluate(()=>{
+        Object.defineProperty(document,'hidden',{value:true,configurable:true});
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      tick(204);
+      await page.waitForFunction(()=>document.title.startsWith('204.00 BTC/USD'));
+      await page.evaluate(()=>{
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      assert.equal(await page.innerText('#symbols .last'),'204.00');
       await page.click('[data-market=us]');
       await page.fill('#ticker','invalid');
       await page.press('#ticker','Enter');
       await page.waitForSelector('#unavailable:visible');
       assert.equal(await page.innerText('#price'),'—');
+      assert.equal(await page.title(),'INVALID | Nosce Island');
       await page.click('[data-market=hk]');
       await page.fill('#ticker','700');
       await page.press('#ticker','Enter');

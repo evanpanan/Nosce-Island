@@ -139,22 +139,110 @@
   window.addEventListener('pagehide',clearWatch);
   window.addEventListener('focus',()=>syncWatch());
 
+  const precision=n=>clamp(4-Math.floor(Math.log10(n)),2,10);
+  const pair=(m,s)=>m==='bn'?s.replace(/USDT$/,'/USDT'):m==='crypto'?s+'/USD':s;
+  const quotes=new Map(), quoteRows=new Map(), pendingQuotes=new Set();
+  let quoteTimer;
+  const quoteKey=(m,s)=>m+'|'+s;
+  const percent=new Intl.NumberFormat(locale,{style:'percent',signDisplay:'exceptZero',minimumFractionDigits:2,maximumFractionDigits:2});
+  function updateTitle(){
+    const source=$('provider').textContent;
+    const last=$('price').textContent;
+    const name=pair(market,symbol);
+    const label=last==='—'?name:last+' '+name+(source && source!=='—'?' · '+source:'');
+    const title=label+' | Nosce Island';
+    if(document.title!==title)document.title=title;
+  }
+  function showQuote(key){
+    const row=quoteRows.get(key);
+    if(!row)return;
+    const quote=quotes.get(key), active=key===quoteKey(market,symbol);
+    const fresh=quote && Date.now()-quote.time<(isContract(row.m)?30000:120000);
+    // The selected instrument always uses the chart's latest trade, even while inspecting history.
+    const last=active && bars.length?bars.at(-1)[4]:fresh?quote.price:null;
+    const delta=fresh && last?last/quote.previous-1:NaN;
+    row.last.textContent=last?prices[precision(last)].format(last):'—';
+    row.change.textContent=Number.isFinite(delta)?percent.format(delta):'—';
+    row.last.classList.toggle('wide',row.last.textContent.length>10);
+    row.change.classList.toggle('wide',row.change.textContent.length>8);
+    row.change.dataset.direction=delta>=.00005?'up':delta<=-.00005?'down':'';
+  }
+  async function requestQuotes(m,names){
+    const keys=names.map(s=>quoteKey(m,s));
+    keys.forEach(key=>pendingQuotes.add(key));
+    const abort=new AbortController(), timeout=setTimeout(()=>abort.abort(),8500);
+    try{
+      const res=await fetch('/api/public/chart-quotes?'+new URLSearchParams({market:m,symbols:names.join(',')}),
+        {credentials:'omit',signal:abort.signal});
+      if(!res.ok)return;
+      const data=await res.json();
+      names.forEach((s,i)=>{
+        const q=data[s];
+        if(!quoteRows.has(keys[i])||![q?.price,q?.previous].every(v=>Number.isFinite(v)&&v>0))return;
+        quotes.set(keys[i],{price:q.price,previous:q.previous,time:Date.now()});
+        showQuote(keys[i]);
+      });
+    }catch{ /* Unavailable prices age out on the next refresh. */ }
+    finally{clearTimeout(timeout);keys.forEach(key=>pendingQuotes.delete(key));}
+  }
+  function refreshQuotes(){
+    clearTimeout(quoteTimer);
+    if(document.hidden)return;
+    const groups=new Map(), bounds=$('symbols').getBoundingClientRect();
+    for(const [key,row] of quoteRows){
+      const rect=row.button.getBoundingClientRect();
+      if(rect.bottom<bounds.top-60||rect.top>bounds.bottom+60||rect.right<bounds.left-160||rect.left>bounds.right+160)continue;
+      const {m,s}=row, group=m+'|'+s.slice(0,s.lastIndexOf(':')+1);
+      const age=Date.now()-(quotes.get(key)?.time||0);
+      if(pendingQuotes.has(key)||age<(isContract(m)?4500:29000))continue;
+      showQuote(key);
+      if(!groups.has(group))groups.set(group,{m,names:[]});
+      groups.get(group).names.push(s);
+    }
+    for(const {m,names} of groups.values()){
+      names.sort();
+      while(names.length)requestQuotes(m,names.splice(0,32));
+    }
+    quoteTimer=setTimeout(refreshQuotes,5000);
+  }
+  function queueQuotes(){
+    clearTimeout(quoteTimer);
+    quoteTimer=setTimeout(refreshQuotes,80);
+  }
+  $('symbols').addEventListener('scroll',queueQuotes,{passive:true});
+  new ResizeObserver(queueQuotes).observe($('symbols'));
+
   function renderSymbols(){
     favoritesTab.hidden=!watch;
     updateButtons('markets','market',favorites?'favorites':market==='bn'?'crypto':market);
     $('emptyWatch').hidden=!favorites || watch.items.length>0;
     star();
+    quoteRows.clear();
     $('symbols').replaceChildren();
     const entries=favorites?watch.items.map(asset):[...new Set([...markets[market],symbol])].map(s=>[market,s,unit(market)]);
+    const contracts=entries.every(([m])=>isContract(m));
+    $('change24').hidden=!contracts;
+    $('changeDay').hidden=contracts;
+    document.querySelector('.symbol-head').hidden=!entries.length;
     entries.forEach(([m,s,source],i)=>{
       const button=document.createElement('button');
       const name=m==='bn'?s.replace(/USDT$/,''):s;
       const icon=document.createElement(icons.has(name)?'img':'b');
       if(icons.has(name)){icon.src='/site-assets/asset-'+name.toLowerCase()+'.svg';icon.alt='';icon.draggable=false;}
       else icon.textContent=m==='hk'?'HK':name.slice(0,2);
-      const detail=document.createElement('small');
-      detail.textContent=source;
-      button.append(icon,name,detail);
+      const label=document.createElement('span'), last=document.createElement('span'), change=document.createElement('span');
+      label.className='pair';last.className='last';change.className='change';
+      const full=pair(m,s), split=full.lastIndexOf('/');
+      label.append(split<0?full:full.slice(0,split));
+      if(split>0){
+        const suffix=document.createElement('small');
+        suffix.textContent=full.slice(split);label.append(suffix);
+      }
+      button.title=full;
+      button.append(icon,label,last,change);
+      const key=quoteKey(m,s);
+      quoteRows.set(key,{m,s,button,last,change});
+      showQuote(key);
       const active=m===market && s===symbol;
       button.setAttribute('aria-pressed',active);
       button.onclick=()=>choose(m,s,interval);
@@ -174,8 +262,11 @@
       $('symbols').append(button);
       if(active)$('symbols').scrollTo({left:button.offsetLeft-$('symbols').offsetLeft-8,top:button.offsetTop-$('symbols').offsetTop-8});
     });
+    for(const key of quotes.keys())if(!quoteRows.has(key))quotes.delete(key);
+    queueQuotes();
   }
   function controls() {
+    updateTitle();
     updateButtons('periods','interval',interval);
     $('instrument').textContent=symbol;
     $('currency').textContent=unit(market);
@@ -244,7 +335,7 @@
     }
   }
   function start(resume=false) {
-    if(document.hidden) {bars=[];return;}
+
     const epoch=++generation;
     formatter=new Intl.DateTimeFormat('sv-SE',{timeZone:market==='hk'?'Asia/Hong_Kong':market==='us'?'America/New_York':undefined,
       year:'numeric',month:'2-digit',day:'2-digit',...(durations[interval]<86400?{hour:'2-digit',minute:'2-digit'}:{})});
@@ -295,12 +386,12 @@
           $('pending').hidden=true;
           $('unavailable').hidden=$('retry').hidden=false;
           ctx.clearRect(0,0,canvas.clientWidth,canvas.clientHeight);
-          $('price').textContent=$('stamp').textContent='—';
+          $('price').textContent=$('stamp').textContent='—';updateTitle();
           return;
         }
         if(Date.now()-streamAt>16000) health('stale');
       } finally { clearTimeout(timeout); }
-      if(epoch===generation) timer=setTimeout(refresh,market==='bn'?5000:market==='crypto'?15000:60000);
+      if(epoch===generation) timer=setTimeout(refresh,document.hidden?30000:market==='bn'?5000:market==='crypto'?15000:60000);
     }
     refresh();
   }
@@ -324,10 +415,13 @@
     ws.onclose=()=>{if(ws===socket){socket=null;streamAt=0;health('stale');}};
   }
   function publish() {
-    star();records=indicators();
     const b=bars.at(-1);
-    digits=clamp(4-Math.floor(Math.log10(b[4])),2,10);
+    digits=precision(b[4]);
     $('price').textContent=price(b[4]);
+    updateTitle();
+    if(document.hidden)return;
+    star();records=indicators();
+    showQuote(quoteKey(market,symbol));
     $('stamp').textContent=stamp(b[0])+(market==='us'?' ET':market==='hk'?' HKT':'');
     schedule();
   }
@@ -636,6 +730,14 @@
     if(!document.hidden && isContract(market) && offset<=0 && geom) schedule();
   },1000);
   new ResizeObserver(schedule).observe(canvas);
-  document.addEventListener('visibilitychange',()=>{stop();if(!document.hidden)start(true);});
+  // Keep the active ticker alive for the browser tab without drawing a hidden chart.
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){clearTimeout(quoteTimer);return;}
+    if(bars.length)publish();
+    queueQuotes();
+    if(!streamAt || Date.now()-streamAt>15000){stop();start(true);}
+  });
+  window.addEventListener('pagehide',stop);
+  window.addEventListener('pageshow',e=>{if(e.persisted){stop();start(true);queueQuotes();}});
   controls();syncStudies();start();
 })();

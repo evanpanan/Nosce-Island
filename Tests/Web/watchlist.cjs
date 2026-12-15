@@ -31,6 +31,11 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
         }
         return route.fulfill({headers:cors,json:{items,account}});
       }
+      if(url.pathname==='/api/public/chart-quotes'){
+        const names=url.searchParams.get('symbols').split(',');
+        const previous=url.searchParams.get('market')==='bn'?210:200;
+        return route.fulfill({json:Object.fromEntries(names.map(n=>[n,{price:198,previous}]))});
+      }
       if(url.pathname==='/api/public/candles'){
         const {market,symbol,interval}=Object.fromEntries(url.searchParams);
         const bars=Array.from({length:100},(_,i)=>[Date.now()-(100-i)*900000,200,210,190,201,10]);
@@ -44,7 +49,14 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
     await page.goto(site+'/zh/chart/');
     await page.waitForSelector('#symbols [data-source=Binance]');
     assert.equal(await page.innerText('#instrument'),'ETHUSDT');
-    for(const width of [1280,320,390]){
+    await page.waitForSelector('#symbols [data-direction=down]');
+    const row=page.locator('#symbols [data-source=Binance]');
+    assert.equal(await row.locator('.pair').textContent(),'ETH/USDT');
+    assert.equal(await row.locator('.last').textContent(),'201.00');
+    assert.equal(await row.locator('.change').textContent(),'-4.29%');
+    assert(!/Binance|Hyperliquid|HKEX/.test(await page.innerText('#symbols')));
+    assert.match(await page.title(),/^201.00 ETH\/USDT · Binance Futures/);
+    for(const width of [1280,1001,320,390]){
       await page.setViewportSize({width,height:830});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
       assert.equal(await page.locator('#symbols button').count(),3);
