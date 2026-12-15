@@ -605,8 +605,9 @@ struct ContentView: View {
     private var settings: some View {
         Form {
             membershipSection
-            IslandBenefitSection(commerce: commerce)
-                .listRowBackground(MarketPalette.surface)
+            Section(tr("高级权益", "Premium access")) {
+                IslandBenefitSection(commerce: commerce, suspended: store.showPro)
+            }.listRowBackground(MarketPalette.surface)
             PersonalEquitySettings { store.personalFeedChanged() }
             Section(tr("外观", "Appearance")) {
                 Picker(selection: $language) {
@@ -687,12 +688,12 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 6) {
                             Text("Nosce Island").font(.headline).foregroundStyle(.white)
-                            Text(store.isPro ? "Pro" : tr("免费版", "Free"))
+                            Text(store.isPro ? tr("高级权益", "Premium access") : tr("基础权益", "Basic access"))
                                 .font(.caption2.weight(.bold)).foregroundStyle(MarketPalette.mint)
                                 .padding(.horizontal, 7).padding(.vertical, 3)
                                 .background(MarketPalette.mint.opacity(0.13), in: Capsule())
                         }
-                        Text(store.isPro ? tr("全尺寸小组件", "All widget sizes") : tr("查看 Pro 权益", "Explore Pro"))
+                        Text(store.isPro ? tr("全尺寸小组件", "All widget sizes") : tr("权益对比", "Compare plans"))
                             .font(.caption).foregroundStyle(.white.opacity(0.8))
                     }
                     Spacer(minLength: 4)
@@ -776,8 +777,8 @@ struct ProMembershipView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     introduction
+                    IslandBenefitSection(commerce: commerce, inSheet: true)
                     comparison
-                    nosceMembership
                     details
                 }.padding(24)
             }
@@ -803,22 +804,14 @@ struct ProMembershipView: View {
             }
         }
     }
-    private var nosceMembership: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(tr("Nosce 会员", "Nosce membership")).font(.headline)
-            Text(IslandBenefitCopy.eligibility).font(.subheadline).foregroundStyle(.secondary)
-            Text(IslandBenefitCopy.settingsGuide).font(.subheadline).foregroundStyle(.secondary)
-        }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
-            .background(surface, in: RoundedRectangle(cornerRadius: 20))
-    }
     private var comparison: some View {
         VStack(spacing: 0) {
             HStack {
                 Text(tr("权益对比", "Compare plans")).font(.subheadline.bold())
                 Spacer()
                 if !dynamicTypeSize.isAccessibilitySize {
-                    Text(tr("免费", "Free")).font(.caption).frame(width: 58)
-                    Text("Pro").font(.caption.bold()).foregroundStyle(MarketPalette.accent).frame(width: 72)
+                    Text(tr("基础权益", "Basic access")).font(.caption).frame(width: 68)
+                    Text(tr("高级权益", "Premium access")).font(.caption.bold()).foregroundStyle(MarketPalette.accent).frame(width: 84)
                 }
             }.padding(.bottom, 18)
             benefitRow(tr("自选资产", "Watchlist"), free: tr("不限", "Unlimited"), pro: tr("不限", "Unlimited"))
@@ -833,14 +826,14 @@ struct ProMembershipView: View {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(title).font(.headline)
-                    Text(tr("免费版：", "Free: ") + free).foregroundStyle(.secondary)
-                    Text("Pro: " + pro).foregroundStyle(MarketPalette.accent)
+                    Text(tr("基础权益", "Basic access") + "  " + free).foregroundStyle(.secondary)
+                    Text(tr("高级权益", "Premium access") + "  " + pro).foregroundStyle(MarketPalette.accent)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 HStack(alignment: .center, spacing: 6) {
                     Text(title).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
-                    Text(free).font(.caption).foregroundStyle(.secondary).frame(width: 58)
-                    Text(pro).font(.caption.bold()).foregroundStyle(MarketPalette.accent).multilineTextAlignment(.center).frame(width: 72)
+                    Text(free).font(.caption).foregroundStyle(.secondary).frame(width: 68)
+                    Text(pro).font(.caption.bold()).foregroundStyle(MarketPalette.accent).multilineTextAlignment(.center).frame(width: 84)
                 }
             }
         }.fixedSize(horizontal: false, vertical: true)

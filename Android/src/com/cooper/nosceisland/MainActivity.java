@@ -354,12 +354,13 @@ public final class MainActivity extends Activity {
             }
             return insets;
         });
-        if (Build.VERSION.SDK_INT < 30) root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16), 0);
+        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16), 0);
         if (Build.VERSION.SDK_INT < 35) {
             getWindow().setStatusBarColor(ui.paper);
             getWindow().setNavigationBarColor(ui.paper);
         }
         setContentView(root);
+        root.post(root::requestApplyInsets);
         root.setFocusableInTouchMode(true);
         root.requestFocus();
 
