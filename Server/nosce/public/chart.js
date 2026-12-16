@@ -35,6 +35,8 @@
   let count, offset, geom, controller, socket, timer, generation=0, streamAt=0;
   let records, formatter, digits;
   const studies = new Set(['MA','VOL']);
+  try { if(localStorage.getItem('island.chart.td')==='1')studies.add('TD'); } catch {}
+  const tdSpacing=18;
   const pointers = new Map();
   let gesture, hold;
   const stamp = t => formatter.format(t);
@@ -556,7 +558,7 @@
     if(!renderFrame) renderFrame=requestAnimationFrame(()=>{renderFrame=null;paint();});
   }
   function indicators() {
-    let fast=bars[0][4],slow=fast,signal=0;
+    let fast=bars[0][4],slow=fast,signal=0,run=0;
     return bars.map((b,i)=>{
       fast+=(b[4]-fast)*2/13;slow+=(b[4]-slow)*2/27;
       const diff=fast-slow;
@@ -564,8 +566,50 @@
       const avg=n=>i+1<n?NaN:bars.slice(i+1-n,i+1).reduce((sum,row)=>sum+row[4],0)/n;
       const mid=avg(20);
       const d=i<19?NaN:2*Math.sqrt(bars.slice(i-19,i+1).reduce((sum,r)=>sum+(r[4]-mid)**2,0)/20);
-      return {MA:[avg(5),avg(10),mid],BOLL:[mid+d,mid,mid-d],macd:[diff,signal,diff-signal]};
+      // Match CandleTD and TdSequence. Keep the run saturated after 13 until it resets.
+      const direction=i<4?0:Math.sign(b[4]-bars[i-4][4]);
+      run=direction===Math.sign(run)?direction*Math.min(14,Math.abs(run)+1):direction;
+      const td=Math.abs(run)<=13?run:0;
+      return {MA:[avg(5),avg(10),mid],BOLL:[mid+d,mid,mid-d],macd:[diff,signal,diff-signal],td};
     });
+  }
+  function drawTD(first,last,step,x,y,top,bottom,up,down,paper){
+    ctx.save();
+    const previous=new Map();
+    for(let i=first;i<=last;i++){
+      const n=records[i].td, value=Math.abs(n);
+      const milestone=value===9||value===13;
+      if(!n || (!milestone && step<tdSpacing))continue;
+      const above=n>0, dir=above?-1:1, color=above?up:down;
+      const center=x(i), half=value<10?7:8.5;
+      const tip=y(bars[i][above?2:3])+dir*3;
+      let cy=tip+dir*10;
+      // At very high density, separate nearby milestone labels on the same side.
+      const prev=previous.get(dir);
+      if(prev && center-prev.x<17 && Math.abs(cy-prev.y)<16){
+        cy=clamp(prev.y+dir*17,top+8,bottom-8);
+      }
+      previous.set(dir,{x:center,y:cy});
+      ctx.beginPath();
+      ctx.moveTo(center,cy-dir*10);
+      ctx.lineTo(center+3,cy-dir*7);
+      ctx.lineTo(center+half,cy-dir*7);
+      ctx.lineTo(center+half,cy+dir*7);
+      ctx.lineTo(center-half,cy+dir*7);
+      ctx.lineTo(center-half,cy-dir*7);
+      ctx.lineTo(center-3,cy-dir*7);
+      ctx.closePath();
+      ctx.fillStyle=milestone?color:paper;
+      ctx.fill();
+      if(!milestone){
+        ctx.strokeStyle=color;ctx.lineWidth=.9;ctx.stroke();
+      }
+      ctx.textAlign='center';
+      ctx.font=(milestone?'650':'500')+' 10.5px system-ui,sans-serif';
+      ctx.fillStyle=milestone?paper:color;
+      ctx.fillText(String(value),center,cy+.5);
+    }
+    ctx.restore();
   }
   function paint() {
     if(!bars.length) return;
@@ -595,7 +639,7 @@
     const top=28, bottom=H-24-lower.length*sub;
     const left=W<600?8:18;
     const right=W-Math.max(72,ctx.measureText(price(bars.at(-1)[4])).width+20);
-    count=clamp(count,Math.min(14,bars.length),bars.length);
+    count=clamp(count,Math.min(12,bars.length),bars.length);
     // Negative offsets reserve empty slots. Only real bars contribute to scales and studies.
     offset=clamp(offset??defaultOffset(),-Math.floor(count*.7),bars.length-count);
     const latest=bars.length-1, end=latest-offset, first=end-count+1;
@@ -615,7 +659,9 @@
         if(i>=first && i<=end){hi=Math.max(hi,p.v);lo=Math.min(lo,p.v);}
       }
     }
-    const pad=(hi-lo||hi*.005)*.09;
+    const tdEnabled=studies.has('TD');
+    const inset=tdEnabled?(step<4.25?38:21):0;
+    const pad=(hi-lo||hi*.005)*Math.max(.09,inset/(bottom-top-2*inset));
     hi+=pad;lo-=pad;
     const y=v=>top+(hi-v)/(hi-lo)*(bottom-top);
     const index=X=>clamp(Math.floor((X-left)/step)+first,first,end);
@@ -663,6 +709,7 @@
       });
     }
     ctx.save();ctx.beginPath();ctx.rect(0,top,right,bottom-top);ctx.clip();
+    if(tdEnabled)drawTD(first,last,step,x,y,top,bottom,up,down,paper);
     const segments=draft?[...lines,[draft,cursor?point(cursor.x,cursor.y):draft]]:lines;
     segments.forEach(([a,b],i)=>{
       const [X,Y]=screen(a), [xx,yy]=screen(b);
@@ -738,7 +785,7 @@
   function zoom(n,center=.5){
     if(!geom) return;
     focusedLine=-1;
-    const next=clamp(Math.round(n),Math.min(14,bars.length),bars.length);
+    const next=clamp(Math.round(n),Math.min(12,bars.length),bars.length);
     if(offset<0 && center===1) offset=Math.round(offset*next/count);
     else offset+=Math.round((count-next)*(1-center));
     count=next;cursor=null;schedule();
@@ -852,6 +899,9 @@
     const name=b.dataset.study;
     if(studies.has(name))studies.delete(name);
     else{if(name==='MA'||name==='BOLL')studies.delete(name==='MA'?'BOLL':'MA');studies.add(name);}
+    if(name==='TD'){
+      try { localStorage.setItem('island.chart.td',studies.has('TD')?'1':'0'); } catch {}
+    }
     syncStudies();
   });
   function theme(dark){

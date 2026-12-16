@@ -57,6 +57,7 @@
 #delayed{margin-left:7px;color:var(--gold)}
 .controls{padding:9px 18px;border-block:1px solid var(--line);flex-wrap:wrap;gap:7px}
 .instruments{gap:1px;flex-wrap:wrap}
+.instruments button{padding-inline:7px}
 #delete{color:var(--down)}
 .zoom{margin-left:auto}
 .zoom button{font-size:17px;min-width:32px}
