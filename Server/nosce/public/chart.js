@@ -39,7 +39,117 @@
   let gesture, hold;
   const stamp = t => formatter.format(t);
   const price = n => Number.isFinite(n) ? prices[digits].format(n) : '—';
-  const key = () => 'island.lines.'+[market,symbol,interval].join('.');
+  // A single drawing set per instrument. Once written, even an empty set supersedes
+  // all legacy per-interval keys, so deleting a migrated line is permanent.
+  const lineKey=()=>`island.drawings.v2.${market}.${symbol}`;
+  function readLines(key,period){
+    try{
+      const data=JSON.parse(localStorage.getItem(key));
+      if(!Array.isArray(data))return null;
+      return data.filter(line=>Array.isArray(line)&&line.length===2&&line.every(p=>
+        Number.isFinite(p?.t)&&Math.abs(p.t)<8.64e15&&Number.isFinite(p.v)&&
+        Object.hasOwn(durations,period??p.period)&&
+        (p.ahead===undefined||Number.isSafeInteger(p.ahead)&&p.ahead>=0)))
+        .map(line=>line.map(p=>({...p,period:period??p.period})));
+    }catch{return null;}
+  }
+  function loadLines(){
+    const shared=readLines(lineKey());
+    if(shared)return shared;
+    return Object.keys(durations).flatMap(period=>
+      readLines(`island.lines.${market}.${symbol}.${period}`,period)??[]);
+  }
+
+  // Convert exchange-local time into trading days, skipping weekends and HK lunch.
+  // Only used for stock points between or beyond available candle opens.
+  const clocks={};
+  function stockTime(t){
+    const hk=market==='hk';
+    const clock=clocks[market]??=new Intl.DateTimeFormat('en-GB',{
+      timeZone:hk?'Asia/Hong_Kong':'America/New_York',year:'numeric',month:'numeric',
+      day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+    const parts=Object.fromEntries(clock.formatToParts(t).map(p=>[p.type,Number(p.value)]));
+    const day=Date.UTC(parts.year,parts.month-1,parts.day)/86400000+3; // Monday origin
+    const minutes=parts.hour*60+parts.minute-570;
+    return {day:day-2*Math.floor(day/7),minute:minutes-(hk?clamp(minutes-150,0,60):0)};
+  }
+  function stockSteps(period){
+    const hk=market==='hk', close=hk?330:390;
+    if(period==='4h')return [0,240,close];
+    if(period==='1h')return hk?[0,60,120,150,210,270,330]:[0,60,120,180,240,300,360,390];
+    return [0,close];
+  }
+  function stockSlot(time,period){
+    const {day,minute}=time;
+    if(period==='15m')return day*(market==='hk'?22:26)+minute/15;
+    const steps=stockSteps(period);
+    const i=clamp(steps.findLastIndex(n=>n<=minute),0,steps.length-2);
+    const slot=day*(steps.length-1)+i+(minute-steps[i])/(steps[i+1]-steps[i]);
+    return period==='1w'?slot/5:slot;
+  }
+  function advanceStock(time,period,ahead){
+    if(!ahead)return time;
+    if(period==='1w'||period==='1d')return {day:time.day+ahead*(period==='1w'?5:1),minute:0};
+    const steps=stockSteps(period);
+    const size=period==='15m'?(market==='hk'?22:26):steps.length-1;
+    const slot=Math.round(stockSlot(time,period))+ahead;
+    return {day:Math.floor(slot/size),minute:period==='15m'?(slot%size)*15:steps[slot%size]};
+  }
+  const cachedPositions=new WeakMap();
+  function lineIndex(p){
+    // Pointer moves repaint the canvas, but don't change the time axis.
+    const cached=cachedPositions.get(p);
+    if(cached?.firstBar===bars[0] && cached.length===bars.length)return cached.index;
+    const index=projectLinePoint(p);
+    cachedPositions.set(p,{firstBar:bars[0],length:bars.length,index});
+    return index;
+  }
+  function projectLinePoint(p){
+    const ahead=p.ahead||0, crypto=isContract(market);
+    const t=p.t+(crypto?ahead*durations[p.period]*1000:0);
+    const extra=!crypto && p.period===interval?ahead:0;
+    const projected=!crypto && ahead && !extra?stockSlot(advanceStock(stockTime(t),p.period,ahead),interval):null;
+    let low=0,high=bars.length;
+    while(low<high){
+      const mid=(low+high)>>1;
+      const diff=projected===null?bars[mid][0]-t:stockSlot(stockTime(bars[mid][0]),interval)-projected;
+      if(diff===0)return mid+extra;
+      if(diff<0)low=mid+1;else high=mid;
+    }
+    // Fractional positions preserve the original time even within a larger candle.
+    // Extrapolate endpoints outside the history so crossing segments stay visible.
+    const i=Math.max(0,low-1),base=bars[i][0];
+    if(crypto)return i+(t-base)/(durations[interval]*1000);
+    return i+extra+(projected??stockSlot(stockTime(t),interval))-stockSlot(stockTime(base),interval);
+  }
+
+  let pendingLine=-1, pendingSelection=false, focusedLine=-1, locateNext=-1;
+  function frameLine(i){
+    if(!lines[i] || !bars.length)return;
+    const [a,b]=lines[i].map(lineIndex).sort((a,b)=>a-b);
+    const latest=bars.length-1;
+    if(b<0 || a>latest+Math.floor(bars.length*.7))return;
+    const from=Math.max(0,a), to=Math.min(latest+Math.floor(bars.length*.7),b);
+    count=Math.min(bars.length,Math.max(count,Math.ceil(to-from+6),Math.ceil((to-latest+2)/.7)));
+    const end=clamp(latest-defaultOffset(),Math.ceil(to)+2,Math.floor(from)+count-3);
+    offset=latest-end;
+    focusedLine=i;
+  }
+  $('locate').onclick=()=>{
+    if(!lines.length||!geom)return;
+    const i=locateNext<0?lines.length-1:locateNext;
+    locateNext=i-1;
+    const line=lines[i], pos=line.map(lineIndex);
+    const period=durations[line[0].period]>=durations[line[1].period]?line[0].period:line[1].period;
+    if(period!==interval && (Math.min(...pos)<0 || Math.max(...pos)>bars.length*1.7-1 ||
+       Math.abs(pos[1]-pos[0])<1)){
+      choose(market,symbol,period);
+      pendingLine=i;pendingSelection=true;
+      return;
+    }
+    toggleDraw(false);cursor=null;frameLine(i);selected=i;
+    $('delete').hidden=false;schedule();
+  };
   const updateButtons = (root,field,v) => $(root).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset[field]===v));
   const favoritesTab=document.querySelector('[data-market="favorites"]');
   const watchURL='https://www.nosce.xyz/api/island/watchlist';
@@ -293,7 +403,7 @@
   const defaultOffset = () => -Math.round(count*.12);
   function reset() {
     count=canvas.clientWidth<600?48:94;
-    cursor=null; offset=null; schedule();
+    cursor=null; offset=null; focusedLine=-1; schedule();
   }
   function choose(m,s,i) {
     autoOpen=false;
@@ -301,6 +411,16 @@
     if (m===market && s===symbol && i===interval && bars.length && status.hidden) return;
     stop();
     const same=m===market && s===symbol;
+    pendingSelection=false;
+    if(!same || geom)pendingLine=-1;
+    if(same && i!==interval && geom){
+      pendingLine=selected>=0?selected:lines.findLastIndex(line=>{
+        const [a,b]=line.map(geom.screen);
+        return Math.max(a[0],b[0])>=geom.left && Math.min(a[0],b[0])<=geom.right &&
+          Math.max(a[1],b[1])>=geom.top && Math.min(a[1],b[1])<=geom.bottom;
+      });
+    }
+    if(!same)locateNext=-1;
     market=m;symbol=s;interval=i;
     $('ticker').value='';
     if(!same) {
@@ -346,9 +466,9 @@
       $('pending').hidden=false;
       $('unavailable').hidden=$('retry').hidden=true;
       $('at').textContent='—'; values.forEach(b=>b.textContent='—');
-      try { lines=JSON.parse(localStorage.getItem(key())||'[]').filter(l=>Array.isArray(l)&&l.length===2&&l.every(p=>Number.isFinite(p?.t)&&Number.isFinite(p?.v)&&
-        (p.ahead===undefined||Number.isSafeInteger(p.ahead)&&p.ahead>=0))); }
-      catch { lines=[]; }
+      lines=loadLines();
+      $('locate').hidden=!lines.length;
+      if(locateNext>=lines.length)locateNext=-1;
     } else {
       cursor=null;health('poll');schedule();
     }
@@ -371,6 +491,13 @@
         if(!latest || (rows.at(-1)[0]>=latest[0] && streamAt<begun)) {
           if(offset>0 && latest) offset+=rows.filter(b=>b[0]>latest[0]).length;
           bars=rows;
+          if(pendingLine>=0){
+            frameLine(pendingLine);
+            if(pendingSelection && lines[pendingLine]){
+              selected=pendingLine;$('delete').hidden=false;
+            }
+            pendingLine=-1;pendingSelection=false;
+          }
           $('provider').textContent=data.source;
           publish();
         }
@@ -481,6 +608,13 @@
       hi=Math.max(hi,bars[i][2]);lo=Math.min(lo,bars[i][3]);
       if(study) for(const v of records[i][study]) if(Number.isFinite(v)){hi=Math.max(hi,v);lo=Math.min(lo,v);}
     }
+    // Keep the focused drawing in the price range until the next manual pan or zoom.
+    if(lines[focusedLine]){
+      for(const p of lines[focusedLine]){
+        const i=lineIndex(p);
+        if(i>=first && i<=end){hi=Math.max(hi,p.v);lo=Math.min(lo,p.v);}
+      }
+    }
     const pad=(hi-lo||hi*.005)*.09;
     hi+=pad;lo-=pad;
     const y=v=>top+(hi-v)/(hi-lo)*(bottom-top);
@@ -488,9 +622,9 @@
     // Count forward from a real candle, so stock drawings also survive overnight and holiday gaps.
     function point(X,Y){
       const i=index(X), v=hi-(clamp(Y,top,bottom)-top)/(bottom-top)*(hi-lo);
-      return i>latest ? {t:bars[latest][0],ahead:i-latest,v} : {t:bars[i][0],v};
+      return i>latest ? {t:bars[latest][0],ahead:i-latest,v,period:interval} : {t:bars[i][0],v,period:interval};
     }
-    const screen=p=>[x(bars.findIndex(b=>b[0]===p.t)+(p.ahead||0)),y(p.v)];
+    const screen=p=>[x(lineIndex(p)),y(p.v)];
     const timeLabel=i=>i<=latest ? stamp(bars[i][0]) : isContract(market)
       ? stamp(bars[latest][0]+(i-latest)*durations[interval]*1000) : '+'+(i-latest)+' × '+interval;
     geom={left,top,right,bottom,step,index,point,screen};
@@ -531,9 +665,11 @@
     ctx.save();ctx.beginPath();ctx.rect(0,top,right,bottom-top);ctx.clip();
     const segments=draft?[...lines,[draft,cursor?point(cursor.x,cursor.y):draft]]:lines;
     segments.forEach(([a,b],i)=>{
-      if(a.t<bars[0][0]||b.t<bars[0][0]) return;
       const [X,Y]=screen(a), [xx,yy]=screen(b);
       line(X,Y,xx,yy,ink,2);
+      if(Math.hypot(X-xx,Y-yy)<3){
+        ctx.beginPath();ctx.arc(X,Y,2,0,Math.PI*2);ctx.fillStyle=ink;ctx.fill();
+      }
       if(i===selected||i===lines.length) for(const [u,v] of [[X,Y],[xx,yy]]){
         ctx.beginPath();ctx.arc(u,v,5,0,Math.PI*2);ctx.fillStyle=paper;ctx.fill();ctx.strokeStyle=primary;ctx.stroke();
       }
@@ -588,7 +724,8 @@
     }
   }
   function save(){
-    try {localStorage.setItem(key(),JSON.stringify(lines));} catch {}
+    $('locate').hidden=!lines.length;locateNext=-1;
+    try {localStorage.setItem(lineKey(),JSON.stringify(lines));} catch {}
     schedule();
   }
   function toggleDraw(on) {
@@ -600,6 +737,7 @@
   }
   function zoom(n,center=.5){
     if(!geom) return;
+    focusedLine=-1;
     const next=clamp(Math.round(n),Math.min(14,bars.length),bars.length);
     if(offset<0 && center===1) offset=Math.round(offset*next/count);
     else offset+=Math.round((count-next)*(1-center));
@@ -608,7 +746,6 @@
   function hit(p) {
     for(let i=lines.length-1;i>=0;i--){
       const line=lines[i];
-      if(line.some(v=>v.t<bars[0][0])) continue;
       const [x,y]=geom.screen(line[0]),[u,v]=geom.screen(line[1]);
       const d=clamp(((p.x-x)*(u-x)+(p.y-y)*(v-y))/((u-x)**2+(v-y)**2||1),0,1);
       if(Math.hypot(x+(u-x)*d-p.x,y+(v-y)*d-p.y)<12) return i;
@@ -644,7 +781,7 @@
     if(Math.hypot(delta,p.y-gesture.start.y)>5){gesture.moved=true;clearTimeout(hold);}
     if(drawing||gesture.inspect){cursor=p;}
     else if(gesture.handle>=0){lines[selected][gesture.handle]=geom.point(p.x,p.y);}
-    else if(gesture.moved){offset=gesture.offset+Math.round(delta/geom.step);cursor=null;}
+    else if(gesture.moved){focusedLine=-1;offset=gesture.offset+Math.round(delta/geom.step);cursor=null;}
     schedule();
   };
   function finish(e){
@@ -673,7 +810,7 @@
   canvas.addEventListener('wheel',e=>{
     if(!geom)return;
     e.preventDefault();
-    if(Math.abs(e.deltaX)>Math.abs(e.deltaY)) {offset-=Math.round(e.deltaX/geom.step);schedule();}
+    if(Math.abs(e.deltaX)>Math.abs(e.deltaY)) {focusedLine=-1;offset-=Math.round(e.deltaX/geom.step);schedule();}
     else zoom(count*(e.deltaY>0?1.16:.86),clamp((pos(e).x-geom.left)/(geom.right-geom.left),0,1));
   },{passive:false});
   canvas.onkeydown=e=>{
@@ -690,7 +827,7 @@
   $('minus').onclick=()=>zoom(count*1.3,1);
   $('reset').onclick=()=>{toggleDraw(false);reset();};
   $('draw').onclick=()=>{if(geom)toggleDraw(!drawing);};
-  $('delete').onclick=()=>{if(selected>=0){lines.splice(selected,1);toggleDraw(false);save();}};
+  $('delete').onclick=()=>{if(selected>=0){focusedLine=-1;lines.splice(selected,1);toggleDraw(false);save();}};
   $('retry').onclick=()=>{stop();start();};
   $('lookup').onsubmit=e=>{
     e.preventDefault();
