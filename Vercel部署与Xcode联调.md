@@ -26,10 +26,10 @@ python3 -c 'import secrets; print(secrets.token_hex(32))'
 
 把结果填入 Vercel 私密环境变量，不放进 App、GitHub 或聊天。不要照抄 `Vercel.env.example` 的占位值。高级配置 `ADMIN_PASSWORD_HASH` 若存在，会优先于 ADMIN_PASSWORD；测试初期只设置 ADMIN_PASSWORD 即可。
 
-5. Deploy / Redeploy。打开 `https://你的项目.vercel.app/admin`，使用刚才设置的账号密码登录。未设置必须变量时会显示配置提示，不能用 admin/admin 等默认口令进入。
-6. 手机打开同一个 HTTPS 地址。支持密码自动填充、显示密码、可选动态码、登录反馈；小屏记录用卡片显示。会话最长 8 小时。退出或更新密码后会话失效。
+5. 先核对主站已发布 Island 管理模块，再通过 GitHub 主分支更新触发 Vercel 自动部署。打开 `/admin` 应跳到 [Nosce 后台](https://www.nosce.xyz/dashboard#island)。用主站管理员账号登录，在「用户」下选择「Island」。原 Island 管理员密码不能登录主站。
+6. 客服、运营和超级管理员可查询设备、权益、邀请关系并处理反馈。只有超级管理员可解绑设备。解绑会释放该设备占用的会员名额，保留原有的会员资格和邀请记录。
 
-仅部署这个默认配置，就可以测试登录、用户、订单和订阅管理接口；没配置 Apple/后台任务时相应数据为空或状态未就绪，这不是演示数据。
+Vercel 的 `/v1/feedback` 保留客户端请求和响应格式，向主站 `/api/island/feedback` 转发反馈及临时限流标识，不转发登录凭据。只在主站确认同一个反馈编号后返回成功。旧管理接口停用，原数据库未删除。历史反馈需要等旧库恢复后单独核对导入。独立运行的旧服务仍可用于恢复数据。回退时先回退 Island，再回退主站，保留两侧的数据表。
 
 ## Xcode 测试原生 App
 

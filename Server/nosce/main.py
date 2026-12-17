@@ -19,7 +19,7 @@ from .plans import enforce_count
 log = logging.getLogger("nosce")
 
 
-def create_app(settings=None, injected_store=None, injected_hub=None, injected_sender=None, run_workers=True, injected_identity=None, injected_billing=None):
+def create_app(settings=None, injected_store=None, injected_hub=None, injected_sender=None, run_workers=True, injected_identity=None, injected_billing=None, *, central_admin=False):
     settings = settings or Settings.from_env()
     settings.validate()
     if settings.serverless: run_workers = False
@@ -110,6 +110,9 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
     if settings.serverless:
         public_pages.add('/api/public/downloads')
 
+    if central_admin:
+        public_pages.update(('/admin/', '/v1/feedback'))
+
     @asynccontextmanager
     async def request_database(path,metrics):
         # Public HTML, configuration and liveness require no database round trip.
@@ -120,6 +123,9 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
 
     @app.middleware("http")
     async def guards(request: Request, call_next):
+        if central_admin and request.url.path.startswith("/admin/api/"):
+            return JSONResponse({"detail": "Island administration moved to Nosce"}, status_code=410,
+                                headers={"Cache-Control": "no-store"})
         started=time.perf_counter();metrics={}
         if request.method in {"POST", "PUT", "PATCH"}:
             try:
@@ -170,8 +176,12 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
 
     from .public_site import mount_public_site
     mount_public_site(app, settings)
-    from .feedback import mount_feedback_intake
-    mount_feedback_intake(app, store)
+    if central_admin:
+        from .central_admin import mount_central_admin
+        mount_central_admin(app, settings.token_key)
+    else:
+        from .feedback import mount_feedback_intake
+        mount_feedback_intake(app, store)
 
     @app.get("/healthz")
     async def health():
@@ -314,7 +324,8 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
 
     from .widget_routes import mount_widget_routes
     mount_widget_routes(app,settings,store,stocks,authenticate,personal_stocks_allowed)
-    mount_admin(app,settings,store,hub,billing,runtime)
+    if not central_admin:
+        mount_admin(app,settings,store,hub,billing,runtime)
     mount_commerce(app,settings,store,hub,identity,billing,authenticate)
     from .benefits import mount_benefits
     mount_benefits(app,settings,store,authenticate)

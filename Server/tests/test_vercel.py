@@ -126,7 +126,8 @@ def test_unconfigured_vercel_shows_setup_without_default_password(monkeypatch):
     sys.modules.pop('nosce.vercel_entry',None)
     module=importlib.import_module('nosce.vercel_entry')
     with TestClient(module.app,base_url='https://api.test') as c:
-        assert c.get('/admin').status_code==200
+        redirect=c.get('/admin',follow_redirects=False)
+        assert redirect.status_code==302 and redirect.headers['location']=='https://www.nosce.xyz/dashboard#island'
         config=c.get('/admin/api/config').json()
         assert not config['configured'] and 'DATABASE_URL' in config['missing']
         downloads = c.get('/api/public/downloads').json()

@@ -90,3 +90,47 @@ def test_pooler_timeout_falls_back_on_the_same_supabase_host(monkeypatch):
     assert db.connect() is connection
     assert db.connect() is connection
     assert attempts == [None, 5432, 5432]
+
+
+def test_central_admin_during_database_outage(tmp_path, monkeypatch):
+    import httpx
+    from nosce.postgres import PostgresDB
+
+    def unavailable(_):
+        raise AssertionError("central routes must not try the legacy database")
+
+    monkeypatch.setattr(PostgresDB, "connect", unavailable)
+    settings = cfg(tmp_path, serverless=True, database="postgresql://user:fake@db.invalid/postgres")
+    result = 201
+    seen = []
+
+    async def relay(self, url, **opts):
+        seen.append((url, opts))
+        if result == 0:
+            raise httpx.ConnectTimeout("timeout")
+        return httpx.Response(result, json={"id": "wrong" if mismatch else opts["json"]["id"]})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", relay)
+    mismatch = False
+    with TestClient(create_app(settings, run_workers=False, central_admin=True)) as client:
+        for path in ("/admin", "/admin/?token=private"):
+            r = client.get(path, follow_redirects=False)
+            assert r.status_code == 302 and r.headers["location"] == "https://www.nosce.xyz/dashboard#island"
+        assert client.get("/admin/api/session").status_code == 410
+        assert client.get("/healthz").status_code == 200
+        for platform in ("mac", "ios", "android"):
+            payload = dict(id=str(uuid4()), platform=platform, message="Message", contact="", version="1.0")
+            r = client.post("/v1/feedback", json=payload, headers={
+                "Authorization": "Bearer private", "Cookie": "id=private", "X-Island-Bucket": "forged"})
+            assert r.status_code == 201 and r.json() == {"id": payload["id"]}
+            url, opts = seen[-1]
+            assert url == "https://www.nosce.xyz/api/island/feedback"
+            assert opts["json"] == payload
+            assert list(opts["headers"]) == ["X-Island-Bucket"]
+            assert len(opts["headers"]["X-Island-Bucket"]) == 64
+        assert client.post("/v1/feedback", json=dict(payload, tg_id="1")).status_code == 422
+        assert len(seen) == 3
+        for result in (409, 429, 500, 0, 302, 200, 201):
+            mismatch = True
+            response = client.post("/v1/feedback", json=payload)
+            assert response.status_code == (result if result in (409, 429) else 503)

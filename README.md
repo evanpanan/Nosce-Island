@@ -14,4 +14,4 @@
 
 ## Vercel 快速开始
 
-导入 evanpanan/Nosce-Island，分支 main，Root Directory 保持仓库根目录。连接 PostgreSQL 并设置 DATABASE_URL、TOKEN_ENCRYPTION_KEY、ADMIN_USERNAME、ADMIN_PASSWORD 后部署。管理入口为 /admin，详细步骤见 Vercel部署与Xcode联调.md。
+导入 evanpanan/Nosce-Island，分支 main，Root Directory 保持仓库根目录。连接 PostgreSQL 并设置 DATABASE_URL、TOKEN_ENCRYPTION_KEY、ADMIN_USERNAME、ADMIN_PASSWORD 后部署。线上 /admin 会转到 [Nosce 管理后台的 Island 栏目](https://www.nosce.xyz/dashboard#island)。权限和反馈切换步骤见 [部署说明](Vercel部署与Xcode联调.md)。
