@@ -20,7 +20,7 @@
       ridges.height = Math.ceil(height * ratio);
       context.scale(ratio, ratio);
 
-      context.strokeStyle = 'rgba(43, 128, 102, .08)';
+      context.strokeStyle = 'rgba(14, 115, 106, .10)';
       context.lineWidth = .85;
 
       for (let line = 0; line < 16; line++) {
