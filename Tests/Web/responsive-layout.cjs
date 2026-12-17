@@ -17,7 +17,7 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
   privacy:width===430?'https://example.com/privacy':null,
   terms:'javascript:alert(1)'}});if(p.startsWith('/api/'))return route.fulfill({json:{}});if(p.endsWith("/invite"))p+="/";let file=path.join(__dirname,'../../public',p.endsWith('/')?p+'index.html':p);if(!fs.existsSync(file))return route.abort();return route.fulfill({path:file});};
  await page.routeWebSocket('wss://api.hyperliquid.xyz/ws',()=>{});
- await page.route('**/*',serve);
+ await page.context().route('**/*',serve);
  await page.goto('http://nosce.test/?source=test');
  assert.equal(await page.locator('main > section').first().getAttribute('id'),mobile?'phone':'mac');
  assert.equal(await page.locator('h1').count(),1);
@@ -233,8 +233,11 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
   assert(await page.evaluate(()=>window.sameInvitePage));
   await page.goBack();
   await page.waitForSelector('#to-host');
-  await page.click('#to-host');
-  assert(await page.isVisible('#accept'));
+  const [hostTab]=await Promise.all([page.waitForEvent('popup'),page.click('#to-host')]);
+  await hostTab.waitForSelector('#accept');
+  assert.equal(hostTab.url(),'http://nosce.test/zh/invite');
+  assert.equal(new URL(page.url()).search,'?join=1');
+  await hostTab.close();
   await page.goto('http://nosce.test/?invite='+code+'#download',{waitUntil:'commit'});
   await page.waitForSelector('#open-island');
   assert.equal(await page.getAttribute('#open-island','href'),'nosceisland://invite/'+code);

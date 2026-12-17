@@ -11,13 +11,13 @@
   <meta property="og:description" content="将自选行情放在桌面、手机悬浮窗和菜单栏。">
   <meta property="og:image" content="https://island.nosce.xyz/site-assets/island-touch.png">
   <link rel="icon" href="/site-assets/mark.svg?v=3">
-  <link rel="stylesheet" href="/site-assets/site.css?v=38">
+  <link rel="stylesheet" href="/site-assets/site.css?v=40">
   <link rel="stylesheet" href="/site-assets/invite.css?v=4">
   <script src="/site-assets/site-language.js?v=3" defer></script>
   <script src="/site-assets/qr.min.js?v=1" defer></script>
-  <script src="/site-assets/invite.js?v=5" defer></script>
-<link rel="stylesheet" href="/site-assets/session.css?v=1">
-<script defer src="/site-assets/session.js?v=1"></script>
+  <script src="/site-assets/invite.js?v=6" defer></script>
+<link rel="stylesheet" href="/site-assets/session.css?v=2">
+<script defer src="/site-assets/session.js?v=2"></script>
 </head>
 <body class="invitation">
   <header class="invite-nav">
@@ -68,7 +68,7 @@
               <button class="invite-button" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></svg><span data-host>生成邀请卡</span><span data-guest hidden>查看邀请</span></button>
             </form>
             <button type="button" class="text-link" data-host id="accept">我收到了好友邀请码</button>
-            <a class="text-link" id="to-host" href="/invite" data-guest hidden>邀请好友</a>
+            <a class="text-link" id="to-host" href="/invite" target="_blank" rel="noopener noreferrer" data-guest hidden>邀请好友</a>
           </div>
           <div id="share-card" hidden>
             <div id="targets" hidden>
@@ -137,7 +137,7 @@
       </div>
     </section>
   </main>
-  <footer class="invite-footer">© 2026 Nosce Island <a data-guest hidden href="/invite">邀请好友</a><a href="/">返回官网</a></footer>
+  <footer class="invite-footer">© 2026 Nosce Island <a data-guest hidden href="/invite" target="_blank" rel="noopener noreferrer">邀请好友</a><a href="/">返回官网</a></footer>
   <div id="notice" role="status" aria-atomic="true"></div>
   <template id="pasting">请在输入框内手动粘贴。</template>
   <template id="saving">已发起邀请卡下载。</template>

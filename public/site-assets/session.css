@@ -2,37 +2,63 @@
   position:relative; z-index:6; flex:none; color:var(--ink);
   font-size:13px; font-weight:600; white-space:nowrap;
 }
-.site-account[data-session="checking"] .account-login span{visibility:hidden}
-.site-account [hidden]{display:none!important}
-.site-account .account-avatar {
-  position:absolute; left:10px; top:10px; pointer-events:none; color:var(--muted);
+.site-account [hidden], .site-account[data-session="checking"] .account-login {display:none!important}
+.site-account[data-session="checking"] {
+  width:40px; height:40px; border-radius:50%; background:var(--line);
 }
 .site-account :is(.account-login,button.account-retry,summary) {
-  display:flex; align-items:center; justify-content:flex-start; list-style:none;
-  min-height:40px; padding:0 11px 0 36px; border:0; border-radius:12px;
-  color:inherit; background:transparent; font:inherit; cursor:pointer;
+  display:flex; align-items:center; justify-content:center; gap:7px;
+  height:40px; padding:0; border:0;
+  font:inherit; cursor:pointer; transition:background .16s,box-shadow .16s;
 }
-.site-account summary::-webkit-details-marker{display:none}
-.site-account[data-session="active"] :is(.account-avatar,summary){color:var(--green)}
-.site-account[data-session="active"]::after {
-  content:""; position:absolute; width:7px; height:7px; border-radius:50%;
-  left:23px; top:22px; background:#13ba89; box-shadow:0 0 0 2px var(--paper); pointer-events:none;
+.site-account :is(.account-login,button.account-retry) {padding:0 14px; border-radius:7px}
+.site-account a.account-login {color:#fff; background:#d63438}
+.site-account a.account-login:hover {background:#bc292e}
+.site-account .account-login svg {display:none; fill:currentColor; stroke:none}
+.site-account button.account-retry {color:var(--muted);background:var(--paper)}
+.site-account button.account-retry:hover {color:var(--ink);background:var(--line)}
+.site-account details {border:0}
+.site-account details summary {
+  list-style:none; width:40px; border-radius:50%;
+  background:var(--card,#fff); box-shadow:inset 0 0 0 1px var(--line);
 }
-.site-account :is(a,summary,button.account-retry):hover,.site-account details[open] summary {
+.site-account summary::-webkit-details-marker {display:none}
+.site-account summary img {display:block; width:30px; height:30px; object-fit:contain}
+.site-account summary:hover, .site-account details[open] summary {
+  box-shadow:inset 0 0 0 1px var(--green),0 0 0 3px color-mix(in srgb,var(--green) 10%,transparent);
+}
+.site-account :focus-visible {outline:2px solid var(--green);outline-offset:2px}
+.account-panel {
+  position:absolute; right:0; top:calc(100% + 12px);
+  width:min(220px,calc(100vw - 80px)); padding:8px;
+  background:var(--card,#fff); border:1px solid var(--line); border-radius:14px;
+  box-shadow:0 22px 48px #042e381c,0 3px 8px #042e3808;
+}
+.site-account details[open] .account-panel {display:grid; gap:4px}
+.account-identity {
+  display:grid; gap:4px; padding:10px 12px 14px; margin-bottom:4px;
+  border-bottom:1px solid var(--line); line-height:1.35;
+}
+.account-identity strong {font-size:14px; font-weight:600}
+.account-identity span {display:flex; align-items:center; gap:6px; font-size:12px; font-weight:400; color:var(--muted)}
+.account-identity span::before {content:""; width:6px; height:6px; border-radius:50%; background:var(--accent)}
+.site-account .account-panel a {
+  display:flex; align-items:center; gap:10px; min-height:42px; padding:0 12px;
+  font-size:13px; font-weight:500; border-radius:7px; color:var(--ink);
+}
+.account-panel svg {color:var(--muted)}
+.site-account .account-panel a:is(:hover,:focus-visible) {
   background:color-mix(in srgb,var(--green) 9%,transparent); color:var(--green);
 }
-.site-account :focus-visible{outline:2px solid var(--green);outline-offset:1px}
-.account-panel {
-  position:absolute; right:0; top:calc(100% + 8px); padding:6px; min-width:186px;
-  background:var(--card,#fff); border:1px solid var(--line); border-radius:15px;
-  box-shadow:0 10px 34px #042e3818;
+.account-panel a:is(:hover,:focus-visible) svg {color:inherit}
+@media(prefers-reduced-motion:no-preference){
+  .site-account details[open] .account-panel {animation:account-in .2s ease-out}
+  @keyframes account-in {from{opacity:0; transform:translateY(-4px)}}
 }
-.account-panel :is(a,strong){display:block; padding:11px 12px; border-radius:9px}
-.account-panel strong{font-size:12px; color:var(--green); font-weight:600}
 @media(max-width:1150px){
-  .site-account :is(.account-login,button.account-retry,summary){width:40px;padding:0}
-  .site-account :is(.account-login,button.account-retry,summary) span{display:none}
-  .site-account[data-session="offline"] .account-avatar{color:var(--muted);opacity:.55}
+  .site-account :is(.account-login,button.account-retry){width:40px;padding:0}
+  .site-account :is(.account-login,button.account-retry) span{display:none}
+  .site-account .account-login svg{display:block}
 }
 @media(max-width:460px){
   .nav.wrap,.invitation .invite-nav{width:calc(100% - 22px);gap:3px}

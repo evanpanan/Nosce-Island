@@ -368,11 +368,6 @@
     const code = readCode();
     if (code) navigate('?invite=' + code);
   });
-  byId('to-host').addEventListener('click', event => {
-    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-    event.preventDefault();
-    navigate('');
-  });
   byId('edit').addEventListener('click', () => {
     resetCard();
     show('host');

@@ -14,7 +14,7 @@ const cors = {'Access-Control-Allow-Origin':site,'Access-Control-Allow-Credentia
     let offline = false, invitations = 0;
     const state = name => page.waitForSelector('.site-account[data-session="'+name+'"]');
     await page.routeWebSocket('wss://api.hyperliquid.xyz/ws',()=>{});
-    await page.route('**/*', async route => {
+    await page.context().route('**/*', async route => {
       const req = route.request(), url = new URL(req.url());
       if (url.origin === main) {
         if (url.pathname === '/api/island/watchlist') {
@@ -55,20 +55,45 @@ const cors = {'Access-Control-Allow-Origin':site,'Access-Control-Allow-Credentia
     await page.click('.nav-chart');
     await state('active');
     assert.equal(invitations,0);
+    const original = page.url();
+    await page.click('.site-account summary');
+    const [invite] = await Promise.all([page.waitForEvent('popup'), page.click('.account-panel a')]);
+    await invite.waitForURL(site+'/zh/invite');
+    assert.equal(await invite.evaluate(()=>window.opener),null);
+    assert.equal(page.url(),original);
+    await invite.close();
+    await state('active');
+    assert(await page.isHidden('.account-panel'));
     for (const route of ['chart/','','invite']) {
       for (const lang of ['zh','fr','en','es','ko']) {
         await page.goto(site+'/'+lang+'/'+route);
         await state('active');
+        const invites = await page.locator('a[href$="/invite"]:not([hreflang])').evaluateAll(links =>
+          links.map(a=>[a.pathname,a.target,a.relList.contains('noopener')]));
+        assert(invites.length > 0);
+        for (const link of invites) assert.deepEqual(link,['/'+lang+'/invite','_blank',true]);
         for (const width of [320,390,1024,1280]) {
           await page.setViewportSize({width,height:840});
+          await page.click('.site-account summary');
+          await page.waitForSelector('.account-panel');
           const layout = await page.evaluate(()=>{
             const rect = s => document.querySelector(s)?.getBoundingClientRect();
             return {
+              avatar:rect('.site-account summary'),
+              radius:getComputedStyle(document.querySelector('.site-account summary')).borderRadius,
+              panel:rect('.account-panel'),
+              angle:getComputedStyle(document.querySelector('.account-identity span')).transform,
               overflow:document.documentElement.scrollWidth - innerWidth,
               right:rect('.site-languages').right,
               chart:rect('.desk article'), assets:rect('.desk aside')
             };
           });
+          assert.equal(layout.angle,'none');
+          assert.equal(layout.radius,'50%');
+          assert.equal(layout.avatar.width,40);
+          assert.equal(layout.avatar.height,40);
+          assert(layout.panel.left >= 0 && layout.panel.right <= width);
+          await page.keyboard.press('Escape');
           assert(layout.right <= width + 1 && layout.overflow <= 1, JSON.stringify({lang,route,width,layout}));
           if (layout.chart) assert(width>1000 ? layout.chart.right <= layout.assets.left : layout.assets.bottom <= layout.chart.top);
         }

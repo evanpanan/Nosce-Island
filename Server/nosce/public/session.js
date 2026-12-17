@@ -10,7 +10,7 @@
 
   function show(state) {
     account.dataset.session = state;
-    login.hidden = state !== 'guest' && state !== 'checking';
+    login.hidden = state !== 'guest';
     retry.hidden = state !== 'offline';
     menu.hidden = state !== 'active';
     if (menu.hidden) menu.open = false;
@@ -59,7 +59,10 @@
   }
   retry.addEventListener('click', check);
   menu.addEventListener('toggle', () => { if (menu.open) check(); });
-  document.addEventListener('click', e => { if (!menu.contains(e.target)) menu.open = false; });
+  document.addEventListener('click', e => { if (!menu.contains(e.target) || e.target.closest('a')) menu.open = false; });
+  menu.addEventListener('focusout', e => {
+    if (e.relatedTarget && !menu.contains(e.relatedTarget)) menu.open = false;
+  });
   menu.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       menu.open = false;
