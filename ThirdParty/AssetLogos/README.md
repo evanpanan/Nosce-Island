@@ -9,3 +9,10 @@ Additional US and HK stock marks come from Financial Modeling Prep (https://imag
 
 Bundled crypto: BTC, ETH, SOL, BNB, XRP, DOGE, ADA, AVAX, LINK, USDT, USDC.
 Bundled stocks: AAPL, TSLA, NVDA, MSFT, GOOGL/GOOG, AMZN, META.
+
+The web chart reuses the native logo atlas and index from Shared. Additional contract
+icons use the Hyperliquid and Binance asset hosts. The bundled HYPE SVG comes from
+https://app.hyperliquid.xyz/coins/HYPE.svg. Reviewed issuer favicons take precedence
+over third-party ticker images. Save one as issuer-<key>.png in Server/nosce/public,
+where key is the first 24 lowercase hex digits of SHA-256 of the UTF-8 market:ticker
+(e.g. us:ABC or hk:00700). Rebuild the site to publish the updated list.

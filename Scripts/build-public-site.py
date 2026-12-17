@@ -11,6 +11,8 @@ OUTPUT.mkdir(exist_ok=True)
 assets = OUTPUT / 'site-assets'
 assets.mkdir(exist_ok=True)
 shutil.copyfile(ROOT / 'Shared/us_listings.deflate', assets / 'us-listings.deflate')
+for name in ('market_logo_index.json', 'market_logo_atlas.png'):
+    shutil.copyfile(ROOT / 'Shared' / name, assets / name)
 
 languages_spec = importlib.util.spec_from_file_location('website_languages', ROOT / 'Server/nosce/website_languages.py')
 website_languages = importlib.util.module_from_spec(languages_spec)

@@ -10,7 +10,81 @@
     us: ['AAPL','NVDA','TSLA','MSFT','GOOGL','AMZN','META'],
     hk: ['00700','09988','01810','03690','00941','01211','00005','00388']
   };
-  const icons = new Set([...markets.crypto.filter(s => s !== 'HYPE'), ...markets.us]);
+  const coinVectors = new Set([...markets.crypto,'USDC','USDT']);
+  const issuerIcons = new Set($('symbols').dataset.issuers.split(' ').filter(Boolean));
+  let logoIndex, logoSheet;
+
+  // Market and venue are part of the key: a token and a share can have the same ticker.
+  async function issuerIcon(m,s) {
+    if (!issuerIcons.size || !crypto.subtle) return;
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(m+':'+s));
+    const key=Array.from(new Uint8Array(hash,0,12),n=>n.toString(16).padStart(2,'0')).join('');
+    if(issuerIcons.has(key))return '/site-assets/issuer-'+key+'.png';
+  }
+
+  async function atlasIcon(m,s) {
+    logoIndex ??= fetch('/site-assets/market_logo_index.json').then(r=>r.json()).then(index=>{
+      // US chart searches have no exchange until the listings directory is loaded.
+      const us=new Map();
+      for(const [id,slot] of Object.entries(index.indices)){
+        const [,venue,ticker]=id.split(':');
+        if(id.startsWith('stock:') && venue!=='HKEX')us.set(ticker,slot);
+      }
+      return {...index,us};
+    }).catch(error=>{logoIndex=undefined;throw error;});
+    const {indices,us,columns,tileSize}=await logoIndex;
+    const key=m==='hk'?'stock:HKEX:'+String(+s).padStart(4,'0'):(m==='bn'?'bn:':'hl:')+s;
+    const slot=m==='us'?us.get(s):indices[key];
+    if(!Number.isInteger(slot))return;
+    logoSheet ??= (async()=>{
+      const sheet=new Image();
+      sheet.src='/site-assets/market_logo_atlas.png';
+      await sheet.decode();
+      return sheet;
+    })().catch(error=>{logoSheet=undefined;throw error;});
+    const sheet=await logoSheet;
+    const tile=document.createElement('canvas');
+    tile.width=tile.height=tileSize;
+    tile.getContext('2d').drawImage(sheet,slot%columns*tileSize,Math.floor(slot/columns)*tileSize,
+      tileSize,tileSize,0,0,tileSize,tileSize);
+    return tile;
+  }
+
+  function remoteMark(m,s) {
+    if(m==='crypto')return 'https://app.hyperliquid.xyz/coins/'+encodeURIComponent(s)+'.svg';
+    if(m==='bn')return 'https://bin.bnbstatic.com/static/assets/logos/'+encodeURIComponent(s.replace(/USDT$/,''))+'.png';
+    const ticker=m==='hk'?String(+s).padStart(4,'0')+'.HK':s.replaceAll('.','-');
+    return 'https://images.financialmodelingprep.com/symbol/'+encodeURIComponent(ticker)+'.png';
+  }
+
+  async function loadMark(icon) {
+    const {venue:m,symbol:s}=icon.dataset;
+    const stock=m==='us'||m==='hk';
+    const name=m==='bn'?s.replace(/USDT$/,''):s;
+    const vector=stock ? (m==='us' && (markets.us.includes(name)||name==='GOOG')) : coinVectors.has(name);
+    const issuer=stock && await issuerIcon(m,s);
+    const local=issuer || (vector && '/site-assets/asset-'+(name==='GOOG'?'googl':name.toLowerCase())+'.svg');
+    if(!local){
+      const tile=await atlasIcon(m,s).catch(()=>null);
+      if(tile){icon.replaceChildren(tile);return;}
+    }
+    if(!icon.isConnected)return;
+    const image=new Image();
+    image.alt='';image.draggable=false;image.referrerPolicy='no-referrer';
+    if(issuer)image.className='issuer';
+    if(!stock && name==='HYPE')image.className='hype';
+    // Keep the neutral initials until the image succeeds, including on blocked networks.
+    image.onload=()=>icon.replaceChildren(image);
+    image.src=local || remoteMark(m,s);
+  }
+
+  const visibleMarks=new IntersectionObserver(entries=>{
+    for(const {target,isIntersecting} of entries){
+      if(!isIntersecting)continue;
+      visibleMarks.unobserve(target);
+      loadMark(target).catch(()=>{ /* initials remain visible */ });
+    }
+  },{root:$('symbols'),rootMargin:'48px'});
   const durations = {'15m':900,'1h':3600,'4h':14400,'1d':86400,'1w':604800};
   const locale = document.documentElement.lang;
   const volume = new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:1});
@@ -330,6 +404,7 @@
     $('emptyWatch').hidden=!favorites || watch.items.length>0;
     star();
     quoteRows.clear();
+    visibleMarks.disconnect();
     $('symbols').replaceChildren();
     const entries=favorites?watch.items.map(asset):[...new Set([...markets[market],symbol])].map(s=>[market,s,unit(market)]);
     const contracts=entries.every(([m])=>isContract(m));
@@ -339,9 +414,11 @@
     entries.forEach(([m,s,source],i)=>{
       const button=document.createElement('button');
       const name=m==='bn'?s.replace(/USDT$/,''):s;
-      const icon=document.createElement(icons.has(name)?'img':'b');
-      if(icons.has(name)){icon.src='/site-assets/asset-'+name.toLowerCase()+'.svg';icon.alt='';icon.draggable=false;}
-      else icon.textContent=m==='hk'?'HK':name.slice(0,2);
+      const icon=document.createElement('span');
+      icon.className='market-icon';
+      icon.setAttribute('aria-hidden','true');
+      icon.dataset.venue=m;icon.dataset.symbol=s;
+      icon.textContent=m==='hk'?s.slice(-2):name.slice(0,2);
       const label=document.createElement('span'), last=document.createElement('span'), change=document.createElement('span');
       label.className='pair';last.className='last';change.className='change';
       const full=pair(m,s), split=full.lastIndexOf('/');
@@ -372,6 +449,7 @@
         };
       }
       $('symbols').append(button);
+      visibleMarks.observe(icon);
       if(active)$('symbols').scrollTo({left:button.offsetLeft-$('symbols').offsetLeft-8,top:button.offsetTop-$('symbols').offsetTop-8});
     });
     for(const key of quotes.keys())if(!quoteRows.has(key))quotes.delete(key);

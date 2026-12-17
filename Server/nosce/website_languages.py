@@ -137,6 +137,11 @@ def render_invite(code, android, mac):
             .replace('ANDROID_URL', escape(android['path']) if android else f'/{code}/#download')
             .replace('MAC_URL', escape(mac['url']) if mac else f'/{code}/#download'))
 
+# Issuer artwork is keyed by the first 24 hex characters of SHA-256(market:ticker).
+ISSUER_ICONS = tuple(sorted(path.stem[7:] for path in PUBLIC.glob('issuer-*.png')
+                            if re.fullmatch(r'issuer-[0-9a-f]{24}', path.stem)))
+
+
 @lru_cache(maxsize=len(LANGUAGES))
 def render_chart(code):
     messages = catalog()[code]
@@ -145,6 +150,7 @@ def render_chart(code):
     renderer.close()
     return (''.join(renderer.parts)
             .replace('<html lang="zh-CN">', f'<html lang="{LANGUAGES[code][0]}">')
+            .replace('ISSUER_ICONS', ' '.join(ISSUER_ICONS))
             .replace('<!-- SITE_LANGUAGE_MENU -->', language_menu(code, messages['语言'], 'chart/'))
             .replace('href="/invite"', f'href="/{code}/invite"')
             .replace('href="/"', f'href="/{code}/"')

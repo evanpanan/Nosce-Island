@@ -51,6 +51,8 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
     assert.equal(await page.innerText('#instrument'),'ETHUSDT');
     await page.waitForSelector('#symbols [data-direction=down]');
     const row=page.locator('#symbols [data-source=Binance]');
+    await row.locator('.market-icon img[src$="asset-eth.svg"]').waitFor();
+    await page.waitForSelector('#symbols [data-source=HKEX] [data-symbol="00700"] canvas');
     assert.equal(await row.locator('.pair').textContent(),'ETH/USDT');
     assert.equal(await row.locator('.last').textContent(),'201.00');
     assert.equal(await row.locator('.change').textContent(),'-4.29%');

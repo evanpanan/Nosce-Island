@@ -71,7 +71,7 @@ const path = require('node:path');
       await page.click('[data-study=MACD]');
       assert.equal(await page.getAttribute('[data-study=MA]','aria-pressed'),'false');
       await page.click('#draw');
-      const {x,y,width:w,height:h}=await page.locator('canvas').boundingBox();
+      const {x,y,width:w,height:h}=await page.locator('.plot canvas').boundingBox();
       const tap=mobile?page.touchscreen.tap.bind(page.touchscreen):page.mouse.click.bind(page.mouse);
       await tap(x+w*.2,y+h*.46);await tap(x+w*.6,y+h*.3);
       const count=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('island.drawings.v2.hk.00700')).length);
@@ -103,10 +103,10 @@ const path = require('node:path');
       assert.equal(await count(),0);
       if(mobile){
         const pinch=(type,dx)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:dx?[{x:x+105-dx,y:y+112},{x:x+105+dx,y:y+112}]:[]});
-        const before=await page.locator('canvas').evaluate(node=>node.toDataURL());
+        const before=await page.locator('.plot canvas').evaluate(node=>node.toDataURL());
         await pinch('touchStart',24);await pinch('touchMove',82);await pinch('touchEnd');
         await page.waitForTimeout(80);
-        assert.notEqual(before,await page.locator('canvas').evaluate(node=>node.toDataURL()));
+        assert.notEqual(before,await page.locator('.plot canvas').evaluate(node=>node.toDataURL()));
       }
       assert.equal(await page.evaluate(()=>document.body.scrollWidth),width);
       assert.deepEqual(errors,[]);

@@ -7,11 +7,11 @@ from .public_candles import mount_candles
 from .market_rankings import mount_market_rankings
 from .plans import plan_catalog
 from .public_release import android_release, mac_release
-from .website_languages import LANGUAGES, SOURCE_LANGUAGE, render_home, render_invite, render_chart
+from .website_languages import ISSUER_ICONS, LANGUAGES, SOURCE_LANGUAGE, render_home, render_invite, render_chart
 
 PUBLIC = Path(__file__).with_name('public')
 ASSETS = {'site.css': 'text/css', 'site.js': 'text/javascript', 'site-language.js': 'text/javascript', 'hero-texture.js': 'text/javascript', 'market-feed.js': 'text/javascript', 'mark.svg': 'image/svg+xml'}
-ASSETS.update({f'asset-{symbol}.svg': 'image/svg+xml' for symbol in ('btc', 'eth', 'sol', 'bnb', 'xrp', 'doge', 'ada', 'avax', 'link', 'usdt', 'usdc', 'aapl', 'tsla', 'msft', 'googl', 'amzn', 'meta', 'nvda')})
+ASSETS.update({f'asset-{symbol}.svg': 'image/svg+xml' for symbol in ('btc', 'eth', 'sol', 'hype', 'bnb', 'xrp', 'doge', 'ada', 'avax', 'link', 'usdt', 'usdc', 'aapl', 'tsla', 'msft', 'googl', 'amzn', 'meta', 'nvda')})
 ASSETS.update({'upgrade.css': 'text/css', 'upgrade.js': 'text/javascript',
                'mobile-trend.css': 'text/css', 'mobile-trend.js': 'text/javascript',
                'demo-playback.js': 'text/javascript', 'widget-deck.js': 'text/javascript'})
@@ -21,6 +21,12 @@ ASSETS.update({'invite.css': 'text/css', 'invite.js': 'text/javascript',
 ASSETS.update({'session.css': 'text/css', 'session.js': 'text/javascript', 'nosce-owl.png': 'image/png'})
 ASSETS.update({f'nosce-avatar-{name}.png': 'image/png' for name in ('coral', 'sage', 'mist', 'plum', 'sand', 'teal')})
 ASSETS.update({'chart.css': 'text/css', 'chart.js': 'text/javascript'})
+ASSETS.update({f'issuer-{key}.png': 'image/png' for key in ISSUER_ICONS})
+SHARED_ASSETS = {
+    'us-listings.deflate': ('us_listings.deflate', 'application/octet-stream'),
+    'market_logo_index.json': ('market_logo_index.json', 'application/json'),
+    'market_logo_atlas.png': ('market_logo_atlas.png', 'image/png'),
+}
 ASSETS['mac-release.json'] = 'application/json'
 for published in ('0.1.0-beta.1', '0.1.0-beta.4', '0.1.0-beta.14', '0.1.0-beta.15', '0.1.0-beta.16', '0.1.0-beta.18',
                   '0.1.0-beta.20', '0.1.0-beta.21', '0.1.0-beta.22', '0.1.0-beta.23', '0.1.0-beta.24', '0.1.0-beta.25',
@@ -59,6 +65,7 @@ def mount_public_site(app, settings):
 
     def chart(locale):
         chart_csp = CSP.replace("connect-src 'self'", "connect-src 'self' https://www.nosce.xyz/api/island/watchlist https://fapi.binance.com/fapi/v1/klines")
+        chart_csp = chart_csp.replace("img-src 'self'", "img-src 'self' https://images.financialmodelingprep.com/symbol/ https://app.hyperliquid.xyz/coins/ https://bin.bnbstatic.com/static/assets/logos/")
         async def show():
             return HTMLResponse(render_chart(locale), headers={'Content-Security-Policy': chart_csp})
         return show
@@ -87,8 +94,9 @@ def mount_public_site(app, settings):
 
     @app.get('/site-assets/{name}', include_in_schema=False)
     async def asset(name: str):
-        if name == 'us-listings.deflate':
-            return FileResponse(PUBLIC.parents[2] / 'Shared/us_listings.deflate', media_type='application/octet-stream')
+        if name in SHARED_ASSETS:
+            filename, media_type = SHARED_ASSETS[name]
+            return FileResponse(PUBLIC.parents[2] / 'Shared' / filename, media_type=media_type)
         if name not in ASSETS:
             raise HTTPException(404, 'Asset not found')
         return FileResponse(PUBLIC / name, media_type=ASSETS[name],
