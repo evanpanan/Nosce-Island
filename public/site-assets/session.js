@@ -16,14 +16,13 @@
   let pending, refresh, photo;
 
   function setPhoto(profile) {
-    let src = '';
-    if (portraits.includes(profile?.portrait)) {
-      src = '/site-assets/nosce-avatar-' + profile.portrait + '.png';
-    } else if (/^[a-f0-9]{20}$/.test(profile?.photo_key)) {
-      src = 'https://www.nosce.xyz/api/island/avatar?key=' + profile.photo_key;
-    }
+    const portrait = portraits.includes(profile?.portrait) ? profile.portrait : profile?.fallback;
+    const local = portraits.includes(portrait) ? '/site-assets/nosce-avatar-' + portrait + '.png' : '';
+    const telegram = !profile?.portrait && /^[a-f0-9]{20}$/.test(profile?.photo_key);
+    const src = telegram ? 'https://www.nosce.xyz/api/island/avatar?key=' + profile.photo_key : local;
     if (src && photo?.getAttribute('src') === src) return;
-    // Remove the old account immediately, even when the next image is slow.
+
+    // A pending response must never overwrite a newer account or avatar preference.
     summary.replaceChildren(owl);
     photo = null;
     if (!src) return;
@@ -31,9 +30,13 @@
     image.alt = '';
     image.className = 'account-photo';
     image.referrerPolicy = 'no-referrer';
-    if (src.startsWith('https:')) image.crossOrigin = 'use-credentials';
+    if (telegram) image.crossOrigin = 'use-credentials';
     image.onload = () => { if (image === photo) summary.replaceChildren(image); };
-    image.onerror = () => { if (image === photo) photo = null; };
+    image.onerror = () => {
+      if (image !== photo) return;
+      photo = null;
+      if (telegram && local) setPhoto({portrait});
+    };
     image.src = src;
   }
 

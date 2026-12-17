@@ -23,6 +23,7 @@ const cors = {'Access-Control-Allow-Origin':site,'Access-Control-Allow-Credentia
           assert.equal(await req.headerValue('cookie'),'nosce_user_session=fixture');
           assert.equal(await req.headerValue('origin'),site);
           assert.equal(await req.headerValue('referer'),null);
+          if (url.searchParams.get('key') === 'b'.repeat(20)) return route.fulfill({headers:cors,status:404});
           assert.equal(url.searchParams.get('key'),photoKey);
           return route.fulfill({headers:cors,path:path.join(__dirname,'../../public/site-assets/nosce-owl.png')});
         }
@@ -118,6 +119,17 @@ const cors = {'Access-Control-Allow-Origin':site,'Access-Control-Allow-Credentia
         }
       }
     }
+    // Nosce chooses the same fallback for a missing Telegram photo and for an
+    // account with no photo service. An explicit portrait takes precedence.
+    profile = {username:'island_test', photo_key:'b'.repeat(20),fallback:'teal'};
+    await focus();
+    await page.waitForSelector('.account-photo[src$="nosce-avatar-teal.png"]');
+    profile = {username:'island_test',fallback:'coral'};
+    await focus();
+    await page.waitForSelector('.account-photo[src$="nosce-avatar-coral.png"]');
+    profile = {username:'island_test',portrait:'sand',fallback:'coral'};
+    await focus();
+    await page.waitForSelector('.account-photo[src$="nosce-avatar-sand.png"]');
     profile = {display_name:'<b>Sky</b>'.repeat(6),username:'a'.repeat(32),plan_name:null};
     await focus();
     await page.waitForFunction(()=>document.querySelector('.account-handle').textContent.startsWith('@aaa'));
