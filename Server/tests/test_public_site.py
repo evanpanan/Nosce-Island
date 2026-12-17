@@ -7,6 +7,7 @@ from nosce.main import create_app
 from nosce.database import Store
 from nosce.operator_settings import RuntimeSettings
 from nosce.public_release import android_release
+from nosce.website_languages import ISSUER_ICONS
 from nosce.public_site import public_url, mac_release
 from test_commerce import cfg
 
@@ -51,6 +52,12 @@ def test_public_home_assets_and_live_downloads_are_separate_from_admin(tmp_path)
             assert 'public, max-age=' in response.headers['Cache-Control']
         for name in ('market_logo_atlas.png', 'market_logo_index.json', 'asset-hype.svg'):
             assert client.get('/site-assets/' + name).status_code == 200
+        chart = client.get('/zh/chart/').text
+        assert ISSUER_ICONS
+        for key in ISSUER_ICONS:
+            assert key in chart
+            logo = client.get(f'/site-assets/issuer-{key}.png')
+            assert logo.status_code == 200 and logo.content.startswith(b'\x89PNG')
         release = android_release()
         assert release is not None
         path = release['path']

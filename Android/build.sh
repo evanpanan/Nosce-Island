@@ -17,7 +17,7 @@ mkdir -p "$build/language/res/raw"
 cp ../Shared/island_strings.json ../Shared/us_listings.deflate ../public/stock.html "$build/language/res/raw/"
 cp ../Shared/market_logo_index.json ../Shared/market_logo_atlas.png "$build/language/res/raw/"
 "$tools/aapt2" compile --dir "$build/language/res" -o "$build/language.zip"
-"$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml --java "$build/generated" \
+"$tools/aapt2" link -I "$platform" -A ../Shared/IssuerLogos --manifest AndroidManifest.xml --java "$build/generated" \
     -o "$build/resources.apk" "$build/resources.zip" "$build/language.zip"
 find src "$build/generated" -name '*.java' -print > "$build/java-sources"
 javac --release 8 -encoding UTF-8 -classpath "$platform" -d "$build/classes" @"$build/java-sources"

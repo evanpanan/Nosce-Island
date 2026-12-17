@@ -118,19 +118,26 @@ final class IslandUi {
     View coin(MarketData.Asset asset, int size) {
         String symbol = asset.symbol;
         boolean stock = StockFeed.isStock(asset.id);
-        int logo = stock && !symbol.matches("AAPL|AMZN|GOOG|GOOGL|META|MSFT|NVDA|TSLA") ? 0 : logoResource(symbol);
-        Bitmap atlasIcon = logo == 0 ? MarketAssetLogos.icon(context, asset.id) : null;
-        if (stock && logo == 0 && atlasIcon == null && YahooEquities.supports(asset.id)) {
+        Bitmap issuer = stock ? MarketAssetLogos.issuer(context, asset.id) : null;
+        boolean hasVector = !stock || symbol.matches("AAPL|AMZN|GOOG|GOOGL|META|MSFT|NVDA|TSLA");
+        int logo = issuer == null && hasVector ? logoResource(symbol) : 0;
+        Bitmap bitmap = issuer;
+        if (bitmap == null && logo == 0) bitmap = MarketAssetLogos.icon(context, asset.id);
+        if (stock && logo == 0 && bitmap == null && YahooEquities.supports(asset.id)) {
             StockLogo icon = new StockLogo(context, asset);
             icon.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
             return icon;
         }
         View badge;
-        if (logo != 0 || atlasIcon != null) {
+        if (logo != 0 || bitmap != null) {
             ImageView image = new ImageView(context);
             if (logo != 0) image.setImageResource(logo);
             else {
-                image.setImageBitmap(atlasIcon);
+                image.setImageBitmap(bitmap);
+                if (issuer != null) {
+                    int inset = Math.round(dp(size) * .07f);
+                    image.setPadding(inset, inset, inset, inset);
+                }
                 image.setBackground(background(Color.WHITE, size, Color.TRANSPARENT));
             }
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);

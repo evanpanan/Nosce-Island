@@ -138,7 +138,7 @@ def render_invite(code, android, mac):
             .replace('MAC_URL', escape(mac['url']) if mac else f'/{code}/#download'))
 
 # Issuer artwork is keyed by the first 24 hex characters of SHA-256(market:ticker).
-ISSUER_ICONS = tuple(sorted(path.stem[7:] for path in PUBLIC.glob('issuer-*.png')
+ISSUER_ICONS = tuple(sorted(path.stem[7:] for path in (PUBLIC.parents[2] / 'Shared/IssuerLogos').glob('issuer-*.png')
                             if re.fullmatch(r'issuer-[0-9a-f]{24}', path.stem)))
 
 

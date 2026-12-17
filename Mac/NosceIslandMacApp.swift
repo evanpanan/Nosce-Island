@@ -75,6 +75,16 @@ private struct IslandMenuScene: Scene {
     }
 
     private var menuIcon: NSImage {
+        if let issuer = IssuerLogos.image(for: store.primary.id) {
+            return NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+                NSColor.white.setFill()
+                let circle = NSBezierPath(ovalIn: rect)
+                circle.fill()
+                circle.addClip()
+                NSGraphicsContext.current?.cgContext.draw(issuer, in: rect.insetBy(dx: 1, dy: 1))
+                return true
+            }
+        }
         if let name = MacAssetLogo(item: store.primary).assetName,
            let source = NSImage(named: NSImage.Name(name)),
            let icon = source.copy() as? NSImage {

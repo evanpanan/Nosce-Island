@@ -880,7 +880,10 @@ struct AssetLogo: View {
     }
     var body: some View {
         Group {
-            if let name = assetName {
+            if let issuer = IssuerLogos.image(for: item.id) {
+                Image(decorative: issuer, scale: 1).resizable().scaledToFit()
+                    .padding(size * 0.07).background(Color.white)
+            } else if let name = assetName {
                 Image(name).renderingMode(.original).resizable().scaledToFit().background(Color.white)
             } else if let logo = MarketAssetLogos.image(for: item.id) {
                 logo.resizable().scaledToFit().background(Color.white)

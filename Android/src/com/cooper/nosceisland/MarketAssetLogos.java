@@ -9,6 +9,10 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import java.nio.charset.StandardCharsets;
 
 final class MarketAssetLogos {
@@ -18,7 +22,31 @@ final class MarketAssetLogos {
     private static int tileSize, columns;
     private static final LruCache<Integer, Bitmap> TILES = new LruCache<>(160);
 
+    private static final LruCache<String, Bitmap> issuers = new LruCache<>(16);
+    private static final LruCache<String, Boolean> misses = new LruCache<>(512);
+    private static Set<String> files;
+
     private MarketAssetLogos() { }
+
+    static Bitmap issuer(Context context, String id) {
+        Bitmap cached = issuers.get(id);
+        if (cached != null || misses.get(id) != null) return cached;
+        try {
+            if (files == null) files = new HashSet<>(Arrays.asList(context.getAssets().list("")));
+            String name = IssuerLogoKey.filename(id);
+            if (name == null || !files.contains(name)) {
+                misses.put(id, true);
+                return null;
+            }
+            try (InputStream stream = context.getAssets().open(name)) {
+                Bitmap mark = BitmapFactory.decodeStream(stream);
+                if (mark != null) issuers.put(id, mark);
+                return mark;
+            }
+        } catch (IOException unavailable) {
+            return null;
+        }
+    }
 
     static Bitmap icon(Context context, String assetId) {
         if (!loaded) loadIndex(context);

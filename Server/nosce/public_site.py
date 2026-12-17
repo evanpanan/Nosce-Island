@@ -21,8 +21,8 @@ ASSETS.update({'invite.css': 'text/css', 'invite.js': 'text/javascript',
 ASSETS.update({'session.css': 'text/css', 'session.js': 'text/javascript', 'nosce-owl.png': 'image/png'})
 ASSETS.update({f'nosce-avatar-{name}.png': 'image/png' for name in ('coral', 'sage', 'mist', 'plum', 'sand', 'teal')})
 ASSETS.update({'chart.css': 'text/css', 'chart.js': 'text/javascript'})
-ASSETS.update({f'issuer-{key}.png': 'image/png' for key in ISSUER_ICONS})
 SHARED_ASSETS = {
+    **{f'issuer-{key}.png': (f'IssuerLogos/issuer-{key}.png', 'image/png') for key in ISSUER_ICONS},
     'us-listings.deflate': ('us_listings.deflate', 'application/octet-stream'),
     'market_logo_index.json': ('market_logo_index.json', 'application/json'),
     'market_logo_atlas.png': ('market_logo_atlas.png', 'image/png'),

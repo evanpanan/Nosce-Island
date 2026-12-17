@@ -13,6 +13,6 @@ Bundled stocks: AAPL, TSLA, NVDA, MSFT, GOOGL/GOOG, AMZN, META.
 The web chart reuses the native logo atlas and index from Shared. Additional contract
 icons use the Hyperliquid and Binance asset hosts. The bundled HYPE SVG comes from
 https://app.hyperliquid.xyz/coins/HYPE.svg. Reviewed issuer favicons take precedence
-over third-party ticker images. Save one as issuer-<key>.png in Server/nosce/public,
+over third-party ticker images. Save one as issuer-<key>.png in Shared/IssuerLogos,
 where key is the first 24 lowercase hex digits of SHA-256 of the UTF-8 market:ticker
-(e.g. us:ABC or hk:00700). Rebuild the site to publish the updated list.
+(e.g. us:ABC or hk:00700). The web build, Mac, iOS and Android bundle the same reviewed files.

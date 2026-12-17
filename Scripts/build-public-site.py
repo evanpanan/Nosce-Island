@@ -17,6 +17,9 @@ for name in ('market_logo_index.json', 'market_logo_atlas.png'):
 languages_spec = importlib.util.spec_from_file_location('website_languages', ROOT / 'Server/nosce/website_languages.py')
 website_languages = importlib.util.module_from_spec(languages_spec)
 languages_spec.loader.exec_module(website_languages)
+for key in website_languages.ISSUER_ICONS:
+    name = f'issuer-{key}.png'
+    shutil.copyfile(ROOT / 'Shared/IssuerLogos' / name, assets / name)
 for code in website_languages.LANGUAGES:
     folder = OUTPUT / code
     folder.mkdir(exist_ok=True)
