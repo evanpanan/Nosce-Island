@@ -12,8 +12,9 @@
   font:inherit; cursor:pointer; transition:background .16s,box-shadow .16s;
 }
 .site-account :is(.account-login,button.account-retry) {padding:0 14px; border-radius:7px}
-.site-account a.account-login {color:#fff; background:#d63438}
-.site-account a.account-login:hover {background:#bc292e}
+.site-account a.account-login {color:#092e30; background:var(--mint)}
+.site-account a.account-login:hover {background:color-mix(in srgb,var(--mint) 82%,white)}
+.site-account a.account-login:active {background:color-mix(in srgb,var(--mint) 86%,var(--action))}
 .site-account .account-login svg {display:none; fill:currentColor; stroke:none}
 .site-account button.account-retry {color:var(--muted);background:var(--paper)}
 .site-account button.account-retry:hover {color:var(--ink);background:var(--line)}
@@ -26,7 +27,7 @@
 .site-account summary img {display:block; width:30px; height:30px; object-fit:contain}
 .site-account summary img.account-photo {width:36px; height:36px; border-radius:50%; object-fit:cover}
 .site-account summary:hover, .site-account details[open] summary {
-  box-shadow:inset 0 0 0 1px var(--green),0 0 0 3px color-mix(in srgb,var(--green) 10%,transparent);
+  box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px color-mix(in srgb,var(--mint) 24%,transparent);
 }
 .site-account :focus-visible {outline:2px solid var(--green);outline-offset:2px}
 .account-panel {
@@ -44,9 +45,9 @@
 .account-identity strong {font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis}
 .account-plan {
   flex:none; border-radius:6px; padding:2px 7px; font-size:11px; font-weight:650;
-  color:#bb3039; background:#d6343814;
+  color:var(--action); background:color-mix(in srgb,var(--mint) 24%,transparent);
 }
-.charts.dark .account-plan {color:#ff9499; background:#ff66661f}
+.charts.dark .account-plan {color:var(--mint); background:color-mix(in srgb,var(--mint) 14%,transparent)}
 .account-handle {
   display:flex; min-width:0; align-items:center; gap:6px; font-size:12px; font-weight:400;
   color:var(--muted); white-space:normal; overflow-wrap:anywhere;
@@ -58,8 +59,9 @@
 }
 .account-panel svg {color:var(--muted)}
 .site-account .account-panel a:is(:hover,:focus-visible) {
-  background:color-mix(in srgb,var(--green) 9%,transparent); color:var(--green);
+  background:color-mix(in srgb,var(--mint) 16%,transparent); color:var(--action);
 }
+.charts.dark .site-account .account-panel a:is(:hover,:focus-visible) {color:var(--mint)}
 .account-panel a:is(:hover,:focus-visible) svg {color:inherit}
 @media(prefers-reduced-motion:no-preference){
   .site-account details[open] .account-panel {animation:account-in .2s ease-out}
