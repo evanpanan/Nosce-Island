@@ -12,7 +12,7 @@
   font:inherit; cursor:pointer; transition:background .16s,box-shadow .16s;
 }
 .site-account :is(.account-login,button.account-retry) {padding:0 14px; border-radius:7px}
-.site-account a.account-login {color:#092e30; background:var(--mint)}
+.site-account a.account-login {color:#172f29; background:var(--mint)}
 .site-account a.account-login:hover {background:color-mix(in srgb,var(--mint) 82%,white)}
 .site-account a.account-login:active {background:color-mix(in srgb,var(--mint) 86%,var(--action))}
 .site-account .account-login svg {display:none; fill:currentColor; stroke:none}

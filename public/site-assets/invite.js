@@ -104,7 +104,7 @@
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#0c2932';
+    ctx.fillStyle = '#172f29';
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         if (qr.isDark(y, x)) ctx.fillRect((4 + x) * 14, (4 + y) * 14, 14, 14);
@@ -135,11 +135,11 @@
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 50px sans-serif';
     ctx.fillText('Nosce Island', 146, 108);
-    ctx.strokeStyle = '#baffec';
+    ctx.strokeStyle = '#d1e3d4';
     ctx.lineWidth = 7;
     ctx.lineCap = ctx.lineJoin = 'round';
     ctx.stroke(new Path2D('M52 90H66L75 65L88 110L100 79L107 90H116'));
-    ctx.fillStyle = '#91f2d0';
+    ctx.fillStyle = '#a6dfc5';
     ctx.font = 'bold 26px monospace';
     ctx.fillText('INVITE PASS', 664, 98);
     ctx.textAlign = 'center';
@@ -152,7 +152,7 @@
     ctx.fill();
     const qr = byId('qr');
     ctx.drawImage(qr, (900 - qr.width) / 2, 285);
-    ctx.strokeStyle = '#cfdfdd';
+    ctx.strokeStyle = '#dce3da';
     ctx.lineWidth = 3;
     ctx.setLineDash([7, 12]);
     ctx.stroke(new Path2D('M94 878H806'));
@@ -164,7 +164,7 @@
     }
     ctx.font = 'bold 52px monospace';
     ctx.fillText(byId('invite-code').textContent, 450, 956);
-    ctx.fillStyle = '#b2cfcc';
+    ctx.fillStyle = '#c0d3c4';
     ctx.font = '30px sans-serif';
     ctx.fillText('island.nosce.xyz', 450, 1080);
     image.src = canvas.toDataURL('image/png');

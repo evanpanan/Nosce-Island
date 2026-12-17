@@ -56,7 +56,7 @@
     if (canvas.height !== height) canvas.height = height;
     ctx.setTransform(r, 0, 0, r, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    ctx.strokeStyle = "#e0ebed";
+    ctx.strokeStyle = "#dce3da";
     ctx.lineWidth = 1;
     for (let i = 1; i < 5; i++) {
       ctx.beginPath();
@@ -78,7 +78,7 @@
     }
     const shown = draft || line;
     if (shown) {
-      ctx.strokeStyle = "#0c242c";
+      ctx.strokeStyle = "#172f29";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(...position(shown[0]));
@@ -105,7 +105,7 @@
       ctx.stroke();
     }
     if (anchor) {
-      ctx.fillStyle = "#0c242c";
+      ctx.fillStyle = "#172f29";
       ctx.beginPath();
       ctx.arc(...position(anchor), 3, 0, Math.PI * 2);
       ctx.fill();

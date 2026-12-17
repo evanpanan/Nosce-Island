@@ -65,7 +65,7 @@
   padding: 7px 8px;
   color: var(--ink);
   border: 1px solid #d5e5e5;
-  background: #f4f8f9;
+  background: #fafbf7;
   border-radius: 9px;
 }
 .mobile-trend-tools button[aria-pressed="true"] {
@@ -96,9 +96,9 @@
 }
 
 .mobile-trend-tools button.demo-active {
-  background: #cefaed;
+  background: #e3efe3;
   border-color: var(--accent);
-  color: #005445;
+  color: #294d3c;
 }
 .mobile-trend-tools button:disabled {
   opacity: .55;
