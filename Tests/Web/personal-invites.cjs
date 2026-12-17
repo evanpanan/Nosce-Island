@@ -20,7 +20,7 @@ const csp = headers.find(rule => rule.source.endsWith(')/invite')).headers
     let pending, calls = 0;
     await page.route('**/*', async route => {
       const request = route.request(), url = new URL(request.url());
-      if (request.url() === 'https://www.nosce.xyz/api/island/session') {
+      if (request.url() === 'https://www.nosce.xyz/api/island/session?profile=1') {
         return route.fulfill({headers:{'Access-Control-Allow-Origin':site,
           'Access-Control-Allow-Credentials':'true'}, json:{authenticated:items.length > 0}});
       }

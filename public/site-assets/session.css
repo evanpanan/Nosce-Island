@@ -24,6 +24,7 @@
 }
 .site-account summary::-webkit-details-marker {display:none}
 .site-account summary img {display:block; width:30px; height:30px; object-fit:contain}
+.site-account summary img.account-photo {width:36px; height:36px; border-radius:50%; object-fit:cover}
 .site-account summary:hover, .site-account details[open] summary {
   box-shadow:inset 0 0 0 1px var(--green),0 0 0 3px color-mix(in srgb,var(--green) 10%,transparent);
 }
@@ -36,12 +37,21 @@
 }
 .site-account details[open] .account-panel {display:grid; gap:4px}
 .account-identity {
-  display:grid; gap:4px; padding:10px 12px 14px; margin-bottom:4px;
+  display:grid; min-width:0; gap:4px; padding:10px 12px 14px; margin-bottom:4px;
   border-bottom:1px solid var(--line); line-height:1.35;
 }
-.account-identity strong {font-size:14px; font-weight:600}
-.account-identity span {display:flex; align-items:center; gap:6px; font-size:12px; font-weight:400; color:var(--muted)}
-.account-identity span::before {content:""; width:6px; height:6px; border-radius:50%; background:var(--accent)}
+.account-heading {display:flex; align-items:center; gap:8px; min-width:0}
+.account-identity strong {font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis}
+.account-plan {
+  flex:none; border-radius:6px; padding:2px 7px; font-size:11px; font-weight:650;
+  color:#bb3039; background:#d6343814;
+}
+.charts.dark .account-plan {color:#ff9499; background:#ff66661f}
+.account-handle {
+  display:flex; min-width:0; align-items:center; gap:6px; font-size:12px; font-weight:400;
+  color:var(--muted); white-space:normal; overflow-wrap:anywhere;
+}
+.account-handle::before {content:""; flex:none; width:6px; height:6px; border-radius:50%; background:var(--accent)}
 .site-account .account-panel a {
   display:flex; align-items:center; gap:10px; min-height:42px; padding:0 12px;
   font-size:13px; font-weight:500; border-radius:7px; color:var(--ink);

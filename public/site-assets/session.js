@@ -6,9 +6,54 @@
   const retry = account.querySelector('.account-retry');
   const menu = account.querySelector('details');
   const summary = menu.querySelector('summary');
-  let pending, refresh;
+  const name = menu.querySelector('.account-heading strong');
+  const handle = menu.querySelector('.account-handle');
+  const plan = menu.querySelector('.account-plan');
+  const signedIn = handle.textContent;
+  const menuLabel = summary.title;
+  const owl = summary.querySelector('img');
+  const portraits = ['coral', 'sage', 'mist', 'plum', 'sand', 'teal'];
+  let pending, refresh, photo;
 
-  function show(state) {
+  function setPhoto(profile) {
+    let src = '';
+    if (portraits.includes(profile?.portrait)) {
+      src = '/site-assets/nosce-avatar-' + profile.portrait + '.png';
+    } else if (/^[a-f0-9]{20}$/.test(profile?.photo_key)) {
+      src = 'https://www.nosce.xyz/api/island/avatar?key=' + profile.photo_key;
+    }
+    if (src && photo?.getAttribute('src') === src) return;
+    // Remove the old account immediately, even when the next image is slow.
+    summary.replaceChildren(owl);
+    photo = null;
+    if (!src) return;
+    const image = photo = new Image(36,36);
+    image.alt = '';
+    image.className = 'account-photo';
+    image.referrerPolicy = 'no-referrer';
+    if (src.startsWith('https:')) image.crossOrigin = 'use-credentials';
+    image.onload = () => { if (image === photo) summary.replaceChildren(image); };
+    image.onerror = () => { if (image === photo) photo = null; };
+    image.src = src;
+  }
+
+  function renderProfile(profile) {
+    const nickname = profile?.display_name?.trim();
+    const username = profile?.username?.trim().replace(/^@+/, '');
+    const tag = username ? '@' + username : '';
+    const label = nickname || tag;
+    name.textContent = label || 'Nosce';
+    name.title = label || '';
+    handle.textContent = tag && tag !== label ? tag : signedIn;
+    plan.textContent = ['Plus','Pro'].includes(profile?.plan_name) ? profile.plan_name : '';
+    plan.hidden = !plan.textContent;
+    summary.title = [label, tag !== label && tag, plan.textContent].filter(Boolean).join(' · ') || menuLabel;
+    summary.setAttribute('aria-label', label ? menuLabel + ' · ' + summary.title : menuLabel);
+    setPhoto(profile);
+  }
+
+  function show(state, profile) {
+    renderProfile(profile);
     account.dataset.session = state;
     login.hidden = state !== 'guest';
     retry.hidden = state !== 'offline';
@@ -29,16 +74,16 @@
     const request = pending = new AbortController();
     const timeout = setTimeout(() => request.abort(), 6000);
     try {
-      const response = await fetch('https://www.nosce.xyz/api/island/session', {
+      const response = await fetch('https://www.nosce.xyz/api/island/session?profile=1', {
         credentials:'include', cache:'no-store', redirect:'error',
         referrerPolicy:'no-referrer', signal:request.signal
       });
       if (!response.ok) throw new Error();
-      const {authenticated} = await response.json();
+      const {authenticated, profile} = await response.json();
       if (typeof authenticated !== 'boolean') throw new Error();
       if (pending !== request) return;
       const previous = account.dataset.session;
-      show(authenticated ? 'active' : 'guest');
+      show(authenticated ? 'active' : 'guest', authenticated ? profile : null);
       if (previous !== account.dataset.session) {
         document.dispatchEvent(new CustomEvent('nosce-session', {detail:{authenticated}}));
       }

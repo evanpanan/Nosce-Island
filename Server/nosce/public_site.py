@@ -18,7 +18,8 @@ ASSETS.update({'upgrade.css': 'text/css', 'upgrade.js': 'text/javascript',
 ASSETS.update({'island-touch.png': 'image/png', 'island-tide.svg': 'image/svg+xml'})
 ASSETS.update({'invite.css': 'text/css', 'invite.js': 'text/javascript',
                'invite-art.svg': 'image/svg+xml', 'qr.min.js': 'text/javascript'})
-ASSETS.update({'session.css': 'text/css', 'session.js': 'text/javascript'})
+ASSETS.update({'session.css': 'text/css', 'session.js': 'text/javascript', 'nosce-owl.png': 'image/png'})
+ASSETS.update({f'nosce-avatar-{name}.png': 'image/png' for name in ('coral', 'sage', 'mist', 'plum', 'sand', 'teal')})
 ASSETS.update({'chart.css': 'text/css', 'chart.js': 'text/javascript'})
 ASSETS['mac-release.json'] = 'application/json'
 for published in ('0.1.0-beta.1', '0.1.0-beta.4', '0.1.0-beta.14', '0.1.0-beta.15', '0.1.0-beta.16', '0.1.0-beta.18',
@@ -29,7 +30,7 @@ ANDROID_RELEASE = android_release()
 if ANDROID_RELEASE:
     ASSETS['android-release.json'] = 'application/json'
     ASSETS[Path(ANDROID_RELEASE['path']).name] = 'application/vnd.android.package-archive'
-CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://www.nosce.xyz/api/island/avatar; "
        "connect-src 'self' https://www.nosce.xyz/api/island/session https://api.hyperliquid.xyz wss://api.hyperliquid.xyz; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 
 
