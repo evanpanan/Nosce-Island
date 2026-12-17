@@ -56,12 +56,16 @@
   }
 
   function show(state, profile) {
+    const previous = account.dataset.session;
     renderProfile(profile);
     account.dataset.session = state;
     login.hidden = state !== 'guest';
     retry.hidden = state !== 'offline';
     menu.hidden = state !== 'active';
     if (menu.hidden) menu.open = false;
+    if (previous !== state && state !== 'checking') {
+      document.dispatchEvent(new CustomEvent('nosce-session', {detail:{authenticated:state === 'active'}}));
+    }
   }
 
   function suspend() {
@@ -85,11 +89,7 @@
       const {authenticated, profile} = await response.json();
       if (typeof authenticated !== 'boolean') throw new Error();
       if (pending !== request) return;
-      const previous = account.dataset.session;
       show(authenticated ? 'active' : 'guest', authenticated ? profile : null);
-      if (previous !== account.dataset.session) {
-        document.dispatchEvent(new CustomEvent('nosce-session', {detail:{authenticated}}));
-      }
     } catch {
       if (pending === request) show('offline');
     } finally {

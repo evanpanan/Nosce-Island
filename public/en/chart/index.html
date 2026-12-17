@@ -5,11 +5,11 @@
 <title>Market charts · Nosce Island</title>
 <link rel="icon" href="/site-assets/mark.svg?v=3">
 <link rel="stylesheet" href="/site-assets/site.css?v=40">
-<link rel="stylesheet" href="/site-assets/chart.css?v=6">
+<link rel="stylesheet" href="/site-assets/chart.css?v=7">
 <script defer src="/site-assets/site-language.js?v=3"></script>
-<script defer src="/site-assets/chart.js?v=7"></script>
+<script defer src="/site-assets/chart.js?v=8"></script>
 <link rel="stylesheet" href="/site-assets/session.css?v=4">
-<script defer src="/site-assets/session.js?v=4"></script>
+<script defer src="/site-assets/session.js?v=5"></script>
 </head>
 <body class="charts">
 <header class="mast">
@@ -48,8 +48,13 @@
 <main class="desk">
 <aside>
   <div class="group" id="markets" aria-label="Market">
-    <button data-market="favorites" hidden>Favorites</button>
+    <button data-market="favorites">Favorites</button>
     <button data-market="crypto">Perps</button><button data-market="us">US</button><button data-market="hk">HK</button>
+  </div>
+  <div id="watchGate" hidden>
+    <a id="watchLogin" target="_blank" rel="noopener noreferrer" hidden>Sign in</a>
+    <button id="watchOffline" type="button" aria-label="Could not check sign-in status. Try again." hidden>Retry</button>
+    <span id="watchPending" role="status" hidden></span>
   </div>
   <form id="lookup" role="search">
     <input id="ticker" aria-label="Enter a symbol" autocomplete="off" spellcheck="false" maxlength="16">

@@ -5,11 +5,11 @@
 <title>行情图表 · Nosce Island</title>
 <link rel="icon" href="/site-assets/mark.svg?v=3">
 <link rel="stylesheet" href="/site-assets/site.css?v=40">
-<link rel="stylesheet" href="/site-assets/chart.css?v=6">
+<link rel="stylesheet" href="/site-assets/chart.css?v=7">
 <script defer src="/site-assets/site-language.js?v=3"></script>
-<script defer src="/site-assets/chart.js?v=7"></script>
+<script defer src="/site-assets/chart.js?v=8"></script>
 <link rel="stylesheet" href="/site-assets/session.css?v=4">
-<script defer src="/site-assets/session.js?v=4"></script>
+<script defer src="/site-assets/session.js?v=5"></script>
 </head>
 <body class="charts">
 <header class="mast">
@@ -21,8 +21,13 @@
 <main class="desk">
 <aside>
   <div class="group" id="markets" aria-label="市场">
-    <button data-market="favorites" hidden>自选</button>
+    <button data-market="favorites">自选</button>
     <button data-market="crypto">加密合约</button><button data-market="us">美股</button><button data-market="hk">港股</button>
+  </div>
+  <div id="watchGate" hidden>
+    <a id="watchLogin" target="_blank" rel="noopener noreferrer" hidden>登录</a>
+    <button id="watchOffline" type="button" aria-label="无法确认登录状态，点击重试" hidden>重试</button>
+    <span id="watchPending" role="status" hidden></span>
   </div>
   <form id="lookup" role="search">
     <input id="ticker" aria-label="输入资产代码" autocomplete="off" spellcheck="false" maxlength="16">

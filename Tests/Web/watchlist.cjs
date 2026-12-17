@@ -14,12 +14,13 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
     page.on('pageerror',e=>errors.push(e.message));
     page.setDefaultTimeout(4500);
     const account='b'.repeat(32);
-    let items=['bn:ETHUSDT','hl:ETH','stock:HKEX:0700'],signedIn=true;
+    let items=['bn:ETHUSDT','hl:ETH','stock:HKEX:0700'],signedIn=true,offline=false,watchCalls=0;
     await page.routeWebSocket('wss://api.hyperliquid.xyz/ws',()=>{});
     await page.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
       if(url.origin===main){
-        if(url.pathname.endsWith('/session'))return route.fulfill({headers:cors,json:{authenticated:signedIn}});
+        if(url.pathname.endsWith('/session'))return offline?route.abort():route.fulfill({headers:cors,json:{authenticated:signedIn}});
+        watchCalls++;
         assert.equal(url.pathname,'/api/island/watchlist');
         if(!signedIn)return route.fulfill({headers:cors,status:401});
         assert.equal(await req.headerValue('origin'),site);
@@ -86,7 +87,49 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
     await page.waitForSelector('#favorite',{state:'hidden'});
     assert.equal(await page.locator('[data-source]').count(),0);
+    await page.waitForSelector('#watchLogin');
+    const before=watchCalls;
+    const tab=page.locator('[data-market=favorites]');
+    assert.equal(await tab.getAttribute('aria-pressed'),'true');
+    await page.goto(site+'/zh/chart/?market=us&symbol=MSFT&interval=4h');
+    await page.waitForSelector('.site-account[data-session=guest]');
+    assert(await tab.isVisible());
+    assert(await page.isVisible('#lookup'));
+    await tab.click();
+    await page.waitForSelector('#watchLogin');
+    const original=page.url();
+    assert.equal(await page.innerText('#watchLogin'),'登录');
+    assert.equal(await page.getAttribute('#watchLogin','href'),main+'/');
+    assert.equal(await page.getAttribute('#watchLogin','target'),'_blank');
+    assert.equal(await page.locator('aside :is(a,button,input):visible:not(#markets *)').count(),1);
+    for(const width of [1280,1001,390,320]){
+      await page.setViewportSize({width,height:830});
+      const gate=await page.locator('#watchGate').boundingBox();
+      const link=await page.locator('#watchLogin').boundingBox();
+      assert(Math.abs(link.x+link.width/2-gate.x-gate.width/2)<1);
+      assert(Math.abs(link.y+link.height/2-gate.y-gate.height/2)<1);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    }
+    await page.click('[data-market=us]');
+    assert(await page.isVisible('#lookup'));
+    await tab.click();
+    assert.equal(watchCalls,before);
+    offline=true;
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await page.waitForSelector('#watchOffline');
+    assert(await page.isHidden('#watchLogin'));
+    offline=false;
+    await page.click('#watchOffline');
+    await page.waitForSelector('#watchLogin');
+    signedIn=true;
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await page.waitForSelector('#symbols [data-source=Hyperliquid]');
+    assert.equal(await page.url(),original);
+    assert(await page.isHidden('#watchGate'));
+    assert(await page.isVisible('#lookup'));
+    assert.equal(await tab.getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('#symbols button').count(),items.length);
     assert.deepEqual(errors,[]);
-    console.log('Verified web watchlist venue, add, removal, drag order, refresh and logout');
+    console.log('Verified web watchlist venue, add, removal, drag order, refresh, guest layout and shared sign-in/out');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

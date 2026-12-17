@@ -5,11 +5,11 @@
 <title>Gráficos de mercado · Nosce Island</title>
 <link rel="icon" href="/site-assets/mark.svg?v=3">
 <link rel="stylesheet" href="/site-assets/site.css?v=40">
-<link rel="stylesheet" href="/site-assets/chart.css?v=6">
+<link rel="stylesheet" href="/site-assets/chart.css?v=7">
 <script defer src="/site-assets/site-language.js?v=3"></script>
-<script defer src="/site-assets/chart.js?v=7"></script>
+<script defer src="/site-assets/chart.js?v=8"></script>
 <link rel="stylesheet" href="/site-assets/session.css?v=4">
-<script defer src="/site-assets/session.js?v=4"></script>
+<script defer src="/site-assets/session.js?v=5"></script>
 </head>
 <body class="charts">
 <header class="mast">
@@ -48,8 +48,13 @@
 <main class="desk">
 <aside>
   <div class="group" id="markets" aria-label="Mercado">
-    <button data-market="favorites" hidden>Favoritos</button>
+    <button data-market="favorites">Favoritos</button>
     <button data-market="crypto">Perpetuos</button><button data-market="us">EE. UU.</button><button data-market="hk">Hong Kong</button>
+  </div>
+  <div id="watchGate" hidden>
+    <a id="watchLogin" target="_blank" rel="noopener noreferrer" hidden>Acceder</a>
+    <button id="watchOffline" type="button" aria-label="No se pudo verificar la sesión. Reintentar." hidden>Reintentar</button>
+    <span id="watchPending" role="status" hidden></span>
   </div>
   <form id="lookup" role="search">
     <input id="ticker" aria-label="Introduce un símbolo" autocomplete="off" spellcheck="false" maxlength="16">

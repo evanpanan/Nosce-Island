@@ -227,9 +227,11 @@
     $('delete').hidden=false;schedule();
   };
   const updateButtons = (root,field,v) => $(root).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset[field]===v));
-  const favoritesTab=document.querySelector('[data-market="favorites"]');
+  const account=document.querySelector('.site-account');
+  $('watchLogin').href=account.querySelector('.account-login').href;
+  $('watchOffline').onclick=()=>account.querySelector('.account-retry').click();
   const watchURL='https://www.nosce.xyz/api/island/watchlist';
-  let watch=null, favorites=false, restoreTab=false, request, watchTimer, venues, dragging;
+  let watch=null, favorites=false, request, watchTimer, venues, dragging;
   let autoOpen=!state.has('symbol');
   const unit=m=>m==='hk'?'HKD':m==='bn'?'USDT':'USD';
   const isContract=m=>m==='crypto'||m==='bn';
@@ -265,16 +267,19 @@
   }
   function clearWatch(){
     clearTimeout(watchTimer);request?.abort();request=null;
-    restoreTab=favorites||restoreTab;watch=null;favorites=false;dragging=null;
+    // Clearing private rows must not change the selected tab or the plotted asset.
+    watch=null;dragging=null;
     $('watchRetry').hidden=true;
     renderSymbols();
   }
   async function syncWatch(items){
-    if(document.hidden || request || document.querySelector('.site-account').dataset.session!=='active')return;
+    if(document.hidden || request || account.dataset.session!=='active')return;
     clearTimeout(watchTimer);
     const task=request=new AbortController();
     const timeout=setTimeout(()=>task.abort(),10000);
-    star();
+    $('watchRetry').hidden=true;
+    if(favorites && !watch)renderSymbols();
+    else star();
     try{
       const res=await fetch(watchURL,{credentials:'include',cache:'no-store',redirect:'error',
         referrerPolicy:'no-referrer',signal:task.signal,
@@ -285,8 +290,6 @@
       if(!Array.isArray(data.items)||typeof data.account!=='string')throw Error();
       const changed=!watch || watch.account!==data.account || JSON.stringify(watch.items)!==JSON.stringify(data.items);
       watch=data;
-      if(restoreTab){favorites=true;restoreTab=false;}
-      $('watchRetry').hidden=true;
       if(market==='us')loadVenues();
       if(changed){
         if(autoOpen && watch.items.length){
@@ -299,7 +302,7 @@
       }
     }catch{
       if(task===request){
-        restoreTab=favorites;watch=null;favorites=false;
+        watch=null;dragging=null;
         $('watchRetry').hidden=false;
         renderSymbols();
       }
@@ -373,7 +376,7 @@
   }
   function refreshQuotes(){
     clearTimeout(quoteTimer);
-    if(document.hidden)return;
+    if(document.hidden || !quoteRows.size)return;
     const groups=new Map(), bounds=$('symbols').getBoundingClientRect();
     for(const [key,row] of quoteRows){
       const rect=row.button.getBoundingClientRect();
@@ -399,14 +402,21 @@
   new ResizeObserver(queueQuotes).observe($('symbols'));
 
   function renderSymbols(){
-    favoritesTab.hidden=!watch;
+    const gated=favorites && !watch;
+    const session=account.dataset.session;
+    $('watchGate').hidden=!gated || !$('watchRetry').hidden;
+    $('watchLogin').hidden=session!=='guest';
+    $('watchOffline').hidden=session!=='offline';
+    $('watchPending').hidden=session==='guest'||session==='offline';
+    $('lookup').hidden=gated;
+    $('symbols').hidden=gated;
     updateButtons('markets','market',favorites?'favorites':market==='bn'?'crypto':market);
-    $('emptyWatch').hidden=!favorites || watch.items.length>0;
+    $('emptyWatch').hidden=!favorites || !watch || watch.items.length>0;
     star();
     quoteRows.clear();
     visibleMarks.disconnect();
     $('symbols').replaceChildren();
-    const entries=favorites?watch.items.map(asset):[...new Set([...markets[market],symbol])].map(s=>[market,s,unit(market)]);
+    const entries=favorites?(watch?.items ?? []).map(asset):[...new Set([...markets[market],symbol])].map(s=>[market,s,unit(market)]);
     const contracts=entries.every(([m])=>isContract(m));
     $('change24').hidden=!contracts;
     $('changeDay').hidden=contracts;
