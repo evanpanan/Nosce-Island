@@ -67,6 +67,16 @@ const path = require('node:path');
       await page.waitForSelector('.message[hidden]',{state:'attached'});
       assert.equal(await page.innerText('#instrument'),'00700');
       assert.match(page.url(),/market=hk&symbol=00700&interval=4h/);
+      const periods=await page.locator('#periods').boundingBox();
+      const ma=await page.locator('[data-study=MA]').boundingBox();
+      const zoom=await page.locator('.zoom').boundingBox();
+      const draw=await page.locator('#draw').boundingBox();
+      if(mobile){
+        assert.ok(ma.y>=periods.y+periods.height,'studies use a separate row');
+      }else{
+        assert.ok(ma.x>periods.x+periods.width+80,'space between periods and studies');
+        assert.ok(Math.abs(zoom.x-(draw.x+draw.width)-14)<1,'studies align next to zoom');
+      }
       await page.click('[data-study=BOLL]');
       await page.click('[data-study=MACD]');
       assert.equal(await page.getAttribute('[data-study=MA]','aria-pressed'),'false');
