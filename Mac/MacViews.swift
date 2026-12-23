@@ -108,7 +108,6 @@ struct MacQuoteRow: View, Equatable {
             && lhs.quote?.price == rhs.quote?.price && lhs.quote?.currency == rhs.quote?.currency
             && lhs.quote?.change == rhs.quote?.change && lhs.quote?.basis == rhs.quote?.basis
             && lhs.quote?.source == rhs.quote?.source && lhs.quote?.delaySeconds == rhs.quote?.delaySeconds
-            && (!lhs.compact || lhs.quote?.receivedAt == rhs.quote?.receivedAt)
     }
 
     private var rowPrice: String {
@@ -136,15 +135,11 @@ struct MacQuoteRow: View, Equatable {
                         Text(health.label).font(.caption2).foregroundStyle(.secondary)
                             .lineLimit(1).minimumScaleFactor(0.8)
                     }
-                } else if health == .current, let quote {
-                    Text(quote.delayLabel ?? quote.lastReceivedLabel)
-                        .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                        .lineLimit(1).minimumScaleFactor(0.75)
-                } else {
-                    Text(health.label)
+                } else if let status = health == .current ? quote?.delayLabel : health.label {
+                    Text(status)
                         .font(.caption2).foregroundStyle(.secondary)
                         .lineLimit(1).minimumScaleFactor(0.75)
-                        .help([quote?.delayLabel, quote?.lastReceivedLabel].compactMap { $0 }.joined(separator: " · "))
+                        .help(quote?.delayLabel ?? "")
                 }
             }
             Spacer(minLength: 8)
