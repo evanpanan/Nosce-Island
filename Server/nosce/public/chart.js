@@ -140,6 +140,7 @@
   let bars=[], lines=[], selected=-1, draft=null, cursor=null, drawing=false, renderFrame;
   let count, offset, geom, controller, socket, timer, generation=0, streamAt=0;
   let records, formatter, digits;
+  let olderRequest, historyState='', historyLine=-1;
   const studies = new Set(['MA','VOL']);
   try { if(localStorage.getItem('island.chart.td')==='1')studies.add('TD'); } catch {}
   const tdSpacing=18;
@@ -236,6 +237,12 @@
     if(!lines[i] || !bars.length)return;
     const [a,b]=lines[i].map(lineIndex).sort((a,b)=>a-b);
     const latest=bars.length-1;
+    if(b<0 && historyState!=='end'){
+      historyLine=i;
+      loadEarlier();
+      return;
+    }
+    historyLine=-1;
     if(b<0 || a>latest+Math.floor(bars.length*.7))return;
     const from=Math.max(0,a), to=Math.min(latest+Math.floor(bars.length*.7),b);
     count=Math.min(bars.length,Math.max(count,Math.ceil(to-from+6),Math.ceil((to-latest+2)/.7)));
@@ -519,13 +526,15 @@
     generation++;
     clearTimeout(timer);
     controller?.abort();
+    olderRequest?.abort();olderRequest=null;
+    historyLine=-1;historyState='';$('history').hidden=true;
     socket?.close();
     socket=null; streamAt=0;
   }
   const defaultOffset = () => -Math.round(count*.12);
   function reset() {
     count=canvas.clientWidth<600?48:94;
-    cursor=null; offset=null; focusedLine=-1; schedule();
+    cursor=null; offset=null; focusedLine=historyLine=-1; schedule();
   }
   function choose(m,s,i) {
     autoOpen=false;
@@ -552,22 +561,27 @@
     controls(); start();star();
   }
   // Direct public snapshots keep crypto usable if the site relay is unavailable.
-  async function snapshot(signal) {
+  async function snapshot(signal,before) {
+    const params={market,symbol,interval};
+    if(before){
+      params.before=before;
+      if(!isContract(market))params.source=$('provider').textContent;
+    }
     try {
-      const res=await fetch('/api/public/candles?'+new URLSearchParams({market,symbol,interval}),{signal,credentials:'omit'});
+      const res=await fetch('/api/public/candles?'+new URLSearchParams(params),{signal,credentials:'omit'});
       if(!res.ok) throw Error();
       return await res.json();
     } catch (error) {
       if(signal.aborted)throw error;
       if(market==='bn'){
-        const res=await fetch('https://fapi.binance.com/fapi/v1/klines?'+new URLSearchParams({symbol,interval,limit:512}),
+        const res=await fetch('https://fapi.binance.com/fapi/v1/klines?'+new URLSearchParams({symbol,interval,limit:512,...(before?{endTime:before-1}:{})}),
           {signal,credentials:'omit',referrerPolicy:'no-referrer'});
         if(!res.ok)throw error;
         const rows=(await res.json()).map(b=>b.slice(0,6).map(Number)).filter(valid);
         return {market,symbol,interval,source:'Binance Futures',bars:rows};
       }
       if(market!=='crypto')throw error;
-      const endTime=Date.now(),startTime=endTime-512*durations[interval]*1000;
+      const endTime=before?before-1:Date.now(),startTime=Math.max(0,endTime+1-512*durations[interval]*1000);
       const res=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',signal,credentials:'omit',
         headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'candleSnapshot',req:{coin:symbol,interval,startTime,endTime}})});
       if(!res.ok)throw Error();
@@ -575,6 +589,46 @@
         .map(b=>[b.t,b.o,b.h,b.l,b.c,b.v].map(Number)).filter(valid);
       return {market,symbol,interval,source:'Hyperliquid',bars:rows.slice(-512)};
     }
+  }
+  function checkedRows(data){
+    const rows=data.bars;
+    if(data.market!==market||data.symbol!==symbol||data.interval!==interval||!Array.isArray(rows)||
+       !rows.every((b,j)=>valid(b)&&(!j||b[0]>rows[j-1][0])))throw Error();
+    return rows;
+  }
+
+  // The viewport is measured from the newest candle. Prepending history leaves it anchored.
+  async function loadEarlier(){
+    if(!bars.length || olderRequest || historyState || document.hidden)return;
+    const before=bars[0][0], epoch=generation, task=olderRequest=new AbortController();
+    const timeout=setTimeout(()=>task.abort(),18000);
+    historyState='loading';schedule();
+    try{
+      const data=await snapshot(task.signal,before);
+      if(epoch!==generation || task!==olderRequest)return;
+      if(data.source!==$('provider').textContent)throw Error();
+      const page=checkedRows(data).filter(b=>b[0]<bars[0][0]);
+      historyState=page.length?'':'end';
+      if(page.length){
+        bars=page.concat(bars);
+        indicators();
+      }
+    }catch{
+      if(task===olderRequest)historyState='failed';
+    }finally{
+      clearTimeout(timeout);
+      if(task===olderRequest){
+        olderRequest=null;
+        if(historyLine>=0 && historyState!=='failed')frameLine(historyLine);
+        schedule();
+      }
+    }
+  }
+  $('historyRetry').onclick=()=>{historyState='';loadEarlier();};
+
+  function appendOffset(added){
+    if(offset>0)offset+=added;
+    if(gesture?.offset>0)gesture.offset+=added;
   }
   function start(resume=false) {
 
@@ -606,13 +660,22 @@
       try {
         const data=await snapshot(abort.signal);
         if(epoch!==generation) return;
-        const rows=data.bars;
-        if(data.market!==market||data.symbol!==symbol||data.interval!==interval||!Array.isArray(rows)||rows.length<2||
-           !rows.every((b,j)=>valid(b)&&(!j||b[0]>rows[j-1][0]))) throw Error();
+        const rows=checkedRows(data);
+        if(rows.length<2)throw Error();
         const latest=bars.at(-1);
         if(!latest || (rows.at(-1)[0]>=latest[0] && streamAt<begun)) {
-          if(offset>0 && latest) offset+=rows.filter(b=>b[0]>latest[0]).length;
-          bars=rows;
+          // Polling replaces the overlapping tail only. Do not mix stock providers.
+          let keep=0;
+          if(latest && data.source===$('provider').textContent && rows[0][0]<=latest[0]){
+            keep=bars.length;
+            while(keep && bars[keep-1][0]>=rows[0][0])keep--;
+            appendOffset(keep+rows.length-bars.length);
+          }else if(latest){
+            olderRequest?.abort();olderRequest=null;
+            historyState='';historyLine=-1;
+          }
+          bars=keep?bars.slice(0,keep).concat(rows):rows;
+          $('provider').textContent=data.source;
           if(pendingLine>=0){
             frameLine(pendingLine);
             if(pendingSelection && lines[pendingLine]){
@@ -620,8 +683,7 @@
             }
             pendingLine=-1;pendingSelection=false;
           }
-          $('provider').textContent=data.source;
-          publish();
+          publish(keep);
         }
         status.hidden=true;
         if(Date.now()-streamAt>16000) {
@@ -658,18 +720,18 @@
       const last=bars.at(-1);
       if(!valid(next)||next[0]<last[0]||next[0]>Date.now()+5000) return;
       if(next[0]===last[0]) bars[bars.length-1]=next;
-      else {bars.push(next);if(bars.length>512) bars.shift();if(offset>0) offset++;}
-      streamAt=Date.now(); health('stream'); publish();
+      else {bars.push(next);appendOffset(1);}
+      streamAt=Date.now(); health('stream'); publish(bars.length-1);
     };
     ws.onclose=()=>{if(ws===socket){socket=null;streamAt=0;health('stale');}};
   }
-  function publish() {
+  function publish(from=0) {
     const b=bars.at(-1);
     digits=precision(b[4]);
     $('price').textContent=price(b[4]);
     updateTitle();
     if(document.hidden)return;
-    star();records=indicators();
+    star();indicators(from);
     showQuote(quoteKey(market,symbol));
     $('stamp').textContent=stamp(b[0])+(market==='us'?' ET':market==='hk'?' HKT':'');
     schedule();
@@ -677,9 +739,13 @@
   function schedule() {
     if(!renderFrame) renderFrame=requestAnimationFrame(()=>{renderFrame=null;paint();});
   }
-  function indicators() {
-    let fast=bars[0][4],slow=fast,signal=0,run=0;
-    return bars.map((b,i)=>{
+  // Resume recursive indicators at the changed tail instead of replaying years on each tick.
+  function indicators(from=0) {
+    if(!from)records=[];
+    const seed=records[from-1];
+    let fast=seed?.fast??bars[0][4],slow=seed?.slow??fast,signal=seed?.macd[1]??0,run=seed?.run??0;
+    for(let i=from;i<bars.length;i++){
+      const b=bars[i];
       fast+=(b[4]-fast)*2/13;slow+=(b[4]-slow)*2/27;
       const diff=fast-slow;
       signal+=(diff-signal)*.2;
@@ -690,8 +756,8 @@
       const direction=i<4?0:Math.sign(b[4]-bars[i-4][4]);
       run=direction===Math.sign(run)?direction*Math.min(14,Math.abs(run)+1):direction;
       const td=Math.abs(run)<=13?run:0;
-      return {MA:[avg(5),avg(10),mid],BOLL:[mid+d,mid,mid-d],macd:[diff,signal,diff-signal],td};
-    });
+      records[i]={fast,slow,run,MA:[avg(5),avg(10),mid],BOLL:[mid+d,mid,mid-d],macd:[diff,signal,diff-signal],td};
+    }
   }
   function drawTD(first,last,step,x,y,top,bottom,up,down,paper){
     ctx.save();
@@ -764,12 +830,20 @@
     offset=clamp(offset??defaultOffset(),-Math.floor(count*.7),bars.length-count);
     const latest=bars.length-1, end=latest-offset, first=end-count+1;
     const last=Math.min(end,latest), step=(right-left)/count;
+    const nearStart=count===bars.length || (offset>0 && first<=clamp(count,40,128));
+    if(nearStart)loadEarlier();
+    $('history').hidden=!historyState || (historyState==='end' ? first>1 : !nearStart && historyLine<0);
+    $('historyLoading').hidden=historyState!=='loading';
+    $('historyEnd').hidden=historyState!=='end';
+    $('historyRetry').hidden=historyState!=='failed';
     const x=i=>left+(i-first+.5)*step;
     const study=studies.has('MA')?'MA':studies.has('BOLL')?'BOLL':null;
 
-    let hi=-Infinity,lo=Infinity;
+    let hi=-Infinity,lo=Infinity,maxVolume=1,macdExtent=1e-12;
     for(let i=first;i<=last;i++){
       hi=Math.max(hi,bars[i][2]);lo=Math.min(lo,bars[i][3]);
+      maxVolume=Math.max(maxVolume,bars[i][5]);
+      if(studies.has('MACD'))for(const value of records[i].macd)macdExtent=Math.max(macdExtent,Math.abs(value));
       if(study) for(const v of records[i][study]) if(Number.isFinite(v)){hi=Math.max(hi,v);lo=Math.min(lo,v);}
     }
     // Keep the focused drawing in the price range until the next manual pan or zoom.
@@ -857,7 +931,7 @@
       const a=bottom+24+sub*k,floor=a+sub-6;
       line(0,a,W,a,grid);
       if(name==='VOL'){
-        const max=Math.max(1,...bars.slice(first,last+1).map(b=>b[5]));
+        const max=maxVolume;
         label('VOL  '+volume.format(current[5]),left,a+11);
         label(volume.format(max),W-6,a+11,muted,'right');
         ctx.globalAlpha=.72;
@@ -867,7 +941,7 @@
         }
         ctx.globalAlpha=1;
       }else{
-        const extent=Math.max(1e-12,...records.slice(first,last+1).flatMap(o=>o.macd.map(Math.abs)));
+        const extent=macdExtent;
         const level=v=>floor-(1+v/extent)*(sub-23)/2;
         label('MACD (12,26,9)',left,a+11);
         line(0,level(0),W,level(0),grid);
@@ -896,7 +970,7 @@
     schedule();
   }
   function toggleDraw(on) {
-    drawing=on;draft=null;selected=-1;
+    drawing=on;draft=null;selected=-1;historyLine=-1;
     $('draw').setAttribute('aria-pressed',on);
     $('delete').hidden=true;
     $('lineHelp').hidden=!on;$('help').hidden=on;
@@ -904,7 +978,7 @@
   }
   function zoom(n,center=.5){
     if(!geom) return;
-    focusedLine=-1;
+    focusedLine=historyLine=-1;
     const next=clamp(Math.round(n),Math.min(12,bars.length),bars.length);
     if(offset<0 && center===1) offset=Math.round(offset*next/count);
     else offset+=Math.round((count-next)*(1-center));
@@ -948,7 +1022,7 @@
     if(Math.hypot(delta,p.y-gesture.start.y)>5){gesture.moved=true;clearTimeout(hold);}
     if(drawing||gesture.inspect){cursor=p;}
     else if(gesture.handle>=0){lines[selected][gesture.handle]=geom.point(p.x,p.y);}
-    else if(gesture.moved){focusedLine=-1;offset=gesture.offset+Math.round(delta/geom.step);cursor=null;}
+    else if(gesture.moved){focusedLine=historyLine=-1;offset=gesture.offset+Math.round(delta/geom.step);cursor=null;}
     schedule();
   };
   function finish(e){
@@ -977,7 +1051,7 @@
   canvas.addEventListener('wheel',e=>{
     if(!geom)return;
     e.preventDefault();
-    if(Math.abs(e.deltaX)>Math.abs(e.deltaY)) {focusedLine=-1;offset-=Math.round(e.deltaX/geom.step);schedule();}
+    if(Math.abs(e.deltaX)>Math.abs(e.deltaY)) {focusedLine=historyLine=-1;offset-=Math.round(e.deltaX/geom.step);schedule();}
     else zoom(count*(e.deltaY>0?1.16:.86),clamp((pos(e).x-geom.left)/(geom.right-geom.left),0,1));
   },{passive:false});
   canvas.onkeydown=e=>{

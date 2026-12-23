@@ -5,9 +5,9 @@
 <title>Market charts · Nosce Island</title>
 <link rel="icon" href="/site-assets/mark.svg?v=3">
 <link rel="stylesheet" href="/site-assets/site.css?v=40">
-<link rel="stylesheet" href="/site-assets/chart.css?v=9">
+<link rel="stylesheet" href="/site-assets/chart.css?v=10">
 <script defer src="/site-assets/site-language.js?v=3"></script>
-<script defer src="/site-assets/chart.js?v=10"></script>
+<script defer src="/site-assets/chart.js?v=11"></script>
 <link rel="stylesheet" href="/site-assets/session.css?v=4">
 <script defer src="/site-assets/session.js?v=5"></script>
 </head>
@@ -92,7 +92,7 @@
     <canvas tabindex="0" aria-label="Candlestick chart"></canvas>
     <div class="message" role="status"><span id="pending">Loading chart…</span><span id="unavailable" hidden>No data. Check the symbol or try again later.</span><button id="retry" hidden>Retry</button></div>
   </div>
-  <footer><span id="feed"><i></i><span id="stream" hidden>Live</span><span id="poll" hidden>Periodic updates</span><span id="stale" hidden>Disconnected · Last data shown</span></span><span id="help">Drag to pan · Scroll or pinch to zoom</span><span id="lineHelp" hidden>Select two points. Select a line to delete it.</span></footer>
+  <footer><span id="feed"><i></i><span id="stream" hidden>Live</span><span id="poll" hidden>Periodic updates</span><span id="stale" hidden>Disconnected · Last data shown</span></span><span id="history" role="status" hidden><span id="historyLoading" hidden>Loading history…</span><span id="historyEnd" hidden>Start of available history</span><button id="historyRetry" hidden>Retry loading history</button></span><span id="help">Drag to pan · Scroll or pinch to zoom</span><span id="lineHelp" hidden>Select two points. Select a line to delete it.</span></footer>
 </article>
 </main>
 </body>

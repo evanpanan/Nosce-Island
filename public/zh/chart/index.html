@@ -5,9 +5,9 @@
 <title>行情图表 · Nosce Island</title>
 <link rel="icon" href="/site-assets/mark.svg?v=3">
 <link rel="stylesheet" href="/site-assets/site.css?v=40">
-<link rel="stylesheet" href="/site-assets/chart.css?v=9">
+<link rel="stylesheet" href="/site-assets/chart.css?v=10">
 <script defer src="/site-assets/site-language.js?v=3"></script>
-<script defer src="/site-assets/chart.js?v=10"></script>
+<script defer src="/site-assets/chart.js?v=11"></script>
 <link rel="stylesheet" href="/site-assets/session.css?v=4">
 <script defer src="/site-assets/session.js?v=5"></script>
 </head>
@@ -92,7 +92,7 @@
     <canvas tabindex="0" aria-label="K 线图"></canvas>
     <div class="message" role="status"><span id="pending">正在加载走势…</span><span id="unavailable" hidden>暂时没有行情，请检查代码或稍后重试。</span><button id="retry" hidden>重试</button></div>
   </div>
-  <footer><span id="feed"><i></i><span id="stream" hidden>实时更新</span><span id="poll" hidden>定时更新</span><span id="stale" hidden>更新中断，已保留上次数据</span></span><span id="help">拖动平移，滚轮或双指缩放</span><span id="lineHelp" hidden>依次选择两个端点，点选线段可删除。</span></footer>
+  <footer><span id="feed"><i></i><span id="stream" hidden>实时更新</span><span id="poll" hidden>定时更新</span><span id="stale" hidden>更新中断，已保留上次数据</span></span><span id="history" role="status" hidden><span id="historyLoading" hidden>正在加载历史 K 线…</span><span id="historyEnd" hidden>已到最早可用数据</span><button id="historyRetry" hidden>重试加载历史 K 线</button></span><span id="help">拖动平移，滚轮或双指缩放</span><span id="lineHelp" hidden>依次选择两个端点，点选线段可删除。</span></footer>
 </article>
 </main>
 </body>

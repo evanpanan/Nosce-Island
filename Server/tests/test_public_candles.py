@@ -141,3 +141,71 @@ def test_missing_yahoo_daily_close_uses_only_same_session_quote():
     assert asyncio.run(load('1w'))[-1][4] == 345.4
     meta['regularMarketTime'] += 86400
     assert [bar[4] for bar in asyncio.run(load('1d'))] == [351.2]
+
+
+def test_older_contract_pages_are_exclusive_and_allow_singleton_and_end(monkeypatch):
+    import json
+    import httpx
+
+    app = FastAPI()
+    charts.mount_candles(app)
+    before = 1_700_000_000_000
+    step = 4 * 3600_000
+    requests = []
+
+    def upstream(request):
+        requests.append(request)
+        if request.method == "POST":
+            req = json.loads(request.content)["req"]
+            assert req == dict(coin="BTC", interval="4h", startTime=before - 512 * step, endTime=before - 1)
+            return httpx.Response(200, json=[
+                dict(s="BTC", i="4h", t=t, o=2, h=3, l=1, c=2, v=0)
+                for t in [before, before-step, before-step, before-2*step]])
+        params = request.url.params
+        assert params["symbol"] == "BTCUSDT" and params["limit"] == "512"
+        end = int(params["endTime"])
+        assert end in (before-1, before-step-1)
+        rows = [[before-step, 2, 3, 1, 2, 0]] if end == before-1 else []
+        return httpx.Response(200, json=rows)
+
+    factory = httpx.AsyncClient
+    monkeypatch.setattr(charts.httpx, "AsyncClient", lambda **kw: factory(transport=httpx.MockTransport(upstream), **kw))
+    with TestClient(app) as client:
+        path = "/api/public/candles?interval=4h&market="
+        for value in (0, -1, 10**15):
+            assert client.get(f"{path}crypto&symbol=BTC&before={value}").status_code == 400
+        assert not requests
+        page = client.get(f"{path}crypto&symbol=BTC&before={before}")
+        assert [r[0] for r in page.json()["bars"]] == [before-2*step, before-step]
+        assert "s-maxage=300" in page.headers["cache-control"]
+        url = f"{path}bn&symbol=BTCUSDT&before="
+        assert client.get(url+str(before)).json()["bars"] == [[before-step, 2, 3, 1, 2, 0]]
+        assert client.get(url+str(before-step)).json()["bars"] == []
+
+
+def test_older_stock_page_stays_on_provider_and_excludes_boundary(monkeypatch):
+    import httpx
+
+    app = FastAPI()
+    charts.mount_candles(app)
+    zone = ZoneInfo("America/New_York")
+    start = datetime(2025, 5, 6, 9, 30, tzinfo=zone)
+    t = int(start.timestamp())
+    monkeypatch.setattr(charts.time, "time", lambda: t + 86400)
+
+    def upstream(request):
+        assert request.url.host == "query1.finance.yahoo.com"
+        assert request.url.params["interval"] == "60m"
+        assert request.url.params["period2"] == str(t+14400)
+        assert "range" not in request.url.params
+        meta = dict(symbol="AAPL", currency="USD", exchangeTimezoneName=zone.key, instrumentType="EQUITY")
+        quote = dict(open=[1, 2, 4], high=[2, 4, 5], low=[1, 2, 4], close=[2, 4, 5], volume=[12, 14, 16])
+        row = dict(meta=meta, timestamp=[t, t+3600, t+14400], indicators={"quote": [quote]})
+        return httpx.Response(200, json={"chart": {"result": [row]}})
+
+    factory = httpx.AsyncClient
+    monkeypatch.setattr(charts.httpx, "AsyncClient", lambda **kw: factory(transport=httpx.MockTransport(upstream), **kw))
+    with TestClient(app) as client:
+        url = f"/api/public/candles?market=us&symbol=AAPL&interval=4h&before={(t+14400)*1000}"
+        assert client.get(url+"&source=Hyperliquid").status_code == 400
+        assert client.get(url+"&source=Yahoo+Finance").json()["bars"] == [[t*1000, 1, 4, 1, 4, 26]]

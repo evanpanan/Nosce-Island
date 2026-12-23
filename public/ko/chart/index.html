@@ -5,9 +5,9 @@
 <title>시세 차트 · Nosce Island</title>
 <link rel="icon" href="/site-assets/mark.svg?v=3">
 <link rel="stylesheet" href="/site-assets/site.css?v=40">
-<link rel="stylesheet" href="/site-assets/chart.css?v=9">
+<link rel="stylesheet" href="/site-assets/chart.css?v=10">
 <script defer src="/site-assets/site-language.js?v=3"></script>
-<script defer src="/site-assets/chart.js?v=10"></script>
+<script defer src="/site-assets/chart.js?v=11"></script>
 <link rel="stylesheet" href="/site-assets/session.css?v=4">
 <script defer src="/site-assets/session.js?v=5"></script>
 </head>
@@ -92,7 +92,7 @@
     <canvas tabindex="0" aria-label="캔들 차트"></canvas>
     <div class="message" role="status"><span id="pending">차트 불러오는 중…</span><span id="unavailable" hidden>데이터가 없습니다. 코드를 확인하거나 나중에 다시 시도하세요.</span><button id="retry" hidden>다시 시도</button></div>
   </div>
-  <footer><span id="feed"><i></i><span id="stream" hidden>실시간</span><span id="poll" hidden>주기적 업데이트</span><span id="stale" hidden>연결 끊김 · 이전 데이터 표시</span></span><span id="help">드래그하여 이동, 스크롤 또는 두 손가락으로 확대</span><span id="lineHelp" hidden>두 지점을 선택하세요. 선을 선택하면 삭제할 수 있습니다.</span></footer>
+  <footer><span id="feed"><i></i><span id="stream" hidden>실시간</span><span id="poll" hidden>주기적 업데이트</span><span id="stale" hidden>연결 끊김 · 이전 데이터 표시</span></span><span id="history" role="status" hidden><span id="historyLoading" hidden>과거 차트 불러오는 중…</span><span id="historyEnd" hidden>가장 오래된 데이터입니다</span><button id="historyRetry" hidden>과거 차트 다시 불러오기</button></span><span id="help">드래그하여 이동, 스크롤 또는 두 손가락으로 확대</span><span id="lineHelp" hidden>두 지점을 선택하세요. 선을 선택하면 삭제할 수 있습니다.</span></footer>
 </article>
 </main>
 </body>
