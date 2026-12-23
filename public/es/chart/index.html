@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/site-assets/site.css?v=40">
 <link rel="stylesheet" href="/site-assets/chart.css?v=8">
 <script defer src="/site-assets/site-language.js?v=3"></script>
-<script defer src="/site-assets/chart.js?v=8"></script>
+<script defer src="/site-assets/chart.js?v=9"></script>
 <link rel="stylesheet" href="/site-assets/session.css?v=4">
 <script defer src="/site-assets/session.js?v=5"></script>
 </head>
@@ -48,22 +48,22 @@
 <main class="desk">
 <aside>
   <div class="group" id="markets" aria-label="Mercado">
-    <button data-market="favorites">Favoritos</button>
+    <button data-market="favorites" aria-pressed="true">Favoritos</button>
     <button data-market="crypto">Perpetuos</button><button data-market="us">EE. UU.</button><button data-market="hk">Hong Kong</button>
   </div>
-  <div id="watchGate" hidden>
+  <div id="watchGate">
     <a id="watchLogin" target="_blank" rel="noopener noreferrer" hidden>Acceder</a>
     <button id="watchOffline" type="button" aria-label="No se pudo verificar la sesión. Reintentar." hidden>Reintentar</button>
-    <span id="watchPending" role="status" hidden></span>
+    <span id="watchPending" role="status"></span>
   </div>
-  <form id="lookup" role="search">
+  <form id="lookup" role="search" hidden>
     <input id="ticker" aria-label="Introduce un símbolo" autocomplete="off" spellcheck="false" maxlength="16">
     <button aria-label="Buscar" title="Buscar"><svg width="18" height="18" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></svg></button>
   </form>
   <button id="watchRetry" hidden>Error de sincronización. Reintentar</button>
   <span id="emptyWatch" hidden>Pulsa la estrella de un activo para añadirlo aquí.</span>
   <div class="symbol-head"><span>Activo</span><span>Último precio</span><span id="change24">24 h %</span><span id="changeDay" hidden>Var. %</span></div>
-  <div id="symbols" data-issuers="08cdfe2cf8b131ddecc3c198"></div>
+  <div id="symbols" hidden data-issuers="08cdfe2cf8b131ddecc3c198"></div>
 </aside>
 <article>
   <header class="quote">

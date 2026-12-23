@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const {inflateRawSync}=require('node:zlib');
 const {createHash}=require('node:crypto');
 const root=path.join(__dirname,'../../public');
-const site='https://island.test';
+const site='https://island.nosce.xyz';
 const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/chart/:path*')).headers
   .find(x=>x.key==='Content-Security-Policy').value;
 
@@ -19,6 +19,11 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
     await page.routeWebSocket('wss://api.hyperliquid.xyz/ws',()=>{});
     await page.route('**/*',route=>{
       const request=route.request(),url=new URL(request.url());
+      if(url.origin==='https://www.nosce.xyz'){
+        const headers={'Access-Control-Allow-Origin':site,'Access-Control-Allow-Credentials':'true'};
+        if(url.pathname.endsWith('/session'))return route.fulfill({headers,json:{authenticated:true}});
+        if(url.pathname.endsWith('/watchlist'))return route.fulfill({headers,json:{account:'b'.repeat(32),items:['bn:AAVEUSDT']}});
+      }
       if(url.origin!==site && request.resourceType()==='image'){
         external.push([url.href,request.headers().referer]);
         if(url.pathname==='/symbol/BTC.png')
@@ -29,7 +34,10 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
       return route.fulfill({path:path.join(root,url.pathname,chart?'index.html':''),
         headers:chart?{'Content-Security-Policy':csp}:{}});
     });
-    const open=(market,symbol)=>page.goto(site+'/zh/chart/?market='+market+'&symbol='+symbol);
+    const open=async(market,symbol)=>{
+      await page.goto(site+'/zh/chart/?market='+market+'&symbol='+symbol);
+      if(market!=='bn')await page.click('#markets [data-market='+market+']');
+    };
     const active=page.locator('#symbols [aria-pressed=true] .market-icon');
     await open('crypto','HYPE');
     await active.locator('img.hype').waitFor();

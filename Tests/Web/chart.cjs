@@ -39,6 +39,8 @@ const path = require('node:path');
       await page.click('.nav-chart');
       await page.waitForSelector('#stream:visible');
       assert.equal(await page.innerText('#price'),'203.00');
+      assert.equal(await page.getAttribute('[data-market=favorites]','aria-pressed'),'true');
+      await page.click('[data-market=crypto]');
       await page.waitForFunction(()=>document.querySelector('#symbols .change').textContent==='+1.50%');
       assert.match(await page.title(),/^203.00 BTC\/USD · Hyperliquid/);
       assert.equal(await page.innerText('#symbols .last'),'203.00');

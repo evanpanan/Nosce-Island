@@ -15,12 +15,14 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
     page.setDefaultTimeout(4500);
     const account='b'.repeat(32);
     let items=['bn:ETHUSDT','hl:ETH','stock:HKEX:0700'],signedIn=true,offline=false,watchCalls=0;
+    let holdWatch;
     await page.routeWebSocket('wss://api.hyperliquid.xyz/ws',()=>{});
     await page.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
       if(url.origin===main){
         if(url.pathname.endsWith('/session'))return offline?route.abort():route.fulfill({headers:cors,json:{authenticated:signedIn}});
         watchCalls++;
+        if(holdWatch)await holdWatch;
         assert.equal(url.pathname,'/api/island/watchlist');
         if(!signedIn)return route.fulfill({headers:cors,status:401});
         assert.equal(await req.headerValue('origin'),site);
@@ -47,6 +49,7 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
       return route.fulfill({path:path.join(__dirname,'../../public',url.pathname,chart?'index.html':''),
         headers:chart?{'Content-Security-Policy':csp}:{}});
     });
+    const tab=page.locator('[data-market=favorites]');
     await page.goto(site+'/zh/chart/');
     await page.waitForSelector('#symbols [data-source=Binance]');
     assert.equal(await page.innerText('#instrument'),'ETHUSDT');
@@ -67,6 +70,14 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
     await page.setViewportSize({width:1280,height:830});
     await page.click('#symbols [data-source=Hyperliquid]');
     assert.equal(await page.innerText('#instrument'),'ETH');
+    await page.click('[data-interval="1h"]');
+    const selectedURL=page.url();
+    await page.reload();
+    await page.waitForSelector('#symbols [data-source=Hyperliquid][aria-pressed=true]');
+    assert.equal(await tab.getAttribute('aria-pressed'),'true');
+    assert.equal(await page.innerText('#instrument'),'ETH');
+    assert.equal(await page.getAttribute('[data-interval="1h"]','aria-pressed'),'true');
+    assert.equal(page.url(),selectedURL);
     await page.click('#symbols [data-source=HKEX]');
     assert.equal(await page.innerText('#instrument'),'00700');
     await page.click('#favorite');
@@ -89,13 +100,12 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
     assert.equal(await page.locator('[data-source]').count(),0);
     await page.waitForSelector('#watchLogin');
     const before=watchCalls;
-    const tab=page.locator('[data-market=favorites]');
     assert.equal(await tab.getAttribute('aria-pressed'),'true');
     await page.goto(site+'/zh/chart/?market=us&symbol=MSFT&interval=4h');
     await page.waitForSelector('.site-account[data-session=guest]');
-    assert(await tab.isVisible());
-    assert(await page.isVisible('#lookup'));
-    await tab.click();
+    assert.equal(await tab.getAttribute('aria-pressed'),'true');
+    assert(await page.isHidden('#lookup'));
+    assert.equal(await page.innerText('#instrument'),'MSFT');
     await page.waitForSelector('#watchLogin');
     const original=page.url();
     assert.equal(await page.innerText('#watchLogin'),'登录');
@@ -129,6 +139,18 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
     assert(await page.isVisible('#lookup'));
     assert.equal(await tab.getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('#symbols button').count(),items.length);
+    // A late initial sync must not undo a market switch made while waiting.
+    let releaseWatch;
+    holdWatch=new Promise(resolve=>{releaseWatch=resolve;});
+    const pending=page.waitForRequest(main+'/api/island/watchlist');
+    await page.goto(site+'/zh/chart/');
+    await pending;
+    assert.equal(await tab.getAttribute('aria-pressed'),'true');
+    await page.click('[data-market=crypto]');
+    releaseWatch();
+    await page.waitForSelector('#favorite');
+    assert.equal(await page.getAttribute('[data-market=crypto]','aria-pressed'),'true');
+    assert.equal(await page.innerText('#instrument'),'BTC');
     assert.deepEqual(errors,[]);
     console.log('Verified web watchlist venue, add, removal, drag order, refresh, guest layout and shared sign-in/out');
   }finally{await browser.close();}

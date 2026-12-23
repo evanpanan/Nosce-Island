@@ -231,7 +231,8 @@
   $('watchLogin').href=account.querySelector('.account-login').href;
   $('watchOffline').onclick=()=>account.querySelector('.account-retry').click();
   const watchURL='https://www.nosce.xyz/api/island/watchlist';
-  let watch=null, favorites=false, request, watchTimer, venues, dragging;
+  // The URL restores the chart, independently of the initial sidebar tab.
+  let watch=null, favorites=true, request, watchTimer, venues, dragging;
   let autoOpen=!state.has('symbol');
   const unit=m=>m==='hk'?'HKD':m==='bn'?'USDT':'USD';
   const isContract=m=>m==='crypto'||m==='bn';
@@ -293,7 +294,6 @@
       if(market==='us')loadVenues();
       if(changed){
         if(autoOpen && watch.items.length){
-          favorites=true;
           const [m,s]=asset(watch.items[0]);
           choose(m,s,isContract(m)?'15m':'1d');
         }

@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/site-assets/site.css?v=40">
 <link rel="stylesheet" href="/site-assets/chart.css?v=8">
 <script defer src="/site-assets/site-language.js?v=3"></script>
-<script defer src="/site-assets/chart.js?v=8"></script>
+<script defer src="/site-assets/chart.js?v=9"></script>
 <link rel="stylesheet" href="/site-assets/session.css?v=4">
 <script defer src="/site-assets/session.js?v=5"></script>
 </head>
@@ -21,22 +21,22 @@
 <main class="desk">
 <aside>
   <div class="group" id="markets" aria-label="市场">
-    <button data-market="favorites">自选</button>
+    <button data-market="favorites" aria-pressed="true">自选</button>
     <button data-market="crypto">加密合约</button><button data-market="us">美股</button><button data-market="hk">港股</button>
   </div>
-  <div id="watchGate" hidden>
+  <div id="watchGate">
     <a id="watchLogin" target="_blank" rel="noopener noreferrer" hidden>登录</a>
     <button id="watchOffline" type="button" aria-label="无法确认登录状态，点击重试" hidden>重试</button>
-    <span id="watchPending" role="status" hidden></span>
+    <span id="watchPending" role="status"></span>
   </div>
-  <form id="lookup" role="search">
+  <form id="lookup" role="search" hidden>
     <input id="ticker" aria-label="输入资产代码" autocomplete="off" spellcheck="false" maxlength="16">
     <button aria-label="搜索" title="搜索"><svg width="18" height="18" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></svg></button>
   </form>
   <button id="watchRetry" hidden>自选同步失败，点击重试</button>
   <span id="emptyWatch" hidden>点亮资产旁的星标，加入自选。</span>
   <div class="symbol-head"><span>资产</span><span>最新价</span><span id="change24">24h 涨跌幅</span><span id="changeDay" hidden>涨跌幅</span></div>
-  <div id="symbols" data-issuers="ISSUER_ICONS"></div>
+  <div id="symbols" hidden data-issuers="ISSUER_ICONS"></div>
 </aside>
 <article>
   <header class="quote">
