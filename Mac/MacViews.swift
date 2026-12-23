@@ -136,14 +136,15 @@ struct MacQuoteRow: View, Equatable {
                         Text(health.label).font(.caption2).foregroundStyle(.secondary)
                             .lineLimit(1).minimumScaleFactor(0.8)
                     }
+                } else if health == .current, let quote {
+                    Text(quote.delayLabel ?? quote.lastReceivedLabel)
+                        .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.75)
                 } else {
-                    Label(health.label, systemImage: health == .closed || health == .outdated ? "clock" : "circle.fill")
-                        .font(.caption2).foregroundStyle(health == .current ? MarketPalette.accent : Color.secondary)
-                        .lineLimit(1)
-                    if let quote {
-                        Text(quote.delayLabel ?? quote.lastReceivedLabel).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                            .lineLimit(1).minimumScaleFactor(0.75)
-                    }
+                    Text(health.label)
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .help([quote?.delayLabel, quote?.lastReceivedLabel].compactMap { $0 }.joined(separator: " · "))
                 }
             }
             Spacer(minLength: 8)
@@ -158,7 +159,7 @@ struct MacQuoteRow: View, Equatable {
                         .background(changeColor.opacity(0.105), in: RoundedRectangle(cornerRadius: 6))
                 }
             }
-        }.padding(.vertical, compact ? 7 : 12).accessibilityElement(children: .combine)
+        }.padding(.vertical, compact ? 0 : 12).accessibilityElement(children: .combine)
     }
 }
 
@@ -592,6 +593,7 @@ struct MacMainView: View {
 }
 
 struct MacMenuView: View {
+    private static let rowHeight: CGFloat = 51
     @ObservedObject var store: MacMarketStore
     let showMain: (MacRightTab) -> Void
     var body: some View {
@@ -604,12 +606,13 @@ struct MacMenuView: View {
                     showMain(.watchlist)
                 } label: {
                     MacLiveQuotes(updates: store.priceUpdates) {
-                        MacQuoteRow(store: store, item: item, compact: true).equatable().contentShape(Rectangle())
+                        MacQuoteRow(store: store, item: item, compact: true).equatable()
+                            .frame(height: Self.rowHeight).contentShape(Rectangle())
                     }
                 }
                     .buttonStyle(.plain).accessibilityHint(tr("查看走势", "View trend"))
             } } }
-                .frame(height: min(CGFloat(store.activeItems.count) * 76, 360))
+                .frame(height: CGFloat(min(store.activeItems.count, 7)) * Self.rowHeight)
             Divider()
             Toggle(store.overlayTitle, isOn: $store.floatingVisible)
             HStack {
