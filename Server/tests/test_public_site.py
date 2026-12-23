@@ -50,7 +50,7 @@ def test_public_home_assets_and_live_downloads_are_separate_from_admin(tmp_path)
             response = client.get('/site-assets/' + name)
             assert response.status_code == 200
             assert 'public, max-age=' in response.headers['Cache-Control']
-        for name in ('market_logo_atlas.png', 'market_logo_index.json', 'asset-hype.svg'):
+        for name in ('market_logo_atlas.png', 'market_logo_index.json', 'coin-logos.json', 'coin-logos.png', 'asset-hype.svg'):
             assert client.get('/site-assets/' + name).status_code == 200
         chart = client.get('/zh/chart/').text
         assert ISSUER_ICONS

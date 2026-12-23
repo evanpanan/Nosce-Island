@@ -14,6 +14,7 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
   try{
     const page=await browser.newPage({viewport:{width:1360,height:960},locale:'zh-CN'});
     const errors=[],external=[];
+    let items=['bn:AAVEUSDT'];
     page.on('pageerror',e=>errors.push(e.message));
     page.setDefaultTimeout(5000);
     await page.routeWebSocket('wss://api.hyperliquid.xyz/ws',()=>{});
@@ -22,7 +23,7 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
       if(url.origin==='https://www.nosce.xyz'){
         const headers={'Access-Control-Allow-Origin':site,'Access-Control-Allow-Credentials':'true'};
         if(url.pathname.endsWith('/session'))return route.fulfill({headers,json:{authenticated:true}});
-        if(url.pathname.endsWith('/watchlist'))return route.fulfill({headers,json:{account:'b'.repeat(32),items:['bn:AAVEUSDT']}});
+        if(url.pathname.endsWith('/watchlist'))return route.fulfill({headers,json:{account:'b'.repeat(32),items}});
       }
       if(url.origin!==site && request.resourceType()==='image'){
         external.push([url.href,request.headers().referer]);
@@ -49,6 +50,32 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
       await open(venue,name);
       await active.locator('canvas').waitFor();
     }
+    // The same underlying asset can have a different contract multiplier on each venue.
+    items=['hl:kPEPE','bn:1000PEPEUSDT','hl:kNEIRO','hl:BLUR','hl:IO','bn:STABLEUSDT',
+      'bn:DRIFTUSDT','bn:1000000MOGUSDT','bn:ZEREBROUSDT','bn:ATHUSDT'];
+    await page.goto(site+'/zh/chart/');
+    await page.waitForFunction(n=>document.querySelectorAll('#symbols canvas').length===n,items.length);
+    const icons=await page.locator('#symbols canvas').evaluateAll(tiles=>tiles.map(t=>t.toDataURL()));
+    assert.equal(icons[0],icons[1]);
+    assert.equal(new Set(icons).size,items.length-1);
+    assert.equal(await page.locator('#symbols .light-mark').count(),2);
+    for(const theme of ['light','dark']){
+      if(theme==='dark')await page.click('#theme');
+      assert.equal(await page.locator('body').evaluate(b=>b.classList.contains('dark')),theme==='dark');
+      assert.equal(await page.locator('#symbols .light-mark').first().evaluate(t=>getComputedStyle(t).backgroundColor),'rgb(16, 43, 50)');
+    }
+    assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').filter(e=>e.name.endsWith('/coin-logos.png')).length),1);
+    await open('crypto','KLUNC');
+    assert.equal(await page.innerText('#instrument'),'kLUNC');
+    await active.locator('canvas').waitFor();
+    await page.setViewportSize({width:390,height:844});
+    await page.goto(site+'/zh/chart/');
+    const lastIcon=page.locator('#symbols .market-icon[data-symbol=ATHUSDT]');
+    await lastIcon.scrollIntoViewIfNeeded();
+    await lastIcon.locator('canvas').waitFor();
+    assert.equal(await lastIcon.evaluate(t=>t.clientWidth),17);
+    await page.setViewportSize({width:1360,height:960});
+    items=['bn:AAVEUSDT'];
     const keys=(await page.locator('#symbols').getAttribute('data-issuers')).split(' ').filter(Boolean);
     const listings=inflateRawSync(fs.readFileSync(path.join(root,'site-assets/us-listings.deflate'))).toString();
     const tickers=listings.split('\n').map(line=>line.split('\t')[0]);

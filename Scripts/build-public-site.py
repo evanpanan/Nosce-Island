@@ -26,6 +26,7 @@ for code in website_languages.LANGUAGES:
     (folder / 'index.html').write_text(website_languages.render_home(code), encoding='utf-8')
 (OUTPUT / 'index.html').write_text(website_languages.render_home(website_languages.SOURCE_LANGUAGE), encoding='utf-8')
 
+shutil.copyfile(SOURCE / 'coin-logos.json', assets / 'coin-logos.json')
 for file in SOURCE.iterdir():
     if file.is_file() and file.suffix in {'.css', '.js', '.svg', '.png'}:
         shutil.copyfile(file, assets / file.name)

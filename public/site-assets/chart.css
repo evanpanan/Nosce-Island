@@ -49,6 +49,7 @@
 #symbols button[aria-pressed=true] .pair{color:var(--green)}
 #symbols .market-icon{width:22px;height:22px;border-radius:50%;display:grid;grid-template:100% / 100%;place-items:center;overflow:hidden;background:#edf4f4;color:#235761;font-size:10px;pointer-events:none}
 #symbols .market-icon img,#symbols .market-icon canvas{display:block;width:100%;height:100%;object-fit:contain;background:white}
+#symbols .market-icon .light-mark{background:#102b32}
 #symbols .market-icon .issuer{padding:7%}
 #symbols .market-icon .hype{padding:10%;background:#092b2a}
 .desk article{grid-area:chart;display:flex;flex-direction:column;overflow:hidden}

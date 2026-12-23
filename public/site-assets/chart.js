@@ -12,7 +12,10 @@
   };
   const coinVectors = new Set([...markets.crypto,'USDC','USDT']);
   const issuerIcons = new Set($('symbols').dataset.issuers.split(' ').filter(Boolean));
-  let logoIndex, logoSheet;
+  // Keep aliases specific to the contract. A multiplier is not part of the token logo.
+  const kiloCoins = new Map(['PEPE','SHIB','BONK','FLOKI','LUNC','NEIRO'].map(name=>
+    [name,'bn:'+(name==='NEIRO'?'':'1000')+name+'USDT']));
+  const lightMarks = new Set(['hl:IO','hl:S','hl:SAGA','hl:SOPH','hl:STABLE','hl:XPL','bn:STABLEUSDT']);
 
   // Market and venue are part of the key: a token and a share can have the same ticker.
   async function issuerIcon(m,s) {
@@ -22,36 +25,58 @@
     if(issuerIcons.has(key))return '/site-assets/issuer-'+key+'.png';
   }
 
-  async function atlasIcon(m,s) {
-    logoIndex ??= fetch('/site-assets/market_logo_index.json').then(r=>r.json()).then(index=>{
-      // US chart searches have no exchange until the listings directory is loaded.
-      const us=new Map();
-      for(const [id,slot] of Object.entries(index.indices)){
-        const [,venue,ticker]=id.split(':');
-        if(id.startsWith('stock:') && venue!=='HKEX')us.set(ticker,slot);
+  function logoAtlas(indexURL,sheetURL) {
+    let index, sheet;
+    return async key=>{
+      index ??= fetch(indexURL).then(r=>{
+        if(!r.ok)throw Error('Logo index unavailable');
+        return r.json();
+      }).then(data=>{
+        // US searches have no exchange until the listings directory is loaded.
+        for(const [id,slot] of Object.entries(data.indices)){
+          if(!id.startsWith('stock:'))continue;
+          const [,venue,ticker]=id.split(':');
+          if(venue!=='HKEX')data.indices['us:'+ticker]=slot;
+        }
+        return data;
+      }).catch(error=>{index=undefined;throw error;});
+      const {indices,columns,tileSize}=await index;
+      const slot=indices[key];
+      if(!Number.isInteger(slot))return;
+      if(!sheet){
+        const image=new Image();
+        image.src=sheetURL;
+        sheet=image.decode().then(()=>image).catch(error=>{sheet=undefined;throw error;});
       }
-      return {...index,us};
-    }).catch(error=>{logoIndex=undefined;throw error;});
-    const {indices,us,columns,tileSize}=await logoIndex;
-    const key=m==='hk'?'stock:HKEX:'+String(+s).padStart(4,'0'):(m==='bn'?'bn:':'hl:')+s;
-    const slot=m==='us'?us.get(s):indices[key];
-    if(!Number.isInteger(slot))return;
-    logoSheet ??= (async()=>{
-      const sheet=new Image();
-      sheet.src='/site-assets/market_logo_atlas.png';
-      await sheet.decode();
-      return sheet;
-    })().catch(error=>{logoSheet=undefined;throw error;});
-    const sheet=await logoSheet;
-    const tile=document.createElement('canvas');
-    tile.width=tile.height=tileSize;
-    tile.getContext('2d').drawImage(sheet,slot%columns*tileSize,Math.floor(slot/columns)*tileSize,
-      tileSize,tileSize,0,0,tileSize,tileSize);
-    return tile;
+      const image=await sheet;
+      const tile=document.createElement('canvas');
+      tile.width=tile.height=tileSize;
+      if(lightMarks.has(key))tile.className='light-mark';
+      tile.getContext('2d').drawImage(image,slot%columns*tileSize,Math.floor(slot/columns)*tileSize,
+        tileSize,tileSize,0,0,tileSize,tileSize);
+      return tile;
+    };
+  }
+  const marketTile=logoAtlas('/site-assets/market_logo_index.json','/site-assets/market_logo_atlas.png');
+  const coinTile=logoAtlas('/site-assets/coin-logos.json','/site-assets/coin-logos.png');
+
+  async function atlasIcon(m,s) {
+    if(m==='hk')return marketTile('stock:HKEX:'+String(+s).padStart(4,'0'));
+    if(m==='us')return marketTile('us:'+s);
+    if(m==='crypto'){
+      const key=kiloCoins.get(s.replace(/^[kK]/,'')) ??
+        (['BLUR','PEOPLE','HMSTR'].includes(s)?'bn:'+s+'USDT':'hl:'+s);
+      return marketTile(key);
+    }
+    const key='bn:'+s;
+    return await marketTile(key).catch(()=>null) || coinTile(key);
   }
 
   function remoteMark(m,s) {
-    if(m==='crypto')return 'https://app.hyperliquid.xyz/coins/'+encodeURIComponent(s)+'.svg';
+    if(m==='crypto'){
+      const token=s.replace(/^[kK]/,'');
+      return 'https://app.hyperliquid.xyz/coins/'+encodeURIComponent(kiloCoins.has(token)?token:s)+'.svg';
+    }
     if(m==='bn')return 'https://bin.bnbstatic.com/static/assets/logos/'+encodeURIComponent(s.replace(/USDT$/,''))+'.png';
     const ticker=m==='hk'?String(+s).padStart(4,'0')+'.HK':s.replaceAll('.','-');
     return 'https://images.financialmodelingprep.com/symbol/'+encodeURIComponent(ticker)+'.png';
@@ -75,6 +100,12 @@
     if(!stock && name==='HYPE')image.className='hype';
     // Keep the neutral initials until the image succeeds, including on blocked networks.
     image.onload=()=>icon.replaceChildren(image);
+    if(local && !stock)image.onerror=async()=>{
+      image.onerror=null;
+      const tile=await atlasIcon(m,s).catch(()=>null);
+      if(tile)icon.replaceChildren(tile);
+      else if(icon.isConnected)image.src=remoteMark(m,s);
+    };
     image.src=local || remoteMark(m,s);
   }
 
@@ -101,7 +132,8 @@
     if(market==='bn')return /^[A-Z0-9_.-]+USDT$/.test(s)?s:'';
     if (market==='hk') return /^\d{1,5}$/.test(s) && +s ? s.padStart(5,'0') : '';
     if (market==='us') return /^[A-Z][A-Z0-9.-]{0,15}$/.test(s) ? s : '';
-    return /^[A-Z0-9]{1,16}$/.test(s) ? s.replace(/^K(?=PEPE$|SHIB$|BONK$|FLOKI$)/,'k') : '';
+    if(s.startsWith('K') && kiloCoins.has(s.slice(1)))return 'k'+s.slice(1);
+    return /^[A-Z0-9]{1,16}$/.test(s)?s:'';
   }
   let symbol = normalize(state.get('symbol')) || markets[market][0];
   let interval = Object.hasOwn(durations,state.get('interval')) ? state.get('interval') : ['crypto','bn'].includes(market)?'15m':'1d';
