@@ -10,6 +10,8 @@ enum WidgetQuoteFetcher {
         })
         return await withTaskGroup(of: [IslandQuote].self) { group in
             for dex in dexes { group.addTask { await hyperliquid(hl, dex: dex, session: session) } }
+            let okx = items.filter { $0.id.hasPrefix("okx:") }
+            if !okx.isEmpty { group.addTask { await okxQuotes(okx, session: session) } }
             for item in items where item.id.hasPrefix("bn:") {
                 group.addTask {
                     if let quote = await binance(item, session: session) { return [quote] }
@@ -42,6 +44,24 @@ enum WidgetQuoteFetcher {
             }
         } catch { return [] }
     }
+    private static func okxQuotes(_ items: [WidgetWatchItem], session: URLSession) async -> [IslandQuote] {
+        struct Tick: Decodable { let ts, price, previous: Double }
+        var url = URLComponents(string: "https://island.nosce.xyz/api/public/chart-quotes")!
+        let symbols = items.map { String($0.id.dropFirst(4)) }.joined(separator: ",")
+        url.queryItems = [URLQueryItem(name:"market", value:"okx"), URLQueryItem(name:"symbols", value:symbols)]
+        guard let endpoint = url.url,
+              let raw = try? await data(URLRequest(url:endpoint, timeoutInterval:8), session:session),
+              let ticks = try? JSONDecoder().decode([String:Tick].self, from:raw) else { return [] }
+        return items.compactMap { item in
+            guard let tick = ticks[String(item.id.dropFirst(4))], tick.price > 0, tick.previous > 0 else { return nil }
+            let stamp = Date(timeIntervalSince1970: tick.ts/1000), now = Date()
+            guard (-5...90).contains(now.timeIntervalSince(stamp)) else { return nil }
+            return IslandQuote(id:item.id, symbol:item.symbol, price:tick.price, change:(tick.price/tick.previous-1)*100,
+                               currency:"USDT", updatedAt:stamp, receivedAt:now, source:item.id.hasSuffix("-SWAP") ? "OKX Swap" : "OKX Spot",
+                               basis:"trade", delaySeconds:0, marketState:"open")
+        }
+    }
+
     private static func data(_ request: URLRequest, session: URLSession) async throws -> Data {
         let (data, response) = try await session.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 2_097_152 else {

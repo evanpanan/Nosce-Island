@@ -136,6 +136,39 @@ struct MarketTrendPoint: Identifiable, Equatable {
     }
 }
 
+enum IslandMarkets {
+    static func read<T: Decodable>(_ path: String, params: [String:String] = [:], as: T.Type) async throws -> T {
+        var components = URLComponents(string: "https://island.nosce.xyz/api/public/" + path)!
+        if !params.isEmpty {
+            components.queryItems = params.keys.sorted().map { URLQueryItem(name: $0, value: params[$0]) }
+        }
+        guard let url = components.url else { throw URLError(.badURL) }
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    struct Snapshot: Decodable {
+        let market, symbol, interval: String
+        let bars: [[Double]]
+    }
+    struct Ticker: Decodable {
+        let price, previous, ts: Double
+    }
+    struct Statistics: Decodable {
+        let market, symbol, interval: String
+        let funding: Double?
+        let sampledAt: Double
+        let oi: [[Double]]
+    }
+    static func parameters(_ id: String, _ range: MarketTrendRange) -> [String:String] {
+        let okx = id.hasPrefix("okx:")
+        return ["market": okx ? "okx" : id.hasPrefix("hl:") ? "crypto" : "bn",
+                "symbol": String(id.dropFirst(okx ? 4 : 3)), "interval": range.rawValue]
+    }
+}
+
 @MainActor enum MarketTrendHistory {
     private struct HyperliquidCandle: Decodable {
         let s: String
@@ -179,6 +212,7 @@ struct MarketTrendPoint: Identifiable, Equatable {
     #endif
 
     static func source(for id: String) -> String? {
+        if id.hasPrefix("okx:") { return id.hasSuffix("-SWAP") ? "OKX Swap" : "OKX Spot" }
         if id.hasPrefix("hl:") { return "Hyperliquid" }
         if id.hasPrefix("bn:") { return "Binance Futures" }
         return nil
@@ -221,7 +255,18 @@ struct MarketTrendPoint: Identifiable, Equatable {
             points[time] = point
         }
 
-        if id.hasPrefix("hl:") {
+        if id.hasPrefix("okx:") {
+            var params = IslandMarkets.parameters(id, range)
+            if firstClose != nil { params["before"] = String(to + 1) }
+            let page = try await IslandMarkets.read("candles", params: params, as: IslandMarkets.Snapshot.self)
+            guard page.market == "okx", page.symbol == params["symbol"], page.interval == range.interval else {
+                throw URLError(.cannotParseResponse)
+            }
+            for row in page.bars where row.count == 6 && row[0] > 0 && row[0] <= Double(to) {
+                append(Int64(row[0]) + interval - 1, close: String(row[4]), open: String(row[1]),
+                       high: String(row[2]), low: String(row[3]), volume: String(row[5]))
+            }
+        } else if id.hasPrefix("hl:") {
             let request: [String: Any] = [
                 "coin": instrument, "interval": range.interval, "startTime": from, "endTime": to
             ]

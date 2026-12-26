@@ -472,8 +472,20 @@ struct MacIslandSession {
         struct Edit: Encodable { let account: String; let base: [String]?; let items: [String] }
         struct Snapshot: Decodable { let items: [String] }
         let body = try JSONEncoder().encode(Edit(account: account, base: base, items: items))
-        let data = try await deviceRequest("/watchlist", method: "POST", body: body)
-        return try JSONDecoder().decode(Snapshot.self, from: data).items
+        do {
+            let data = try await deviceRequest("/watchlist", method: "POST", body: body)
+            return try JSONDecoder().decode(Snapshot.self, from: data).items
+        } catch ServiceError.unavailable(422) {
+            // Older account services do not know OKX. Never discard local rows or block other edits.
+            let synced = items.filter { !$0.hasPrefix("okx:") }
+            let previous = base?.filter { !$0.hasPrefix("okx:") }
+            guard synced != items || previous != base else { throw ServiceError.unavailable(422) }
+            var result = try await syncWatchlist(account: account, base: previous, items: synced)
+            for (index, id) in items.enumerated() where id.hasPrefix("okx:") && !result.contains(id) {
+                result.insert(id, at: min(index, result.count))
+            }
+            return result
+        }
     }
 
     func invitationCard(account: String) async throws -> IslandInviteCard {
@@ -537,6 +549,11 @@ struct Instrument: Codable, Identifiable, Hashable {
         exchange = venue; provider = source; delaySeconds = 0; region = market; settlementCurrency = ""
     }
     init(id: String) {
+        if id.hasPrefix("okx:") {
+            let base = String(id.dropFirst(4).prefix { $0 != "-" })
+            self = Instrument(publicID: id, symbol: base, market: "Crypto", currency: "USDT", provider: "okx")
+            return
+        }
         if id.hasPrefix("stock:") {
             if let item = USStockDirectory.bundled.byID[id] { self = item; return }
             let parts = id.components(separatedBy: ":")
@@ -579,6 +596,7 @@ struct Instrument: Codable, Identifiable, Hashable {
         return [symbol, name, id].joined(separator: " ").localizedCaseInsensitiveContains(query)
     }
     var quoteSourceName: String {
+        if id.hasPrefix("okx:") { return id.hasSuffix("-SWAP") ? "OKX Swap" : "OKX Spot" }
         if id.hasPrefix("bn:") { return "Binance Futures" }
         if id.hasPrefix("hl:") { return "Hyperliquid" }
         switch provider {
@@ -590,6 +608,7 @@ struct Instrument: Codable, Identifiable, Hashable {
         }
     }
     var typeLabel: String {
+        if id.hasPrefix("okx:") { return id.hasSuffix("-SWAP") ? "OKX · " + tr("永续", "Swap") : "OKX · " + tr("现货", "Spot") }
         switch market {
         case "US": return tr("美股", "US stock")
         case "HK": return tr("港股", "HK stock")
@@ -782,7 +801,7 @@ struct MarketRankings: Codable {
 
     func label(for item: Instrument, by sort: MarketSort) -> String {
         guard let amount = value(for: item, by: sort) else { return "—" }
-        let currency = item.market == "HK" ? "HKD" : sort == .turnover && item.id.hasPrefix("bn:") ? "USDT" : "USD"
+        let currency = item.market == "HK" ? "HKD" : sort == .turnover && (item.id.hasPrefix("bn:") || item.id.hasPrefix("okx:")) ? "USDT" : "USD"
         return amount.formatted(.number.notation(.compactName).precision(.fractionLength(0...2))) + " " + currency
     }
 }
@@ -883,11 +902,43 @@ struct MarketRankings: Codable {
             price:price,change:context.change,currency:"USD",updatedAt:received,receivedAt:received,
             source:"Hyperliquid",basis:"mark",delaySeconds:0,marketState:"open")
     }
+    static func okxDirectory() async throws -> [Instrument] {
+        let ids = try await IslandMarkets.read("okx-markets", as: [String].self)
+        return ids.filter { $0.range(of: #"^[A-Z0-9]{1,30}-USDT(-SWAP)?$"#, options: .regularExpression) != nil }
+            .map { Instrument(id: "okx:" + $0) }
+    }
+
+    private static func okxStream(_ items: [Instrument], accept: @escaping @MainActor (IslandQuote) -> Void) async throws {
+        var delay = 2
+        while !Task.isCancelled {
+            var received = false
+            for start in stride(from: 0, to: items.count, by: 24) {
+                try Task.checkCancellation()
+                let batch = items[start..<min(start + 24, items.count)]
+                let params = ["market":"okx", "symbols":batch.map { String($0.id.dropFirst(4)) }.joined(separator:",")]
+                guard let data = try? await IslandMarkets.read("chart-quotes", params: params, as: [String:IslandMarkets.Ticker].self) else { continue }
+                let now = Date()
+                for item in batch {
+                    guard let tick = data[String(item.id.dropFirst(4))], tick.price > 0, tick.previous > 0 else { continue }
+                    let stamp = Date(timeIntervalSince1970: tick.ts / 1000)
+                    guard (-5...90).contains(now.timeIntervalSince(stamp)) else { continue }
+                    received = true
+                    accept(IslandQuote(id:item.id, symbol:item.symbol, price:tick.price, change:(tick.price/tick.previous-1)*100,
+                        currency:"USDT", updatedAt:stamp, receivedAt:now, source:item.quoteSourceName, basis:"trade", delaySeconds:0, marketState:"open"))
+                }
+            }
+            delay = received ? 2 : min(30, delay * 2)
+            try await Task.sleep(for: .seconds(delay))
+        }
+    }
+
     static func stream(_ items: [Instrument], accept: @escaping @MainActor (IslandQuote) -> Void) async throws {
         let hl = items.filter { $0.id.hasPrefix("hl:") }
         let bn = items.filter { $0.id.hasPrefix("bn:") }
-        guard hl.count + bn.count == items.count else { throw ServiceError.unavailable(422) }
+        let okx = items.filter { $0.id.hasPrefix("okx:") }
+        guard hl.count + bn.count + okx.count == items.count else { throw ServiceError.unavailable(422) }
         try await withThrowingTaskGroup(of:Void.self) { group in
+            if !okx.isEmpty { group.addTask { try await okxStream(okx, accept:accept) } }
             if !hl.isEmpty { group.addTask { try await hyperliquid(hl,accept:accept) } }
             // Keep the combined-stream URL bounded independently of the saved watchlist.
             let batchSize = 60

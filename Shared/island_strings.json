@@ -1,4 +1,6 @@
 {
+  "资金费率": {"en":"Funding rate","fr":"Financement","ko":"펀딩비율","es":"Financiación"},
+  "OI · 持仓量": {"en":"OI · Open interest","fr":"OI · Intérêt ouvert","ko":"OI · 미결제약정","es":"OI · Interés abierto"},
   "复制链接": {"en": "Copy link", "fr": "Copier le lien", "ko": "링크 복사", "es": "Copiar enlace"},
   "已复制": {"en": "Copied", "fr": "Copié", "ko": "복사됨", "es": "Copiado"},
   "分享链接": {"en": "Share link", "fr": "Partager le lien", "ko": "링크 공유", "es": "Compartir enlace"},

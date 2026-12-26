@@ -297,7 +297,7 @@ import WidgetKit
             while !Task.isCancelled && self.generation == generation {
                 self.loading = true
                 do {
-                    if self.selected.allSatisfy({ $0.hasPrefix("hl:") || $0.hasPrefix("bn:") }) {
+                    if self.selected.allSatisfy({ $0.hasPrefix("hl:") || $0.hasPrefix("bn:") || $0.hasPrefix("okx:") }) {
                         self.backgroundStatus = self.api.isConfigured ? tr("后台推送将在开启盯盘时检查", "Background push is checked when starting a watch") : tr("后台推送尚未上线", "Background push is not available yet")
                         self.connection = tr("正在直连公开行情…", "Connecting to public market data…")
                         if self.discoveryTask == nil && self.catalog.count <= 1 { self.reloadCatalog() }
@@ -311,7 +311,7 @@ import WidgetKit
                     }
                     let stockIDs = self.selected.filter { $0.hasPrefix("stock:") }
                     guard !stockIDs.isEmpty else { throw ServiceError.unavailable(422) }
-                    let publicItems = self.chosen.filter { $0.id.hasPrefix("hl:") || $0.id.hasPrefix("bn:") }
+                    let publicItems = self.chosen.filter { $0.id.hasPrefix("hl:") || $0.id.hasPrefix("bn:") || $0.id.hasPrefix("okx:") }
                     self.mixedPublicTask?.cancel()
                     if !publicItems.isEmpty {
                         self.mixedPublicTask = Task { [weak self] in
@@ -414,7 +414,7 @@ import WidgetKit
                 default: self.stockNotice = nil
                 }
 
-                let retained = self.catalog.filter { $0.id.hasPrefix("hl:") || $0.id.hasPrefix("bn:") }
+                let retained = self.catalog.filter { $0.id.hasPrefix("hl:") || $0.id.hasPrefix("bn:") || $0.id.hasPrefix("okx:") }
                 let ids = Set(items.map(\.id))
                 self.catalog = items + retained.filter { !ids.contains($0.id) }
                 self.catalogNotice = nil
@@ -425,7 +425,7 @@ import WidgetKit
     }
     private func reloadPublicCatalog() async {
         // Discover independent sources separately; a blocked Binance endpoint must not hide Hyperliquid.
-        var items = catalog.filter { $0.id.hasPrefix("hl:") || $0.id.hasPrefix("bn:") || $0.id.hasPrefix("stock:") }
+        var items = catalog.filter { $0.id.hasPrefix("hl:") || $0.id.hasPrefix("bn:") || $0.id.hasPrefix("okx:") || $0.id.hasPrefix("stock:") }
         var failed = 0
         func persist() {
             catalog = items.sorted { $0.id < $1.id }
@@ -458,6 +458,11 @@ import WidgetKit
             persist()
         } catch { failed += 1 }
         guard !Task.isCancelled else { return }
+        if let list = try? await PublicMarketFeed.okxDirectory(), !Task.isCancelled, !list.isEmpty {
+            items.removeAll { $0.id.hasPrefix("okx:") }
+            items += list
+            persist()
+        }
         catalogNotice = failed > 0 ? tr("部分市场连接失败，可重试；其他行情仍可使用。", "Some markets could not connect. Other quotes remain available.") : nil
     }
     private func running(_ activity: Activity<MarketActivityAttributes>) -> Bool {

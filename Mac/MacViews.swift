@@ -467,7 +467,7 @@ struct MacMainView: View {
             IslandChoiceStrip(title: tr("市场", "Market"), selection: $market, options: [
                 ("All", tr("全部", "All")),
                 ("Crypto", tr("加密", "Crypto")),
-                ("Contracts", tr("合约", "Contracts")),
+                ("Contracts", tr("合约", "Contracts")), ("OKX", "OKX"),
                 ("US", IslandLanguage.code == "zh" ? "美股" : "US"), ("HK", IslandLanguage.code == "zh" ? "港股" : "HK")
             ]).padding(.horizontal, 16).padding(.top, 12)
             Group {
@@ -581,7 +581,7 @@ struct MacMainView: View {
         }
         guard rankings.hasValues(for: sort) else { return [] }
         let filtered = catalog.filter { item in
-            (market == "All" || item.market == market) && item.matchesMarketSearch(search)
+            (market == "All" || item.market == market || (market == "OKX" && item.id.hasPrefix("okx:"))) && item.matchesMarketSearch(search)
         }
         return Task.isCancelled ? [] : rankings.ordered(filtered, by: sort)
     }

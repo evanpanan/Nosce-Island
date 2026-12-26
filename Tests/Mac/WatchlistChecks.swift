@@ -2,6 +2,8 @@ import Foundation
 
 @main enum MacChecks {
     static func main() {
+        let markets = ["okx:BTC-USDT", "okx:BTC-USDT-SWAP", "bn:BTCUSDT", "hl:BTC"]
+        precondition(MacWatchlist(markets).ids == markets)
         var list = MacWatchlist(["hl:BTC", "stock:NASDAQ:AAPL", "hl:ETH", "hl:SOL", "hl:BTC", "", "bad"])
         precondition(list.ids == ["hl:BTC", "stock:NASDAQ:AAPL", "hl:ETH", "hl:SOL"])
         list.move("stock:NASDAQ:AAPL", before: "hl:BTC")

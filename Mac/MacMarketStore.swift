@@ -287,6 +287,7 @@ final class MacQuoteUpdates: ObservableObject {
             guard let self else { return }
             defer { self.loadingCatalog = false }
             var merged = Dictionary(self.catalog.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
+            async let okx = try? PublicMarketFeed.okxDirectory()
             var received = false
             if let meta = try? await PublicMarketFeed.info(["type":"meta"], as: HLMeta.self) {
                 for asset in meta.universe where asset.isDelisted != true {
@@ -299,6 +300,11 @@ final class MacQuoteUpdates: ObservableObject {
                 for asset in exchange.symbols { if let item = asset.instrument { merged[item.id] = item } }; received = true
             }
             guard !Task.isCancelled else { return }
+            if let list = await okx, !list.isEmpty {
+                merged = merged.filter { !$0.key.hasPrefix("okx:") }
+                for item in list { merged[item.id] = item }
+                received = true
+            }
             self.publishCatalog(merged)
             do {
                 let (items, enabled) = try await self.api.catalog()
@@ -351,7 +357,7 @@ final class MacQuoteUpdates: ObservableObject {
         guard started, !sleeping, connected else { return }
         let publicItems = activeItems.filter { !$0.id.hasPrefix("stock:") }
         // Separate providers so an unavailable exchange cannot interrupt another provider.
-        for prefix in ["hl:", "bn:"] {
+        for prefix in ["hl:", "bn:", "okx:"] {
             let items = publicItems.filter { $0.id.hasPrefix(prefix) }
             guard !items.isEmpty else { continue }
             let ids = Set(items.map(\.id))

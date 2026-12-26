@@ -142,9 +142,10 @@ extension IslandQuote {
         delaySeconds = try values.decode(Int.self, forKey: .delaySeconds)
         marketState = try values.decode(String.self, forKey: .marketState)
         guard price.isFinite, price > 0, change.map({ $0.isFinite }) ?? true,
-              ["USD", "HKD", "USDT"].contains(currency), ["mark", "last"].contains(basis),
+              ["USD", "HKD", "USDT"].contains(currency), ["mark", "last", "trade"].contains(basis),
               ["open", "closed", "unknown"].contains(marketState), (0...86400).contains(delaySeconds),
               (id.hasPrefix("hl:") && source == "Hyperliquid" && basis == "mark" && currency == "USD") ||
+              (id.hasPrefix("okx:") && source == (id.hasSuffix("-SWAP") ? "OKX Swap" : "OKX Spot") && basis == "trade" && currency == "USDT") ||
               stockProvider != nil ||
               (id.hasPrefix("bn:") && source == "Binance Futures" && basis == "mark") else {
             throw DecodingError.dataCorruptedError(forKey: .price, in: values, debugDescription: "Invalid market quote")

@@ -374,7 +374,7 @@ struct ContentView: View {
     private var marketPickerSection: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
-                ForEach(["All", "Crypto", "Contracts", "US", "HK"], id: \.self) { key in
+                ForEach(["All", "Crypto", "Contracts", "OKX", "US", "HK"], id: \.self) { key in
                     let active = market == key
                     Button { market = key } label: {
                         Text(marketLabel(key)).font(.subheadline.weight(.semibold)).lineLimit(1)
@@ -420,6 +420,7 @@ struct ContentView: View {
     }
     private func marketLabel(_ key: String) -> String {
         switch key {
+        case "OKX": return "OKX"
         case "Crypto": return tr("加密", "Crypto")
         case "Contracts": return tr("合约", "Perps")
         case "US": return IslandLanguage.code == "zh" ? "美股" : "US"
@@ -491,7 +492,7 @@ struct ContentView: View {
         }
         guard rankings.hasValues(for: marketSort) else { marketMatches = []; return }
         let filtered = store.catalog.filter { item in
-            (market == "All" || item.market == market) && item.matchesMarketSearch(search)
+            (market == "All" || item.market == market || (market == "OKX" && item.id.hasPrefix("okx:"))) && item.matchesMarketSearch(search)
         }
         marketMatches = rankings.ordered(filtered, by: marketSort)
     }

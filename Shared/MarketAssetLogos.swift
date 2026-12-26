@@ -27,6 +27,10 @@ import ImageIO
     }()
 
     static func image(for instrumentID: String) -> Image? {
+        if instrumentID.hasPrefix("okx:") {
+            let base = String(instrumentID.dropFirst(4).prefix { $0 != "-" })
+            return image(for: "hl:" + base) ?? image(for: "bn:" + base + "USDT")
+        }
         guard let index, let slot = index.indices[instrumentID], let atlas else { return nil }
         let key = NSNumber(value: slot)
         if let tile = tiles.object(forKey: key) { return Image(decorative: tile, scale: 1) }

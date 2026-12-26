@@ -6,10 +6,11 @@ import UIKit
 #endif
 
 enum CandleIndicator: String, CaseIterable, Identifiable {
-    case ma, bollinger, td, volume, macd
+    case ma, bollinger, td, volume, macd, oi
     var id: Self { self }
     var label: String {
         switch self {
+        case .oi: return "OI · " + tr("持仓量", "Open interest")
         case .volume: return tr("量能", "Volume")
         case .ma: return "MA"
         case .bollinger: return tr("布林带", "Bollinger Bands")
@@ -19,6 +20,7 @@ enum CandleIndicator: String, CaseIterable, Identifiable {
     }
     var names: [String] {
         switch self {
+        case .oi: return ["OI"]
         case .volume: return [label]
         case .ma: return ["MA 5", "MA 10", "MA 20"]
         case .bollinger: return [tr("上轨", "Upper"), "SMA 20", tr("下轨", "Lower")]
@@ -37,6 +39,7 @@ enum CandleIndicator: String, CaseIterable, Identifiable {
         case .bollinger: return [Color(red: 0.70, green: 0.39, blue: 0.12),
                                  Color(red: 0.28, green: 0.41, blue: 0.76), .purple]
         case .macd: return [.blue, .orange, .secondary]
+        case .oi: return [.blue]
         case .volume: return [.secondary]
         case .td: return []
         }
@@ -50,7 +53,7 @@ enum CandleIndicator: String, CaseIterable, Identifiable {
             }
         }
         switch self {
-        case .volume, .td:
+        case .volume, .td, .oi:
             return []
         case .ma:
             return [sma(5), sma(10), sma(20)]
@@ -369,7 +372,7 @@ struct MacCandleChart: View {
         var preview: CandleTrendLine?
     }
 
-    private enum Pane: Equatable { case price, volume, macd }
+    private enum Pane: Equatable { case price, volume, macd, oi }
 
     private struct PlotState: Equatable {
         let pane: Pane
@@ -428,7 +431,7 @@ struct MacCandleChart: View {
     private var sessionBar: Bool { exchangeZone != nil && (range == .day || range == .week) }
 
     init(points: [MarketTrendPoint], range: MarketTrendRange, currencySuffix: String, redUp: Bool,
-         indicators: Set<CandleIndicator>, drawing: Binding<Bool>, trendLines: Binding<[CandleTrendLine]>,
+         indicators: Set<CandleIndicator>, openInterest: [Int64:Double] = [:], drawing: Binding<Bool>, trendLines: Binding<[CandleTrendLine]>,
          fillHeight: Bool = false, exchangeZone: String? = nil, loadEarlier: ((Date) -> Void)? = nil) {
         self.loadEarlier = loadEarlier
         self.exchangeZone = exchangeZone
@@ -440,7 +443,10 @@ struct MacCandleChart: View {
         self.indicators = indicators
         let closes = points.map(\.close)
         studies = Dictionary(uniqueKeysWithValues: indicators.subtracting([.td]).map { indicator in
-            (indicator, indicator == .volume ? [points.map(\.volume)] : indicator.series(closes))
+            if indicator == .oi {
+                return (indicator, [points.map { openInterest[Int64(($0.time.timeIntervalSince1970 * 1000).rounded())] }])
+            }
+            return (indicator, indicator == .volume ? [points.map(\.volume)] : indicator.series(closes))
         })
         tdCounts = indicators.contains(.td) ? CandleTD.counts(closes) : []
         _drawing = drawing
@@ -544,9 +550,9 @@ struct MacCandleChart: View {
     }
 
     private func panels(height: CGFloat) -> some View {
-        let subplotCount = [.volume, .macd].filter { indicators.contains($0) }.count
-        let volumeHeight = min(95, height * (subplotCount == 2 ? 0.16 : 0.27))
-        let macdHeight = min(136, height * (subplotCount == 2 ? 0.25 : 0.30))
+        let subplotCount = [.volume, .macd, .oi].filter { indicators.contains($0) }.count
+        let volumeHeight = min(95, height * (subplotCount == 3 ? 0.13 : subplotCount == 2 ? 0.16 : 0.27))
+        let macdHeight = min(136, height * (subplotCount == 3 ? 0.18 : subplotCount == 2 ? 0.25 : 0.30))
         return VStack(spacing: 0) {
             surface(.price)
                 .overlay(alignment: .topLeading) {
@@ -563,6 +569,11 @@ struct MacCandleChart: View {
                 Divider()
                 surface(.volume).frame(height: volumeHeight)
                     .overlay(alignment: .topLeading) { legend(.volume).padding(6).allowsHitTesting(false) }
+            }
+            if indicators.contains(.oi) {
+                Divider()
+                surface(.oi).frame(height: volumeHeight)
+                    .overlay(alignment: .topLeading) { legend(.oi).padding(6).allowsHitTesting(false) }
             }
             if indicators.contains(.macd) {
                 Divider()
@@ -815,11 +826,11 @@ struct MacCandleChart: View {
         let paddingTop = (pane == .price ? CGFloat(16 + overlays.count * 12) : 21) + markerInset
         let area = CGRect(x: 0, y: paddingTop, width: width, height: max(1, size.height - paddingTop - 10 - markerInset))
         let visible = viewport.visible
-        let indicators = pane == .price ? overlays : pane == .macd ? [.macd] : [.volume]
+        let indicators = pane == .price ? overlays : pane == .macd ? [.macd] : pane == .oi ? [.oi] : [.volume]
         var extrema: [Double] = pane == .price
             ? visible.flatMap { [points[$0].candle?.low ?? points[$0].close,
                                  points[$0].candle?.high ?? points[$0].close] }
-            : [0]
+            : pane == .oi ? [] : [0]
         for indicator in indicators {
             for line in studies[indicator] ?? [] { extrema.append(contentsOf: visible.compactMap { line[$0] }) }
         }
@@ -833,7 +844,7 @@ struct MacCandleChart: View {
         let width = scale.area.width
         let visible = viewport.visible
         let limits = scale.limits
-        let indicators = pane == .price ? overlays : pane == .macd ? [.macd] : [.volume]
+        let indicators = pane == .price ? overlays : pane == .macd ? [.macd] : pane == .oi ? [.oi] : [.volume]
         let x: (Int) -> CGFloat = { viewport.position(Double($0)) * width }
         let y = scale.y
         let ink = MarketPalette.rule.opacity(edgeToEdge ? 0.65 : 0.9)
@@ -862,6 +873,10 @@ struct MacCandleChart: View {
 
         let candleWidth = max(1, width / max(viewport.span, 1) * 0.66)
         switch pane {
+        case .oi:
+            if let values = studies[.oi]?.first, let i = visible.last(where: { values[$0] != nil }), let value = values[i] {
+                plot.fill(Path(ellipseIn: CGRect(x:x(i)-2.5, y:y(value)-2.5, width:5, height:5)), with:.color(.blue))
+            }
         case .macd:
             let baseline = y(0)
             stroke(plot, from: CGPoint(x: 0, y: baseline), to: CGPoint(x: width, y: baseline), color: .secondary.opacity(0.6))

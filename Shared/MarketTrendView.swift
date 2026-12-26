@@ -3,6 +3,40 @@ import Charts
 
 struct MarketTrendView: View {
     let item: Instrument
+    @State private var funding: Double?
+    @State private var openInterest: [Int64:Double] = [:]
+    private var perpetual: Bool {
+        item.id.hasPrefix("hl:") || item.id.hasPrefix("bn:") || (item.id.hasPrefix("okx:") && item.id.hasSuffix("-SWAP"))
+    }
+    private var sourceDetails: String {
+        guard perpetual else { return chartSource }
+        let value = funding.map { String(format: "%.4f%%", $0 * 100) } ?? "—"
+        return chartSource + " · " + tr("资金费率", "Funding") + " " + value
+    }
+
+    @MainActor private func refreshStatistics() async {
+        funding = nil
+        openInterest = [:]
+        guard perpetual else { return }
+        let params = IslandMarkets.parameters(item.id, range)
+        let step = Int64(range.candleDuration * 1000)
+        let origin: Int64 = range == .week ? 345600000 : 0
+        while !Task.isCancelled {
+            let stats = try? await IslandMarkets.read("contract-stats", params: params, as: IslandMarkets.Statistics.self)
+            guard !Task.isCancelled else { return }
+            if let stats, stats.market == params["market"], stats.symbol == params["symbol"],
+               stats.interval == params["interval"], abs(Date().timeIntervalSince1970 - stats.sampledAt/1000) <= 120 {
+                funding = stats.funding
+                var values = openInterest
+                for pair in stats.oi where pair.count == 2 && pair[0] > 0 && pair[0] <= stats.sampledAt + 5000 && pair[1] >= 0 {
+                    let slot = (Int64(pair[0]) - origin) / step * step + origin
+                    values[slot + step - 1] = pair[1]
+                }
+                openInterest = values
+            } else { funding = nil }
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+        }
+    }
     #if os(macOS)
     private var personalFeed: Bool { PersonalEquities.enabled }
     #else
@@ -112,6 +146,7 @@ struct MarketTrendView: View {
     var body: some View {
         chartLayout
         #if os(macOS) || os(iOS)
+        .task(id: item.id + range.rawValue) { await refreshStatistics() }
         .onChange(of: range) { _ in drawing = false }
         .onChange(of: markQuote) { incoming in
             guard nativeStock, !useAlpaca, let incoming, incoming.id == item.id,
@@ -198,7 +233,7 @@ struct MarketTrendView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(marketName).font(.system(size: 18, weight: .bold))
                         .lineLimit(1).minimumScaleFactor(0.65)
-                    Text(chartSource).font(.caption)
+                    Text(sourceDetails).font(.caption)
                         .foregroundStyle(MarketPalette.muted).lineLimit(1)
                 }
                 if let latest {
@@ -345,7 +380,7 @@ struct MarketTrendView: View {
                 #if os(macOS) || os(iOS)
                 if candlesticks {
                     MacCandleChart(points: points, range: displayed, currencySuffix: currencySuffix, redUp: redUp,
-                                   indicators: indicators, drawing: $drawing, trendLines: trendLines, fillHeight: expanded, exchangeZone: stock?.zone,
+                                   indicators: indicators, openInterest: openInterest, drawing: $drawing, trendLines: trendLines, fillHeight: expanded, exchangeZone: stock?.zone,
                                    loadEarlier: { first in
                                        if !nativeStock && displayed == range { earlierRequests?.yield(first) }
                                    })
@@ -390,7 +425,7 @@ struct MarketTrendView: View {
                 AssetLogo(item: item, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.symbol).font(.headline).lineLimit(1)
-                    Text(chartSource).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(sourceDetails).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Button { chartTheme = chartScheme == .dark ? "light" : "dark" } label: {
@@ -542,6 +577,11 @@ struct MarketTrendView: View {
             fallback.cancel()
         }
 
+        if id.hasPrefix("okx:") {
+            // The existing polling task owns OKX, with no secondary socket loop.
+            await withTaskCancellationHandler(operation: { await fallback.value }, onCancel: { fallback.cancel() })
+            return
+        }
         while !Task.isCancelled {
             do {
                 try await MarketTrendHistory.stream(id, range: range) { point in
@@ -577,10 +617,11 @@ struct MarketTrendView: View {
     #if os(macOS) || os(iOS)
     private var indicators: Set<CandleIndicator> {
         #if os(iOS)
-        CandleIndicator.selection(indicatorSelection ?? previousIndicatorSelection ?? (legacyIndicator.isEmpty ? CandleIndicator.volume.rawValue : legacyIndicator))
+        let selected = CandleIndicator.selection(indicatorSelection ?? previousIndicatorSelection ?? (legacyIndicator.isEmpty ? CandleIndicator.volume.rawValue : legacyIndicator))
         #else
-        CandleIndicator.selection(indicatorSelection ?? previousIndicatorSelection ?? legacyIndicator)
+        let selected = CandleIndicator.selection(indicatorSelection ?? previousIndicatorSelection ?? legacyIndicator)
         #endif
+        return perpetual ? selected : selected.subtracting([.oi])
     }
 
     private var indicatorMenu: some View {
@@ -596,7 +637,7 @@ struct MarketTrendView: View {
         .fixedSize()
         .popover(isPresented: $indicatorMenuOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(CandleIndicator.allCases) { indicator in
+                ForEach(CandleIndicator.allCases.filter { $0 != .oi || perpetual }) { indicator in
                     Toggle(indicator.label, isOn: Binding {
                         indicators.contains(indicator)
                     } set: { selected in

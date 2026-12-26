@@ -6,7 +6,7 @@ struct MacWatchlist: Codable, Equatable {
     private(set) var ids: [String]
     init(_ saved: [String] = ["hl:BTC"]) {
         var seen = Set<String>()
-        ids = saved.filter { !$0.isEmpty && $0.count <= 128 && ($0.hasPrefix("hl:") || $0.hasPrefix("bn:") || $0.hasPrefix("stock:")) && seen.insert($0).inserted }
+        ids = saved.filter { !$0.isEmpty && $0.count <= 128 && ($0.hasPrefix("hl:") || $0.hasPrefix("bn:") || $0.hasPrefix("okx:") || $0.hasPrefix("stock:")) && seen.insert($0).inserted }
         if ids.isEmpty { ids = ["hl:BTC"] }
     }
     func floatingIDs(isPro: Bool, excluding hidden: Set<String> = []) -> [String] {
