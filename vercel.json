@@ -219,7 +219,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://images.financialmodelingprep.com/symbol/ https://app.hyperliquid.xyz/coins/ https://bin.bnbstatic.com/static/assets/logos/ data: https://www.nosce.xyz/api/island/avatar; connect-src 'self' https://www.nosce.xyz/api/island/watchlist https://fapi.binance.com/fapi/v1/klines https://www.nosce.xyz/api/island/session https://api.hyperliquid.xyz wss://api.hyperliquid.xyz; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://images.financialmodelingprep.com/symbol/ https://app.hyperliquid.xyz/coins/ https://bin.bnbstatic.com/static/assets/logos/ data: https://www.nosce.xyz/api/island/avatar; connect-src 'self' https://www.nosce.xyz/api/island/watchlist https://fapi.binance.com/fapi/v1/klines https://www.okx.com/api/v5/market/ https://www.nosce.xyz/api/island/session https://api.hyperliquid.xyz wss://api.hyperliquid.xyz; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
         },
         {
           "key": "Referrer-Policy",
@@ -240,7 +240,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://images.financialmodelingprep.com/symbol/ https://app.hyperliquid.xyz/coins/ https://bin.bnbstatic.com/static/assets/logos/ data: https://www.nosce.xyz/api/island/avatar; connect-src 'self' https://www.nosce.xyz/api/island/watchlist https://fapi.binance.com/fapi/v1/klines https://www.nosce.xyz/api/island/session https://api.hyperliquid.xyz wss://api.hyperliquid.xyz; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://images.financialmodelingprep.com/symbol/ https://app.hyperliquid.xyz/coins/ https://bin.bnbstatic.com/static/assets/logos/ data: https://www.nosce.xyz/api/island/avatar; connect-src 'self' https://www.nosce.xyz/api/island/watchlist https://fapi.binance.com/fapi/v1/klines https://www.okx.com/api/v5/market/ https://www.nosce.xyz/api/island/session https://api.hyperliquid.xyz wss://api.hyperliquid.xyz; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
         },
         {
           "key": "Referrer-Policy",

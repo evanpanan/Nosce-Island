@@ -113,12 +113,13 @@ final class MarketData {
             }
             int colon = id.indexOf(':');
             String ticker = colon < 0 ? id : id.substring(colon + 1);
-            symbol = isBinance(id) && ticker.endsWith("USDT") ? ticker.substring(0, ticker.length() - 4) : ticker;
+            symbol = isOKX(id) ? ticker.split("-")[0] : isBinance(id) && ticker.endsWith("USDT") ? ticker.substring(0, ticker.length() - 4) : ticker;
             venue = colon < 0 ? "" : id.substring(0, colon);
         }
 
         String label(Context context) {
             if (StockFeed.isStock(id)) return venue + (StockFeed.isHK(id) ? " · HKD" : " · USD");
+            if (isOKX(id)) return source(id) + " · USDT";
             if (isBinance(id)) return "Binance Futures · " + id.substring(3);
             return venue.isEmpty() ? IslandLanguage.text(context, "Hyperliquid · 永续合约") : id + IslandLanguage.text(context, " · HIP-3 合约");
         }
@@ -143,7 +144,7 @@ final class MarketData {
 
         double value(Asset asset, MarketSort sort) {
             JSONObject values = snapshot.optJSONObject(sort.key);
-            String key = isBinance(asset.id) || StockFeed.isStock(asset.id) ? asset.id : "hl:" + asset.id;
+            String key = isBinance(asset.id) || isOKX(asset.id) || StockFeed.isStock(asset.id) ? asset.id : "hl:" + asset.id;
             double amount = values == null ? -1 : values.optDouble(key, -1);
             return Double.isFinite(amount) && amount >= 0 ? amount : -1;
         }
@@ -154,7 +155,7 @@ final class MarketData {
             android.icu.text.CompactDecimalFormat compact = android.icu.text.CompactDecimalFormat.getInstance(
                     locale, android.icu.text.CompactDecimalFormat.CompactStyle.SHORT);
             compact.setMaximumSignificantDigits(4);
-            return compact.format(amount) + (StockFeed.isHK(asset.id) ? " HKD" : sort == MarketSort.TURNOVER && isBinance(asset.id) ? " USDT" : " USD");
+            return compact.format(amount) + (StockFeed.isHK(asset.id) ? " HKD" : sort == MarketSort.TURNOVER && (isBinance(asset.id) || isOKX(asset.id)) ? " USDT" : " USD");
         }
 
         boolean recentFor(long seconds) {
@@ -271,7 +272,7 @@ final class MarketData {
         String priceLabel(String id) {
             String amount = amountLabel();
             if (StockFeed.isHK(id)) return "HK$" + amount;
-            if (!isBinance(id)) return "$" + amount;
+            if (!isBinance(id) && !isOKX(id)) return "$" + amount;
             return amount + (id.matches("bn:HK[0-9]+USDT") ? " HKD" : " USDT");
         }
 
@@ -340,7 +341,7 @@ final class MarketData {
             refreshed = !assets.isEmpty();
         } catch (IOException | JSONException error) {
             primaryFailure = new IOException("Hyperliquid directory unavailable", error);
-            for (Asset entry : cached) if (!isBinance(entry.id)) assets.put(entry.id, entry);
+            for (Asset entry : cached) if (!isBinance(entry.id) && !isOKX(entry.id)) assets.put(entry.id, entry);
             for (String venue : new String[]{"", "xyz"}) {
                 try {
                     JSONObject meta = new JSONObject(request(new JSONObject().put("type", "meta").put("dex", venue)));
@@ -371,6 +372,18 @@ final class MarketData {
             refreshed |= list.length() > 0;
         } catch (IOException | JSONException ignored) {
             for (Asset entry : cached) if (isBinance(entry.id)) assets.put(entry.id, entry);
+        }
+        try {
+            JSONArray list = new JSONArray(response(PUBLIC + "okx-markets", null));
+            for (int i = 0; i < list.length(); i++) {
+                String name = list.getString(i);
+                if (!name.matches("[A-Z0-9]{1,30}-USDT(-SWAP)?")) continue;
+                String id = "okx:" + name;
+                assets.put(id, new Asset(id));
+                refreshed = true;
+            }
+        } catch (IOException | JSONException unavailable) {
+            for (Asset entry : cached) if (isOKX(entry.id)) assets.put(entry.id, entry);
         }
         if (!refreshed || assets.isEmpty()) {
             if (primaryFailure != null) throw primaryFailure;
@@ -421,7 +434,7 @@ final class MarketData {
         Set<String> requested = new LinkedHashSet<>(ids);
         Set<String> venues = new LinkedHashSet<>();
         Set<String> updated = new LinkedHashSet<>();
-        for (String id : ids) if (!isBinance(id) && !StockFeed.isStock(id)) venues.add(new Asset(id).venue);
+        for (String id : ids) if (!isBinance(id) && !isOKX(id) && !StockFeed.isStock(id)) venues.add(new Asset(id).venue);
         for (String venue : venues) {
             try {
                 JSONArray snapshot = new JSONArray(request(new JSONObject().put("type", "metaAndAssetCtxs").put("dex", venue)));
@@ -445,6 +458,29 @@ final class MarketData {
                 updated.addAll(quotes.keySet());
             } catch (IOException | JSONException ignored) {
                 // Preserve each watchlist asset's latest successful snapshot.
+            }
+        }
+        List<String> okx = new ArrayList<>();
+        for (String id : requested) if (isOKX(id)) okx.add(id.substring(4));
+        for (int start = 0; start < okx.size(); start += 24) {
+            List<String> batch = okx.subList(start, Math.min(start + 24, okx.size()));
+            try {
+                String names = Uri.encode(String.join(",", batch));
+                JSONObject rows = new JSONObject(response(PUBLIC + "chart-quotes?market=okx&symbols=" + names, null));
+                long now = System.currentTimeMillis();
+                Map<String, Quote> quotes = new LinkedHashMap<>();
+                for (String name : batch) {
+                    JSONObject tick = rows.optJSONObject(name);
+                    if (tick == null) continue;
+                    double last = tick.optDouble("price"), prev = tick.optDouble("previous");
+                    long ts = tick.optLong("ts");
+                    if (!positive(last) || !positive(prev) || ts < now - 90000 || ts > now + 5000) continue;
+                    quotes.put("okx:" + name, new Quote(last, (last/prev-1)*100, null, now, ts, 0, false, ""));
+                }
+                saveQuotes(quotes);
+                updated.addAll(quotes.keySet());
+            } catch (IOException | JSONException unavailable) {
+                // Preserve the last valid snapshot; other venues are independent.
             }
         }
         Set<String> symbols = new LinkedHashSet<>();
@@ -591,7 +627,21 @@ final class MarketData {
         long begin = Math.max(end - 300 * range.duration + 1, latestClose - 2 * range.duration);
         long latestPossibleClose = firstClose > 0 ? end : end + range.duration;
         Map<Long, TrendPoint> points = new TreeMap<>();
-        if (isBinance(id)) {
+        if (isOKX(id)) {
+            String name = id.substring(4);
+            String url = PUBLIC + "candles?market=okx&symbol=" + Uri.encode(name) + "&interval=" + range.interval;
+            JSONObject page = new JSONObject(response(url + (firstClose > 0 ? "&before=" + (end+1) : ""), null));
+            if (!"okx".equals(page.getString("market")) || !name.equals(page.getString("symbol"))
+                    || !range.interval.equals(page.getString("interval"))) throw new IOException("Wrong candle market");
+            JSONArray rows = page.getJSONArray("bars");
+            for (int i = 0; i < rows.length(); i++) {
+                JSONArray bar = rows.getJSONArray(i);
+                long time = bar.getLong(0);
+                if (time > end || time <= 0) continue;
+                addPoint(points, begin, latestPossibleClose, time + range.duration - 1,
+                        bar.getDouble(1), bar.getDouble(2), bar.getDouble(3), bar.getDouble(4), bar.getDouble(5));
+            }
+        } else if (isBinance(id)) {
             JSONArray candles = new JSONArray(binance("/fapi/v1/klines?symbol=" + Uri.encode(id.substring(3))
                     + "&interval=" + range.interval + "&startTime=" + begin + "&endTime=" + end));
             for (int row = 0; row < candles.length(); row++) {
@@ -623,9 +673,27 @@ final class MarketData {
         }
     }
 
+    private static final String PUBLIC = "https://island.nosce.xyz/api/public/";
+    static boolean isOKX(String id) { return id.startsWith("okx:"); }
+    static boolean perpetual(String id) {
+        return !StockFeed.isStock(id) && (!isOKX(id) || id.endsWith("-SWAP"));
+    }
+
+    static JSONObject statistics(String id, TrendRange range) throws IOException, JSONException {
+        String market = isOKX(id) ? "okx" : isBinance(id) ? "bn" : "crypto";
+        String symbol = isOKX(id) ? id.substring(4) : isBinance(id) ? id.substring(3) : id;
+        JSONObject stats = new JSONObject(response(PUBLIC + "contract-stats?market=" + market + "&symbol=" +
+                Uri.encode(symbol) + "&interval=" + range.interval, null, 8000));
+        if (!market.equals(stats.getString("market")) || !symbol.equals(stats.getString("symbol"))
+                || !range.interval.equals(stats.getString("interval"))
+                || Math.abs(stats.getLong("sampledAt") - System.currentTimeMillis()) > 120000)
+            throw new IOException("Stale contract statistics");
+        return stats;
+    }
+
     static boolean isBinance(String id) { return id.startsWith("bn:"); }
 
-    static String source(String id) { return StockFeed.isStock(id) ? StockFeed.exchange(id) : isBinance(id) ? "Binance Futures" : "Hyperliquid"; }
+    static String source(String id) { return isOKX(id) ? (perpetual(id) ? "OKX Swap" : "OKX Spot") : StockFeed.isStock(id) ? StockFeed.exchange(id) : isBinance(id) ? "Binance Futures" : "Hyperliquid"; }
 
     void acceptStockQuote(String id, Quote quote) throws JSONException {
         if (YahooEquities.publicSource(quote.stockSource) && watchlist().contains(id)) {

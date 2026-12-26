@@ -160,7 +160,29 @@ final class BenefitClient {
             throws IOException, JSONException {
         JSONObject body = new JSONObject().put("account", account).put("items", items);
         if (baseline != null) body.put("base", new org.json.JSONArray(baseline));
-        return deviceRequest("/watchlist", "POST", body).getJSONArray("items");
+        try {
+            return deviceRequest("/watchlist", "POST", body).getJSONArray("items");
+        } catch (Failure failure) {
+            if (failure.status != 422) throw failure;
+            for (String key : new String[]{"base", "items"}) {
+                org.json.JSONArray rows = body.optJSONArray(key);
+                if (rows == null) continue;
+                org.json.JSONArray synced = new org.json.JSONArray();
+                for (int i = 0; i < rows.length(); i++) {
+                    String id = rows.getString(i);
+                    if (!id.startsWith("okx:")) synced.put(id);
+                }
+                body.put(key, synced);
+            }
+            org.json.JSONArray remote = deviceRequest("/watchlist", "POST", body).getJSONArray("items");
+            java.util.List<String> result = new java.util.ArrayList<>();
+            for (int i = 0; i < remote.length(); i++) result.add(remote.getString(i));
+            for (int i = 0; i < items.length(); i++) {
+                String id = items.getString(i);
+                if (id.startsWith("okx:") && !result.contains(id)) result.add(Math.min(i, result.size()), id);
+            }
+            return new org.json.JSONArray(result);
+        }
     }
 
     JSONObject invitationCard(String account) throws IOException, JSONException {

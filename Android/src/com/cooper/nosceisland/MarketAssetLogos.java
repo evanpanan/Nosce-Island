@@ -52,6 +52,10 @@ final class MarketAssetLogos {
         if (!loaded) loadIndex(context);
         if (indices == null) return null;
         String id = MarketData.isBinance(assetId) || StockFeed.isStock(assetId) ? assetId : "hl:" + assetId;
+        if (MarketData.isOKX(assetId)) {
+            String base = new MarketData.Asset(assetId).symbol;
+            id = indices.has("hl:" + base) ? "hl:" + base : "bn:" + base + "USDT";
+        }
         int slot = indices.optInt(id, -1);
         if (slot < 0) return null;
         Bitmap cached = TILES.get(slot);

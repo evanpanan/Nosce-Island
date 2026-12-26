@@ -140,3 +140,13 @@
 @media(prefers-reduced-motion:reduce){#watchPending{animation:none}}
 #symbols button[draggable=true]{cursor:grab}
 #symbols button[draggable=true]:active{cursor:grabbing}
+
+#venues{grid-column:1/-1;gap:1px;overflow:auto;scrollbar-width:none}
+#venues button{font-size:11px;min-height:30px;padding:0 4px;gap:2px}
+#funding{font-size:11px;margin-top:2px}
+#funding b{color:var(--ink);font-weight:550}
+#symbols .pair small.venue{display:block;font-size:9px;line-height:1.1}
+@media(max-width:1000px){
+  #venues{grid-row:2}
+  #symbols .pair small.venue{display:inline;margin-left:5px}
+}

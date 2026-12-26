@@ -437,7 +437,7 @@ public final class MainActivity extends Activity {
         ui.add(root, searchBar, 12);
 
         filters = ui.row();
-        for (String source : new String[]{"全部", "Hyperliquid", "Binance", "美股", "港股"}) {
+        for (String source : new String[]{"全部", "Hyperliquid", "Binance", "OKX", "美股", "港股"}) {
             TextView filter = ui.button(IslandLanguage.text(this, source), 13, () -> {
                 if (source.equals(venueFilter)) return;
                 venueFilter = source;
@@ -742,7 +742,8 @@ public final class MainActivity extends Activity {
         for (MarketData.Asset asset : candidates) {
             if (cash && StockFeed.isHK(asset.id) != "港股".equals(venueFilter)) continue;
             if ("Binance".equals(venueFilter) && !MarketData.isBinance(asset.id)) continue;
-            if ("Hyperliquid".equals(venueFilter) && MarketData.isBinance(asset.id)) continue;
+            if ("OKX".equals(venueFilter) && !MarketData.isOKX(asset.id)) continue;
+            if ("Hyperliquid".equals(venueFilter) && (MarketData.isBinance(asset.id) || MarketData.isOKX(asset.id))) continue;
             if (cash && stockRanks != null && stockRanks.names.getOrDefault(asset.id, "").toLowerCase(Locale.ROOT).contains(query)
                     && stockRanks.names.containsKey(asset.id)) {
                 results.add(asset);
@@ -1130,7 +1131,7 @@ public final class MainActivity extends Activity {
         String baseline = prefs.getString("watchBase", null);
         List<String> local = data.watchlist();
         JSONArray items = new JSONArray();
-        for (String id : local) items.put(MarketData.isBinance(id) || StockFeed.isStock(id) ? id : "hl:" + id);
+        for (String id : local) items.put(MarketData.isBinance(id) || MarketData.isOKX(id) || StockFeed.isStock(id) ? id : "hl:" + id);
         syncingWatchlist = true;
         BenefitClient.WORKER.execute(() -> {
             try {

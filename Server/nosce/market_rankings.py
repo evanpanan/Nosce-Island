@@ -2,6 +2,7 @@
 import asyncio
 from collections import Counter
 import math
+import re
 import time
 
 import httpx
@@ -9,6 +10,7 @@ from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
 from .binance_feed import contract_category
+from .contract_data import okx, OKX_SYMBOL
 
 HL = "https://api.hyperliquid.xyz/info"
 BINANCE = "https://fapi.binance.com/fapi/v1"
@@ -109,6 +111,26 @@ async def binance_rows(client):
     return rows
 
 
+async def okx_rows(client):
+    rows = {}
+    for batch in await asyncio.gather(*(okx(client, "market/tickers", instType=kind)
+                                        for kind in ("SPOT", "SWAP")), return_exceptions=True):
+        if not isinstance(batch, list):
+            continue
+        for ticker in batch:
+            if not isinstance(ticker, dict):
+                continue
+            name = ticker.get("instId") or ""
+            if not re.fullmatch(OKX_SYMBOL, name):
+                continue
+            volume = numeric_value(ticker.get("volCcy24h"), allow_zero=True)
+            if name.endswith("-SWAP"):
+                # Swap turnover is reported in base coins; prefer the exchange's quote amount.
+                volume = numeric_value(ticker.get("volCcyQuote24h"), allow_zero=True)
+            rows["okx:" + name] = (name.split("-")[0], volume)
+    return rows
+
+
 class MarketRankings:
     def __init__(self):
         self.lock = asyncio.Lock()
@@ -123,6 +145,7 @@ class MarketRankings:
                         "coinlore": coinlore_caps(client),
                         "hyperliquid": hyperliquid_rows(client),
                         "binance": binance_rows(client),
+                        "okx": okx_rows(client),
                     }
                     results = await asyncio.gather(*collectors.values(), return_exceptions=True)
                 self.checked_at = time.monotonic()
@@ -135,7 +158,7 @@ class MarketRankings:
                 raise HTTPException(503, "Market rankings temporarily unavailable", headers={"Retry-After": "60"})
             _, caps = active.get("coinlore", (0, {}))
             market_cap, turnover = {}, {}
-            for source in ("hyperliquid", "binance"):
+            for source in ("hyperliquid", "binance", "okx"):
                 _, rows = active.get(source, (0, {}))
                 for key, (symbol, volume) in rows.items():
                     cap = caps.get(symbol)

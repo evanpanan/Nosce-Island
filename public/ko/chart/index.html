@@ -5,9 +5,9 @@
 <title>시세 차트 · Nosce Island</title>
 <link rel="icon" href="/site-assets/mark.svg?v=3">
 <link rel="stylesheet" href="/site-assets/site.css?v=40">
-<link rel="stylesheet" href="/site-assets/chart.css?v=10">
+<link rel="stylesheet" href="/site-assets/chart.css?v=11">
 <script defer src="/site-assets/site-language.js?v=3"></script>
-<script defer src="/site-assets/chart.js?v=11"></script>
+<script defer src="/site-assets/chart.js?v=12"></script>
 <link rel="stylesheet" href="/site-assets/session.css?v=4">
 <script defer src="/site-assets/session.js?v=5"></script>
 </head>
@@ -49,7 +49,11 @@
 <aside>
   <div class="group" id="markets" aria-label="시장">
     <button data-market="favorites" aria-pressed="true">관심</button>
-    <button data-market="crypto">무기한</button><button data-market="us">미국</button><button data-market="hk">홍콩</button>
+    <button data-market="crypto">암호화폐</button><button data-market="us">미국</button><button data-market="hk">홍콩</button>
+  </div>
+  <div class="group" id="venues" hidden>
+    <button data-venue="crypto">Hyperliquid</button><button data-venue="bn">Binance</button>
+    <button data-venue="okx">OKX <span>무기한</span></button><button data-venue="spot">OKX <span>현물</span></button>
   </div>
   <div id="watchGate">
     <a id="watchLogin" target="_blank" rel="noopener noreferrer" hidden>로그인</a>
@@ -57,7 +61,8 @@
     <span id="watchPending" role="status"></span>
   </div>
   <form id="lookup" role="search" hidden>
-    <input id="ticker" aria-label="종목 코드 입력" autocomplete="off" spellcheck="false" maxlength="16">
+    <datalist id="okxSymbols"></datalist>
+    <input id="ticker" aria-label="종목 코드 입력" autocomplete="off" spellcheck="false" maxlength="40">
     <button aria-label="검색" title="검색"><svg width="18" height="18" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></svg></button>
   </form>
   <button id="watchRetry" hidden>동기화 실패. 다시 시도</button>
@@ -70,14 +75,14 @@
     <div><div class="asset-heading"><h1 id="instrument">BTC</h1>
       <button id="favorite" hidden aria-pressed="false" aria-label="관심" title="관심"><svg width="20" height="20" viewBox="0 0 24 24"><path d="m12 2 3.1 6.5 7.1 1-5.1 5 1.2 7-6.3-3.3-6.3 3.3 1.2-7-5.1-5 7.1-1Z"/></svg></button>
     </div><div class="byline"><span id="provider"></span><span id="delayed" hidden>지연 가능</span></div></div>
-    <div class="number"><strong id="price">—</strong><span id="currency"></span><div class="byline" id="stamp"></div></div>
+    <div class="number"><strong id="price">—</strong><span id="currency"></span><div class="byline" id="stamp"></div><div class="byline" id="funding" hidden><span>펀딩비율</span> <b>—</b></div></div>
   </header>
   <div class="controls">
     <div class="group" id="periods" aria-label="주기">
       <button data-interval="15m">15m</button><button data-interval="1h">1H</button><button data-interval="4h">4H</button><button data-interval="1d">1D</button><button data-interval="1w">1W</button>
     </div>
     <div class="instruments">
-      <button data-study="MA">MA</button><button data-study="BOLL">BOLL</button><button data-study="TD">TD</button><button data-study="VOL">VOL</button><button data-study="MACD">MACD</button>
+      <button data-study="MA">MA</button><button data-study="BOLL">BOLL</button><button data-study="TD">TD</button><button data-study="VOL">VOL</button><button data-study="MACD">MACD</button><button data-study="OI" title="미결제약정">OI</button>
       <button id="draw" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24"><circle cx="5" cy="19" r="3"/><circle cx="19" cy="5" r="3"/><path d="m7 17 10-10"/></svg>그리기</button>
       <button id="delete" hidden>삭제</button>
       <button id="locate" hidden aria-label="추세선 찾기" title="추세선 찾기"><svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5M9 14l6-4"/></svg></button>

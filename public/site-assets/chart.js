@@ -5,7 +5,8 @@
   const status = document.querySelector('.message');
   const values = document.querySelectorAll('.ohlc b');
   const markets = {
-    bn: ['BTCUSDT','ETHUSDT','SOLUSDT'],
+    bn: ['BTCUSDT','ETHUSDT','SOLUSDT','XRPUSDT','BNBUSDT','DOGEUSDT'],
+    okx: ['BTC','ETH','SOL','XRP','DOGE','ADA'].flatMap(s=>[s+'-USDT-SWAP',s+'-USDT']),
     crypto: ['BTC','ETH','SOL','HYPE','XRP','DOGE','BNB','AVAX','LINK','ADA'],
     us: ['AAPL','NVDA','TSLA','MSFT','GOOGL','AMZN','META'],
     hk: ['00700','09988','01810','03690','00941','01211','00005','00388']
@@ -61,6 +62,7 @@
   const coinTile=logoAtlas('/site-assets/coin-logos.json','/site-assets/coin-logos.png');
 
   async function atlasIcon(m,s) {
+    if(m==='okx')return atlasIcon('bn',s.split('-')[0]+'USDT');
     if(m==='hk')return marketTile('stock:HKEX:'+String(+s).padStart(4,'0'));
     if(m==='us')return marketTile('us:'+s);
     if(m==='crypto'){
@@ -73,6 +75,7 @@
   }
 
   function remoteMark(m,s) {
+    if(m==='okx')return remoteMark('bn',s.split('-')[0]+'USDT');
     if(m==='crypto'){
       const token=s.replace(/^[kK]/,'');
       return 'https://app.hyperliquid.xyz/coins/'+encodeURIComponent(kiloCoins.has(token)?token:s)+'.svg';
@@ -85,7 +88,7 @@
   async function loadMark(icon) {
     const {venue:m,symbol:s}=icon.dataset;
     const stock=m==='us'||m==='hk';
-    const name=m==='bn'?s.replace(/USDT$/,''):s;
+    const name=m==='okx'?s.split('-')[0]:m==='bn'?s.replace(/USDT$/,''):s;
     const vector=stock ? (m==='us' && (markets.us.includes(name)||name==='GOOG')) : coinVectors.has(name);
     const issuer=stock && await issuerIcon(m,s);
     const local=issuer || (vector && '/site-assets/asset-'+(name==='GOOG'?'googl':name.toLowerCase())+'.svg');
@@ -125,20 +128,26 @@
   const clamp = (x,a,b)=>Math.max(a,Math.min(b,x));
   const state = new URLSearchParams(location.search);
   let market = Object.hasOwn(markets,state.get('market')) ? state.get('market') : 'crypto';
-  function normalize(s) {
+  const isSpot=()=>market==='okx' && !symbol.endsWith('-SWAP');
+  function normalize(s,spot=false) {
     s = (s||'').trim();
     if(market==='crypto' && /^[\w.-]+:[\w.:-]+$/u.test(s))return s;
     s=s.toUpperCase();
-    if(market==='bn')return /^[A-Z0-9_.-]+USDT$/.test(s)?s:'';
+    if(market==='okx'){
+      if(/^[A-Z0-9]{1,30}-USDT(-SWAP)?$/.test(s))return s;
+      const base=s.replace(/[-/]?USDT$/,'');
+      return /^[A-Z0-9]{1,30}$/.test(base)?base+'-USDT'+(spot?'':'-SWAP'):'';
+    }
+    if(market==='bn')return /^[A-Z0-9_.-]+$/.test(s)?(s.endsWith('USDT')?s:s+'USDT'):'';
     if (market==='hk') return /^\d{1,5}$/.test(s) && +s ? s.padStart(5,'0') : '';
     if (market==='us') return /^[A-Z][A-Z0-9.-]{0,15}$/.test(s) ? s : '';
     if(s.startsWith('K') && kiloCoins.has(s.slice(1)))return 'k'+s.slice(1);
     return /^[A-Z0-9]{1,16}$/.test(s)?s:'';
   }
   let symbol = normalize(state.get('symbol')) || markets[market][0];
-  let interval = Object.hasOwn(durations,state.get('interval')) ? state.get('interval') : ['crypto','bn'].includes(market)?'15m':'1d';
+  let interval = Object.hasOwn(durations,state.get('interval')) ? state.get('interval') : ['crypto','bn','okx'].includes(market)?'15m':'1d';
   let bars=[], lines=[], selected=-1, draft=null, cursor=null, drawing=false, renderFrame;
-  let count, offset, geom, controller, socket, timer, generation=0, streamAt=0;
+  let count, offset, geom, controller, socket, timer, generation=0, streamAt=0, socketStarted=0;
   let records, formatter, digits;
   let olderRequest, historyState='', historyLine=-1;
   const studies = new Set(['MA','VOL']);
@@ -214,7 +223,7 @@
     return index;
   }
   function projectLinePoint(p){
-    const ahead=p.ahead||0, crypto=isContract(market);
+    const ahead=p.ahead||0, crypto=isCrypto(market);
     const t=p.t+(crypto?ahead*durations[p.period]*1000:0);
     const extra=!crypto && p.period===interval?ahead:0;
     const projected=!crypto && ahead && !extra?stockSlot(advanceStock(stockTime(t),p.period,ahead),interval):null;
@@ -273,15 +282,18 @@
   // The URL restores the chart, independently of the initial sidebar tab.
   let watch=null, favorites=true, request, watchTimer, venues, dragging;
   let autoOpen=!state.has('symbol');
-  const unit=m=>m==='hk'?'HKD':m==='bn'?'USDT':'USD';
-  const isContract=m=>m==='crypto'||m==='bn';
+  const unit=m=>m==='hk'?'HKD':(m==='bn'||m==='okx')?'USDT':'USD';
+  const isCrypto=m=>m==='crypto'||m==='bn'||m==='okx';
+  const perpetual=()=>isCrypto(market)&&!isSpot();
   function asset(id){
+    if(id.startsWith('okx:'))return ['okx',id.slice(4),id.endsWith('-SWAP')?'OKX Swap':'OKX Spot'];
     if(id.startsWith('hl:'))return ['crypto',id.slice(3),'Hyperliquid'];
     if(id.startsWith('bn:'))return ['bn',id.slice(3),'Binance'];
     const [,exchange,ticker]=id.split(':');
     return exchange==='HKEX'?['hk',ticker.padStart(5,'0'),'HKEX']:['us',ticker,exchange];
   }
   function currentID(){
+    if(market==='okx')return 'okx:'+symbol;
     if(market==='crypto')return 'hl:'+symbol;
     if(market==='bn')return 'bn:'+symbol;
     if(market==='hk')return 'stock:HKEX:'+String(Number(symbol)).padStart(4,'0');
@@ -321,20 +333,46 @@
     if(favorites && !watch)renderSymbols();
     else star();
     try{
-      const res=await fetch(watchURL,{credentials:'include',cache:'no-store',redirect:'error',
+      const isOKX=id=>/^okx:[A-Z0-9]{1,30}-USDT(-SWAP)?$/.test(id);
+      const send=change=>fetch(watchURL,{credentials:'include',cache:'no-store',redirect:'error',
         referrerPolicy:'no-referrer',signal:task.signal,
-        ...(items?{method:'POST',body:JSON.stringify({account:watch.account,base:watch.items,items})}:{})});
+        ...(change?{method:'POST',body:JSON.stringify(change)}:{})});
+      const change=items && {account:watch.account,base:watch.items,items};
+      let res=await send(change), localOnly=false;
+      // Older Nosce servers reject unknown venue IDs. Keep these scoped to the signed-in account.
+      if(change && res.status===400 && [...change.base,...items].some(isOKX) &&
+          (await res.json()).detail==='invalid_watchlist'){
+        const supported=ids=>ids.filter(id=>!isOKX(id));
+        res=await send({account:change.account,base:supported(change.base),items:supported(items)});
+        localOnly=true;
+      }
       if(!res.ok)throw Error();
       const data=await res.json();
       if(task!==request)return;
-      if(!Array.isArray(data.items)||typeof data.account!=='string')throw Error();
+      if(!Array.isArray(data.items)||typeof data.account!=='string'||(change&&change.account!==data.account))throw Error();
+      const key='island.okx.favorites.'+data.account;
+      let saved=[];
+      if(localOnly){
+        saved=items.map((id,i)=>[i,id]).filter(([,id])=>isOKX(id));
+        localStorage.setItem(key,JSON.stringify(saved));
+      }else if(change){
+        try{localStorage.removeItem(key);}catch{}
+      }else{
+        try{saved=JSON.parse(localStorage.getItem(key)||'[]');}catch{}
+      }
+      if(Array.isArray(saved))for(const entry of saved){
+        if(!Array.isArray(entry))continue;
+        const [index,id]=entry;
+        if(Number.isSafeInteger(index)&&index>=0&&typeof id==='string'&&isOKX(id)&&!data.items.includes(id))
+          data.items.splice(index,0,id);
+      }
       const changed=!watch || watch.account!==data.account || JSON.stringify(watch.items)!==JSON.stringify(data.items);
       watch=data;
       if(market==='us')loadVenues();
       if(changed){
         if(autoOpen && watch.items.length){
           const [m,s]=asset(watch.items[0]);
-          choose(m,s,isContract(m)?'15m':'1d');
+          choose(m,s,isCrypto(m)?'15m':'1d');
         }
         autoOpen=false;
         renderSymbols();
@@ -368,7 +406,7 @@
   window.addEventListener('focus',()=>syncWatch());
 
   const precision=n=>clamp(4-Math.floor(Math.log10(n)),2,10);
-  const pair=(m,s)=>m==='bn'?s.replace(/USDT$/,'/USDT'):m==='crypto'?s+'/USD':s;
+  const pair=(m,s)=>m==='okx'?s.split('-')[0]+'/USDT':m==='bn'?s.replace(/USDT$/,'/USDT'):m==='crypto'?s+'/USD':s;
   const quotes=new Map(), quoteRows=new Map(), pendingQuotes=new Set();
   let quoteTimer;
   const quoteKey=(m,s)=>m+'|'+s;
@@ -385,7 +423,7 @@
     const row=quoteRows.get(key);
     if(!row)return;
     const quote=quotes.get(key), active=key===quoteKey(market,symbol);
-    const fresh=quote && Date.now()-quote.time<(isContract(row.m)?30000:120000);
+    const fresh=quote && Date.now()-quote.time<(isCrypto(row.m)?30000:120000);
     // The selected instrument always uses the chart's latest trade, even while inspecting history.
     const last=active && bars.length?bars.at(-1)[4]:fresh?quote.price:null;
     const delta=fresh && last?last/quote.previous-1:NaN;
@@ -422,7 +460,7 @@
       if(rect.bottom<bounds.top-60||rect.top>bounds.bottom+60||rect.right<bounds.left-160||rect.left>bounds.right+160)continue;
       const {m,s}=row, group=m+'|'+s.slice(0,s.lastIndexOf(':')+1);
       const age=Date.now()-(quotes.get(key)?.time||0);
-      if(pendingQuotes.has(key)||age<(isContract(m)?4500:29000))continue;
+      if(pendingQuotes.has(key)||age<(isCrypto(m)?4500:29000))continue;
       showQuote(key);
       if(!groups.has(group))groups.set(group,{m,names:[]});
       groups.get(group).names.push(s);
@@ -440,6 +478,31 @@
   $('symbols').addEventListener('scroll',queueQuotes,{passive:true});
   new ResizeObserver(queueQuotes).observe($('symbols'));
 
+  let okxDirectory, directoryPending=false;
+  async function suggestOKX(){
+    const input=$('ticker');
+    input.removeAttribute('list');
+    if(market!=='okx'||directoryPending||$('lookup').hidden)return;
+    if(!okxDirectory){
+      directoryPending=true;
+      try{
+        const res=await fetch('/api/public/okx-markets',{credentials:'omit'});
+        if(!res.ok)return;
+        const names=await res.json();
+        okxDirectory=names.filter(s=>typeof s==='string'&&/^[A-Z0-9]{1,30}-USDT(-SWAP)?$/.test(s));
+      }catch{return;}
+      finally{directoryPending=false;}
+    }
+    if(market!=='okx'||$('lookup').hidden)return;
+    const list=$('okxSymbols');
+    const kind=isSpot()?'spot':'swap';
+    if(list.dataset.kind!==kind){
+      list.dataset.kind=kind;
+      list.replaceChildren(...okxDirectory.filter(s=>s.endsWith('-SWAP')!==isSpot())
+        .map(s=>new Option(s,s.split('-')[0])));
+    }
+    input.setAttribute('list',list.id);
+  }
   function renderSymbols(){
     const gated=favorites && !watch;
     const session=account.dataset.session;
@@ -448,21 +511,24 @@
     $('watchOffline').hidden=session!=='offline';
     $('watchPending').hidden=session==='guest'||session==='offline';
     $('lookup').hidden=gated;
+    suggestOKX();
     $('symbols').hidden=gated;
-    updateButtons('markets','market',favorites?'favorites':market==='bn'?'crypto':market);
+    updateButtons('markets','market',favorites?'favorites':isCrypto(market)?'crypto':market);
+    $('venues').hidden=favorites||!isCrypto(market);
+    updateButtons('venues','venue',isSpot()?'spot':market);
     $('emptyWatch').hidden=!favorites || !watch || watch.items.length>0;
     star();
     quoteRows.clear();
     visibleMarks.disconnect();
     $('symbols').replaceChildren();
-    const entries=favorites?(watch?.items ?? []).map(asset):[...new Set([...markets[market],symbol])].map(s=>[market,s,unit(market)]);
-    const contracts=entries.every(([m])=>isContract(m));
+    const entries=favorites?(watch?.items ?? []).map(asset):[...new Set([...markets[market].filter(s=>market!=='okx'||s.endsWith('-SWAP')!==isSpot()),symbol])].map(s=>[market,s,unit(market)]);
+    const contracts=entries.every(([m])=>isCrypto(m));
     $('change24').hidden=!contracts;
     $('changeDay').hidden=contracts;
     document.querySelector('.symbol-head').hidden=!entries.length;
     entries.forEach(([m,s,source],i)=>{
       const button=document.createElement('button');
-      const name=m==='bn'?s.replace(/USDT$/,''):s;
+      const name=m==='okx'?s.split('-')[0]:m==='bn'?s.replace(/USDT$/,''):s;
       const icon=document.createElement('span');
       icon.className='market-icon';
       icon.setAttribute('aria-hidden','true');
@@ -476,7 +542,11 @@
         const suffix=document.createElement('small');
         suffix.textContent=full.slice(split);label.append(suffix);
       }
-      button.title=full;
+      if(favorites && m==='okx'){
+        const venue=document.createElement('small');
+        venue.className='venue';venue.textContent=source;label.append(venue);
+      }
+      button.title=full+' · '+source;
       button.append(icon,label,last,change);
       const key=quoteKey(m,s);
       quoteRows.set(key,{m,s,button,last,change});
@@ -507,10 +577,12 @@
   function controls() {
     updateTitle();
     updateButtons('periods','interval',interval);
-    $('instrument').textContent=symbol;
+    $('instrument').textContent=market==='okx'?symbol.split('-')[0]:symbol;
+    $('funding').hidden=!perpetual();
+    document.querySelector('[data-study=OI]').hidden=!perpetual();
     $('currency').textContent=unit(market);
-    $('delayed').hidden=isContract(market);
-    $('ticker').placeholder=markets[market][0];
+    $('delayed').hidden=isCrypto(market);
+    $('ticker').placeholder=market==='okx'?'BTC':markets[market][0];
     $('ticker').inputMode=market==='hk'?'numeric':'text';
     renderSymbols();
     if(watch && market==='us')loadVenues();
@@ -522,7 +594,35 @@
     for(const id of ['stream','poll','stale']) $(id).hidden=mode!==id;
     $('help').hidden=drawing||mode==='stale';
   }
+  const oiSamples=new Map(), rateLabel=$('funding').querySelector('b');
+  let statsTimer,statsRequest;
+  async function refreshStats(epoch){
+    if(epoch!==generation||!perpetual())return;
+    const task=statsRequest=new AbortController(), timeout=setTimeout(()=>task.abort(),9000);
+    try{
+      if(document.hidden)return;
+      const res=await fetch('/api/public/contract-stats?'+new URLSearchParams({market,symbol,interval}),
+        {signal:task.signal,credentials:'omit'});
+      if(!res.ok)throw Error();
+      const data=await res.json();
+      if(epoch!==generation)return;
+      if(data.market!==market||data.symbol!==symbol||data.interval!==interval||
+        !Number.isFinite(data.sampledAt)||Math.abs(Date.now()-data.sampledAt)>120000)throw Error();
+      rateLabel.textContent=Number.isFinite(data.funding)?(data.funding*100).toFixed(4)+'%':'—';
+      const duration=durations[interval]*1000, origin=interval==='1w'?345600000:0;
+      for(const [t,oi] of data.oi){
+        if(Number.isFinite(t)&&Number.isFinite(oi)&&oi>=0&&t<=Date.now()+5000)
+          oiSamples.set(Math.floor((t-origin)/duration)*duration+origin,oi);
+      }
+      schedule();
+    }catch{if(epoch===generation)rateLabel.textContent='—';}
+    finally{
+      clearTimeout(timeout);
+      if(epoch===generation)statsTimer=setTimeout(()=>refreshStats(epoch),30000);
+    }
+  }
   function stop() {
+    clearTimeout(statsTimer);statsRequest?.abort();
     generation++;
     clearTimeout(timer);
     controller?.abort();
@@ -565,7 +665,7 @@
     const params={market,symbol,interval};
     if(before){
       params.before=before;
-      if(!isContract(market))params.source=$('provider').textContent;
+      if(!isCrypto(market))params.source=$('provider').textContent;
     }
     try {
       const res=await fetch('/api/public/candles?'+new URLSearchParams(params),{signal,credentials:'omit'});
@@ -573,6 +673,18 @@
       return await res.json();
     } catch (error) {
       if(signal.aborted)throw error;
+      if(market==='okx'){
+        const bar={'15m':'15m','1h':'1H','4h':'4H','1d':'1Dutc','1w':'1Wutc'}[interval];
+        const path=before?'history-candles':'candles';
+        const params=new URLSearchParams({instId:symbol,bar,limit:300,...(before?{after:before}:{})});
+        const res=await fetch('https://www.okx.com/api/v5/market/'+path+'?'+params,
+          {signal,credentials:'omit',referrerPolicy:'no-referrer'});
+        if(!res.ok)throw error;
+        const data=await res.json();
+        if(data.code!=='0'||!Array.isArray(data.data))throw error;
+        const rows=data.data.reverse().map(b=>[...b.slice(0,5),b[isSpot()?5:6]].map(Number)).filter(valid);
+        return {market,symbol,interval,source:isSpot()?'OKX Spot':'OKX Swap',bars:rows};
+      }
       if(market==='bn'){
         const res=await fetch('https://fapi.binance.com/fapi/v1/klines?'+new URLSearchParams({symbol,interval,limit:512,...(before?{endTime:before-1}:{})}),
           {signal,credentials:'omit',referrerPolicy:'no-referrer'});
@@ -633,6 +745,8 @@
   function start(resume=false) {
 
     const epoch=++generation;
+    if(!resume){oiSamples.clear();rateLabel.textContent='—';}
+    refreshStats(epoch);
     formatter=new Intl.DateTimeFormat('sv-SE',{timeZone:market==='hk'?'Asia/Hong_Kong':market==='us'?'America/New_York':undefined,
       year:'numeric',month:'2-digit',day:'2-digit',...(durations[interval]<86400?{hour:'2-digit',minute:'2-digit'}:{})});
     gesture=null;pointers.clear();clearTimeout(hold);
@@ -648,6 +762,7 @@
     } else {
       cursor=null;health('poll');schedule();
     }
+    let failures=0;
     async function refresh() {
       // Don't overwrite a live candle with an older cached snapshot.
       if(streamAt && Date.now()-streamAt<15000) {
@@ -661,7 +776,8 @@
         const data=await snapshot(abort.signal);
         if(epoch!==generation) return;
         const rows=checkedRows(data);
-        if(rows.length<2)throw Error();
+        if(rows.length<2 || rows.at(-1)[0]>Date.now()+5000)throw Error();
+        failures=0;
         const latest=bars.at(-1);
         if(!latest || (rows.at(-1)[0]>=latest[0] && streamAt<begun)) {
           // Polling replaces the overlapping tail only. Do not mix stock providers.
@@ -688,12 +804,14 @@
         status.hidden=true;
         if(Date.now()-streamAt>16000) {
           health('poll');
-          if(socket && streamAt && Date.now()-streamAt>60000) {socket.close();socket=null;}
+          if(socket && Date.now()-(streamAt||socketStarted)>45000) {socket.close();socket=null;streamAt=0;}
         }
         if(market==='crypto'&&!socket) connect(epoch);
       } catch {
         if(epoch!==generation) return;
+        failures++;
         if(!bars.length) {
+          timer=setTimeout(refresh,Math.min(60000,3000*2**Math.min(failures-1,5)));
           $('pending').hidden=true;
           $('unavailable').hidden=$('retry').hidden=false;
           ctx.clearRect(0,0,canvas.clientWidth,canvas.clientHeight);
@@ -702,13 +820,14 @@
         }
         if(Date.now()-streamAt>16000) health('stale');
       } finally { clearTimeout(timeout); }
-      if(epoch===generation) timer=setTimeout(refresh,document.hidden?30000:market==='bn'?5000:market==='crypto'?15000:60000);
+      if(epoch===generation) timer=setTimeout(refresh,document.hidden?30000:failures?Math.min(60000,3000*2**Math.min(failures-1,5)):market==='okx'?3000:market==='bn'?5000:market==='crypto'?15000:60000);
     }
     refresh();
   }
   function connect(epoch) {
     let ws;
     try {ws=socket=new WebSocket('wss://api.hyperliquid.xyz/ws');} catch {return;}
+    socketStarted=Date.now();
     ws.onopen=()=>{if(epoch===generation) ws.send(JSON.stringify({method:'subscribe',subscription:{type:'candle',coin:symbol,interval}}));};
     ws.onmessage=e=>{
       if(epoch!==generation||ws!==socket) return;
@@ -820,8 +939,8 @@
       x=clamp(x,w/2,W-w/2);
       ctx.fillStyle=c;ctx.fillRect(x-w/2,y-10,w,20);label(s,x,y,paper,'center');
     };
-    const lower=['VOL','MACD'].filter(k=>studies.has(k));
-    const sub=Math.floor(H*(lower.length===2 ? .17 : .21));
+    const lower=['VOL','OI','MACD'].filter(k=>studies.has(k)&&(k!=='OI'||perpetual()));
+    const sub=Math.floor(H*(lower.length===3 ? .135 : lower.length===2 ? .17 : .21));
     const top=28, bottom=H-24-lower.length*sub;
     const left=W<600?8:18;
     const right=W-Math.max(72,ctx.measureText(price(bars.at(-1)[4])).width+20);
@@ -865,7 +984,7 @@
       return i>latest ? {t:bars[latest][0],ahead:i-latest,v,period:interval} : {t:bars[i][0],v,period:interval};
     }
     const screen=p=>[x(lineIndex(p)),y(p.v)];
-    const timeLabel=i=>i<=latest ? stamp(bars[i][0]) : isContract(market)
+    const timeLabel=i=>i<=latest ? stamp(bars[i][0]) : isCrypto(market)
       ? stamp(bars[latest][0]+(i-latest)*durations[interval]*1000) : '+'+(i-latest)+' × '+interval;
     geom={left,top,right,bottom,step,index,point,screen};
     const focus=cursor?Math.min(index(cursor.x),latest):latest;
@@ -881,7 +1000,7 @@
     for(let j=0;j<ticks;j++){
       const i=first+Math.floor((j+.5)*count/ticks);
       line(x(i),top,x(i),bottom,grid);
-      if(i<=latest||isContract(market)) label(timeLabel(i),x(i),bottom+12,muted,'center');
+      if(i<=latest||isCrypto(market)) label(timeLabel(i),x(i),bottom+12,muted,'center');
     }
     const width=Math.max(1,Math.min(22,step*.72));
     function path(get,scale,c){
@@ -921,7 +1040,7 @@
       line(x(last),y(b[4]),W,y(b[4]),col,1,[3,3]);
       tag(price(b[4]),W,y(b[4]),col);
       const remaining=Math.ceil((b[0]+durations[interval]*1000-Date.now())/1000);
-      if(isContract(market) && remaining>0){
+      if(isCrypto(market) && remaining>0){
         const clock=[Math.floor(remaining/3600),Math.floor(remaining/60)%60,remaining%60];
         if(!clock[0])clock.shift();
         tag(clock.map(n=>String(n).padStart(2,'0')).join(':'),W,y(b[4])+(y(b[4])+30<bottom?19:-19),col);
@@ -930,7 +1049,26 @@
     lower.forEach((name,k)=>{
       const a=bottom+24+sub*k,floor=a+sub-6;
       line(0,a,W,a,grid);
-      if(name==='VOL'){
+      if(name==='OI'){
+        const points=[];
+        let min=Infinity,max=-Infinity;
+        for(let i=first;i<=last;i++){
+          const v=oiSamples.get(bars[i][0]);
+          if(v==null)continue;
+          min=Math.min(min,v);max=Math.max(max,v);points.push([i,v]);
+        }
+        const value=oiSamples.get(current[0]);
+        label('OI  '+(value==null?'—':volume.format(value)),left,a+11);
+        if(!points.length)return;
+        const level=v=>floor-3-(max===min?.5:(v-min)/(max-min))*Math.max(1,sub-29);
+        label(volume.format(max),W-6,a+11,muted,'right');
+        let prev;
+        for(const [i,v] of points){
+          if(prev && prev[0]===i-1)line(x(i-1),level(prev[1]),x(i),level(v),accents[1],1.5);
+          else{ctx.fillStyle=accents[1];ctx.beginPath();ctx.arc(x(i),level(v),2.5,0,Math.PI*2);ctx.fill();}
+          prev=[i,v];
+        }
+      }else if(name==='VOL'){
         const max=maxVolume;
         label('VOL  '+volume.format(current[5]),left,a+11);
         label(volume.format(max),W-6,a+11,muted,'right');
@@ -1072,7 +1210,7 @@
   $('retry').onclick=()=>{stop();start();};
   $('lookup').onsubmit=e=>{
     e.preventDefault();
-    const s=normalize($('ticker').value);
+    const s=normalize($('ticker').value,isSpot());
     if(!s){$('ticker').setCustomValidity($('unavailable').textContent);$('ticker').reportValidity();return;}
     $('ticker').blur();$('ticker').value='';favorites=false;
     if(symbol===s)renderSymbols();
@@ -1084,7 +1222,15 @@
     autoOpen=false;
     favorites=m==='favorites';
     if(favorites||m===market){renderSymbols();return;}
-    $('ticker').setCustomValidity('');choose(m,markets[m][0],isContract(m)?'15m':'1d');
+    $('ticker').setCustomValidity('');choose(m,markets[m][0],isCrypto(m)?'15m':'1d');
+  });
+  $('venues').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    const v=b.dataset.venue, m=v==='spot'?'okx':v;
+    if(m===market && (v==='spot')===isSpot())return;
+    const base=symbol.replace(/-?USDT(-SWAP)?$/,'');
+    const name=m==='okx'?base+'-USDT'+(v==='spot'?'':'-SWAP'):m==='bn'?base+'USDT':base;
+    $('ticker').setCustomValidity('');
+    choose(m,/^[A-Z0-9]{1,30}$/.test(base)?name:markets[m][v==='spot'?1:0],interval);
   });
   $('periods').querySelectorAll('button').forEach(b=>b.onclick=()=>choose(market,symbol,b.dataset.interval));
   const buttons=document.querySelectorAll('[data-study]');
@@ -1108,7 +1254,7 @@
     try { localStorage.setItem('island.theme',document.body.classList.contains('dark')?'dark':'light'); } catch {}
   };
   setInterval(()=>{
-    if(!document.hidden && isContract(market) && offset<=0 && geom) schedule();
+    if(!document.hidden && isCrypto(market) && offset<=0 && geom) schedule();
   },1000);
   new ResizeObserver(schedule).observe(canvas);
   // Keep the active ticker alive for the browser tab without drawing a hidden chart.
@@ -1118,6 +1264,7 @@
     queueQuotes();
     if(!streamAt || Date.now()-streamAt>15000){stop();start(true);}
   });
+  window.addEventListener('online',()=>{if(!document.hidden){stop();start(true);queueQuotes();}});
   window.addEventListener('pagehide',stop);
   window.addEventListener('pageshow',e=>{if(e.persisted){stop();start(true);queueQuotes();}});
   controls();syncStudies();start();

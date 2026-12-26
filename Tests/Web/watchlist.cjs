@@ -34,6 +34,7 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
         }
         return route.fulfill({headers:cors,json:{items,account}});
       }
+      if(url.pathname==='/api/public/contract-stats')return route.abort();
       if(url.pathname==='/api/public/chart-quotes'){
         const names=url.searchParams.get('symbols').split(',');
         const previous=url.searchParams.get('market')==='bn'?210:200;

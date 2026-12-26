@@ -55,6 +55,8 @@ def test_ranking_snapshot_serves_cached_data_for_each_venue(monkeypatch):
     async def binance(client): return {"bn:BTCUSDT": ("BTC", 42), "bn:TESTUSDT": (None, None)}
     monkeypatch.setattr("nosce.market_rankings.coinlore_caps", caps)
     monkeypatch.setattr("nosce.market_rankings.hyperliquid_rows", hyperliquid)
+    async def okx(client): return {}
+    monkeypatch.setattr("nosce.market_rankings.okx_rows", okx)
     monkeypatch.setattr("nosce.market_rankings.binance_rows", binance)
 
     async def check():
@@ -63,5 +65,25 @@ def test_ranking_snapshot_serves_cached_data_for_each_venue(monkeypatch):
         assert result["marketCap"] == {"hl:BTC": 90, "bn:BTCUSDT": 90}
         assert result["turnover"] == {"hl:BTC": 12, "hl:xyz:TEST": 0, "bn:BTCUSDT": 42}
         assert await service.snapshot() == result
+
+    asyncio.run(check())
+
+
+def test_okx_rankings_separate_spot_and_swap_units():
+    from nosce.market_rankings import okx_rows
+
+    def response(request):
+        rows = ([{"instId": "BTC-USDT", "volCcy24h": "250"}, {"instId": "BTC-EUR"}]
+                if request.url.params["instType"] == "SPOT" else
+                [{"instId": "BTC-USDT-SWAP", "volCcy24h": "5"},
+                 {"instId": "ETH-USDT-SWAP", "volCcyQuote24h": "90"}])
+        return httpx.Response(200, json={"code": "0", "data": rows})
+
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(response)) as client:
+            assert await okx_rows(client) == {
+                "okx:BTC-USDT": ("BTC", 250), "okx:BTC-USDT-SWAP": ("BTC", None),
+                "okx:ETH-USDT-SWAP": ("ETH", 90),
+            }
 
     asyncio.run(check())

@@ -96,7 +96,14 @@ public final class TrendActivity extends Activity {
     private LinearLayout column, assetHeading, candleReadout, periods;
     private TextView backControl, themeControl, studyControl, drawControl, deleteLineControl;
     private boolean drawing;
-    private final String[] studyNames = {"MA", "布林带", "量能", "MACD", "TD"};
+    private final String[] studyNames = {"MA", "布林带", "量能", "MACD", "TD", "OI · 持仓量"};
+    private final ExecutorService statsWorker = Executors.newSingleThreadExecutor();
+    private final Runnable statsRefresh = this::refreshStats;
+    private final java.util.Map<Long, Double> openInterest = new java.util.HashMap<>();
+    private TextView funding;
+    private volatile int statsGeneration;
+    private int loadFailures;
+    private final Runnable retryLoad = () -> { if (resumed && this.history == null) load(requestedRange); };
     private int studiesMask;
     private final TextView[] candleValues = new TextView[4];
     private final TextView[] candleLabels = new TextView[4];
@@ -205,6 +212,8 @@ public final class TrendActivity extends Activity {
         super.onResume();
         if (column == null) return;
         resumed = true;
+        restartStats();
+        if (history == null && loadFailures > 0) handler.postDelayed(retryLoad, 3000);
         data.observe(quoteListener);
         readQuote();
         handler.post(quoteRefresh);
@@ -215,6 +224,9 @@ public final class TrendActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        statsGeneration++;
+        handler.removeCallbacks(statsRefresh);
+        handler.removeCallbacks(retryLoad);
         handler.removeCallbacks(quoteRefresh);
         handler.removeCallbacks(candleRefresh);
         handler.removeCallbacks(clockTick);
@@ -232,6 +244,7 @@ public final class TrendActivity extends Activity {
         range = readRange(prefs.getString("chart_period/" + id,
                 (StockFeed.isStock(id) ? MarketData.TrendRange.DAY : MarketData.TrendRange.QUARTER_HOUR).name()));
         studiesMask = prefs.getInt("chart_studies/" + id, prefs.getInt("candle_studies", 4));
+        if (!MarketData.perpetual(id)) studiesMask &= ~32;
     }
 
     private void readQuote() {
@@ -373,6 +386,8 @@ public final class TrendActivity extends Activity {
         dailyChange.setVisibility(View.GONE);
         quoteRow.addView(dailyChange);
         ui.add(column, quoteRow, 7);
+        funding = ui.numeric("", 12, ui.secondary, false);
+        column.addView(funding);
 
         LinearLayout tools = ui.row();
         summary = ui.numeric("", 12, ui.secondary, false);
@@ -621,13 +636,54 @@ public final class TrendActivity extends Activity {
                 updateChange();
             }
         } else {
-            source.setText(MarketData.isBinance(id) ? "Binance Futures" : "Hyperliquid");
+            source.setText(MarketData.source(id));
         }
     }
 
+    private void restartStats() {
+        statsGeneration++;
+        handler.removeCallbacks(statsRefresh);
+        funding.setVisibility(MarketData.perpetual(id) ? View.VISIBLE : View.GONE);
+        funding.setText(IslandLanguage.text(this, "资金费率") + "  —");
+        if (resumed && MarketData.perpetual(id)) handler.post(statsRefresh);
+    }
+
+    private void refreshStats() {
+        int current = statsGeneration;
+        String asset = id;
+        MarketData.TrendRange period = requestedRange;
+        statsWorker.submit(() -> {
+            if (current != statsGeneration) return;
+            java.util.Map<Long, Double> values = new java.util.TreeMap<>();
+            String rate = "—";
+            try {
+                org.json.JSONObject stats = MarketData.statistics(asset, period);
+                double value = stats.optDouble("funding");
+                if (Double.isFinite(value)) rate = String.format(java.util.Locale.US, "%.4f%%", value * 100);
+                org.json.JSONArray points = stats.getJSONArray("oi");
+                long origin = period == MarketData.TrendRange.WEEK ? 345600000L : 0;
+                for (int i = 0; i < points.length(); i++) {
+                    org.json.JSONArray pair = points.getJSONArray(i);
+                    long t = pair.getLong(0);
+                    double oi = pair.getDouble(1);
+                    if (t <= 0 || t > System.currentTimeMillis()+5000 || !Double.isFinite(oi) || oi < 0) continue;
+                    values.put((t-origin)/period.duration*period.duration+origin+period.duration-1, oi);
+                }
+            } catch (java.io.IOException | org.json.JSONException ignored) { }
+            String label = rate;
+            runOnUiThread(() -> {
+                if (!resumed || current != statsGeneration) return;
+                funding.setText(IslandLanguage.text(this, "资金费率") + "  " + label);
+                openInterest.putAll(values);
+                if ((studiesMask & 32) != 0) plot.invalidate();
+                handler.postDelayed(statsRefresh, 30000);
+            });
+        });
+    }
+
     private void chooseStudies() {
-        String[] labels = new String[studyNames.length];
-        boolean[] selections = new boolean[studyNames.length];
+        String[] labels = new String[MarketData.perpetual(id) ? studyNames.length : studyNames.length-1];
+        boolean[] selections = new boolean[labels.length];
         for (int i = 0; i < labels.length; i++) {
             labels[i] = IslandLanguage.text(this, studyNames[i]);
             selections[i] = (studiesMask & (1 << i)) != 0;
@@ -760,7 +816,11 @@ public final class TrendActivity extends Activity {
     }
 
     private void load(MarketData.TrendRange next) {
+        handler.removeCallbacks(retryLoad);
+        if (requestedRange != next) loadFailures = 0;
         requestedRange = next;
+        openInterest.clear();
+        restartStats();
         boolean switching = chartFrame.getVisibility() == View.VISIBLE;
         if (!switching) chartSource = null;
         replaceHistory = false;
@@ -824,9 +884,15 @@ public final class TrendActivity extends Activity {
         setCaptionDot(Color.TRANSPARENT);
         summary.setText(message);
         retry.setVisibility(View.VISIBLE);
+        if (!StockFeed.isStock(id)) {
+            loadFailures = Math.min(loadFailures + 1, 5);
+            handler.removeCallbacks(retryLoad);
+            if (resumed) handler.postDelayed(retryLoad, 3000L << (loadFailures - 1));
+        }
     }
 
     private void render(List<MarketData.TrendPoint> points) {
+        loadFailures = 0;
         range = requestedRange;
         history = points;
         showHistory(-1, false);
@@ -1077,6 +1143,7 @@ public final class TrendActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (job != null) job.cancel(true);
+        statsWorker.shutdownNow();
         quoteWorker.shutdownNow();
         pageWorker.shutdownNow();
         worker.shutdownNow();
@@ -1428,6 +1495,7 @@ public final class TrendActivity extends Activity {
 
         private int studiesHeight() {
             int volume = (studiesMask & 4) != 0 ? ui.dp(VOLUME_HEIGHT) : 0;
+            if ((studiesMask & 32) != 0) volume += ui.dp(58);
             if ((studiesMask & 8) == 0) return volume;
             int macdHeight = Math.round(getHeight() * (volume == 0 ? .28f : .23f));
             return volume + Math.max(ui.dp(46), Math.min(ui.dp(132), macdHeight));
@@ -1884,7 +1952,40 @@ public final class TrendActivity extends Activity {
                 canvas.restore();
                 next += ui.dp(VOLUME_HEIGHT);
             }
+            if ((studiesMask & 32) != 0) {
+                drawInterest(canvas, left, right, next, index);
+                next += ui.dp(58);
+            }
             if ((studiesMask & 8) != 0) drawMacd(canvas, left, right, next, index);
+        }
+
+        private void drawInterest(Canvas canvas, float left, float right, float top, int index) {
+            Double current = openInterest.get(points.get(index).time);
+            drawPaneLabel(canvas, "OI  " + (current == null ? "—" : legendNumber.format(current)), left, right, top);
+            double low = Double.POSITIVE_INFINITY, high = Double.NEGATIVE_INFINITY;
+            for (MarketData.TrendPoint point : points) {
+                Double value = openInterest.get(point.time);
+                if (value == null) continue;
+                float x = xAt(point, left, right);
+                if (x < left || x > right) continue;
+                low = Math.min(low, value);
+                high = Math.max(high, value);
+            }
+            if (!Double.isFinite(low)) return;
+            Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pen.setColor(ui.dark ? 0xff87afff : 0xff376ddb);
+            pen.setStrokeWidth(ui.dp(1) * 1.5f);
+            float px = 0, py = 0;
+            boolean linked = false;
+            for (MarketData.TrendPoint point : points) {
+                Double value = openInterest.get(point.time);
+                float x = xAt(point, left, right);
+                if (value == null || x < left || x > right) { linked = false; continue; }
+                float y = top + ui.dp(52) - ui.dp(32) * (high == low ? .5f : (float)((value-low)/(high-low)));
+                if (linked) canvas.drawLine(px, py, x, y, pen);
+                else canvas.drawCircle(x, y, ui.dp(2), pen);
+                px = x; py = y; linked = true;
+            }
         }
 
         private void drawMacd(Canvas canvas, float left, float right, float top, int index) {
