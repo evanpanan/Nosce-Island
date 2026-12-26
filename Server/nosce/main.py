@@ -102,8 +102,9 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
             return JSONResponse({'detail':'配置格式不正确，请检查填写内容'},status_code=422)
         return await request_validation_exception_handler(request,exc)
 
-    public_pages = {'/', '/admin', '/healthz', '/admin/api/config', '/api/public/plans', '/api/public/benefits',
-                    '/api/public/market-rankings', '/api/public/candles', '/api/public/chart-quotes', '/chart/'}
+    chart_routes = {'/api/public/candles', '/api/public/chart-quotes', '/api/public/contract-stats', '/api/public/okx-markets'}
+    public_pages = chart_routes | {'/', '/admin', '/healthz', '/admin/api/config', '/api/public/plans', '/api/public/benefits',
+                    '/api/public/market-rankings', '/chart/'}
     public_pages.update(f'/{code}/{page}' for code in LANGUAGES for page in ('', 'chart/'))
 
     # Serverless downloads ship with the CDN build and must work during DB outages.
@@ -147,7 +148,7 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
         result.headers['Server-Timing']='app;dur=%.1f, db_connect;dur=%.1f, db;dur=%.1f, queries;desc="%s"'%(
             (time.perf_counter()-started)*1000,metrics.get('connect_ms',0),metrics.get('query_ms',0),metrics.get('queries',0))
         if not request.url.path.startswith('/site-assets/') and not (
-                request.url.path in ('/api/public/candles', '/api/public/chart-quotes') and result.status_code == 200):
+                request.url.path in chart_routes and result.status_code == 200):
             result.headers["Cache-Control"] = "no-store"
         result.headers["X-Content-Type-Options"] = "nosniff"
         return result
