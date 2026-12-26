@@ -9,8 +9,11 @@ import httpx
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
+from .contract_data import OKX_PERIOD, OKX_SYMBOL, mount_contract_data, okx
+from .public_chart_quotes import mount_chart_quotes
+
 MINUTES = {"15m": 15, "1h": 60, "4h": 240, "1d": 1440, "1w": 10080}
-PATTERNS = {"crypto": r"[\w.:-]{1,96}", "bn": r"[\w.-]{1,80}USDT", "us": r"[A-Z][A-Z0-9.-]{0,15}", "hk": r"[0-9]{1,5}"}
+PATTERNS = {"okx": OKX_SYMBOL, "crypto": r"[\w.:-]{1,96}", "bn": r"[\w.-]{1,80}USDT", "us": r"[A-Z][A-Z0-9.-]{0,15}", "hk": r"[0-9]{1,5}"}
 INVALID = (ValueError, KeyError, TypeError, IndexError, OverflowError, OSError, AttributeError)
 
 
@@ -188,8 +191,22 @@ async def binance(client, symbol, interval, before=None):
     return "Binance Futures", [bars[t] for t in sorted(bars)[-512:]]
 
 
+async def okx_candles(client, symbol, interval, before=None):
+    params = {"instId": symbol, "bar": OKX_PERIOD[interval], "limit": 300}
+    if before:
+        params["after"] = before
+    rows = await okx(client, "market/history-candles" if before else "market/candles", **params)
+    swap = symbol.endswith("-SWAP")
+    bars = {}
+    for row in rows:
+        stamp = int(row[0])
+        if 0 < stamp < (before or time.time() * 1000 + 5000):
+            bars[stamp] = candle(stamp, [*row[1:5], row[6 if swap else 5]])
+    return "OKX " + ("Swap" if swap else "Spot"), [bars[t] for t in sorted(bars)]
+
+
 def mount_candles(app):
-    from .public_chart_quotes import mount_chart_quotes
+    mount_contract_data(app, PATTERNS)
     mount_chart_quotes(app, PATTERNS)
 
     @app.get("/api/public/candles", include_in_schema=False)
@@ -200,7 +217,7 @@ def mount_candles(app):
             raise HTTPException(400, "Invalid market, symbol or interval")
         hk = market == "hk"
         async with httpx.AsyncClient(timeout=5, headers={"User-Agent": "NosceIsland/1.0"}) as client:
-            contracts = {"crypto": crypto, "bn": binance}
+            contracts = {"crypto": crypto, "bn": binance, "okx": okx_candles}
             loaders = [contracts[market]] if market in contracts else [yahoo, alternate]
             if before and market not in contracts and source:
                 # Never splice prices from providers with different adjustments.
@@ -217,7 +234,7 @@ def mount_candles(app):
                     if before is not None or len(bars) >= 2:
                         return JSONResponse(dict(market=market, symbol=symbol, interval=interval, source=source, bars=bars),
                                             headers={"Cache-Control": "public, max-age=0, s-maxage=" +
-                                                     ("300" if before else "5" if market in contracts else "30")})
+                                                     ("300" if before else "2" if market == "okx" else "5" if market in contracts else "30")})
                 except (httpx.HTTPError, *INVALID):
                     continue
         raise HTTPException(503, "Chart unavailable")

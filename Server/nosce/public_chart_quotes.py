@@ -3,6 +3,7 @@ from math import isfinite
 import re
 
 import httpx
+from .contract_data import okx_quotes
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
@@ -22,6 +23,8 @@ def quotes(rows, symbols):
 
 
 async def load_quotes(client, market, symbols, dex):
+    if market == "okx":
+        return await okx_quotes(client, symbols)
     if market == "crypto":
         response = await client.post("https://api.hyperliquid.xyz/info",
                                      json={"type": "metaAndAssetCtxs", "dex": dex})
@@ -76,5 +79,5 @@ def mount_chart_quotes(app, patterns):
                 result = await load_quotes(client, market, names, venues.pop())
         except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError, IndexError):
             raise HTTPException(503, "Quotes unavailable")
-        ttl = 5 if market in ("crypto", "bn") else 30
+        ttl = 2 if market == "okx" else 5 if market in ("crypto", "bn") else 30
         return JSONResponse(result, headers={"Cache-Control": f"public, max-age=0, s-maxage={ttl}"})
