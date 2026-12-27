@@ -821,11 +821,7 @@ struct MarketRankings: Codable {
         return try JSONDecoder().decode(type,from:data)
     }
     static func get(_ path: String) async throws -> Data {
-        var request = URLRequest(url:URL(string:"https://fapi.binance.com" + path)!)
-        request.timeoutInterval = 12; request.cachePolicy = .reloadIgnoringLocalCacheData
-        let (data,response) = try await URLSession.shared.data(for:request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        return data
+        try await BinanceSnapshots.shared.read(path)
     }
     static func hlInstrument(_ name: String, dex: String) -> Instrument {
         let coin = dex.isEmpty || name.contains(":") ? name : dex + ":" + name
@@ -851,9 +847,7 @@ struct MarketRankings: Codable {
         }
         let symbols: [Asset]
     }
-    struct BinanceMark: Decodable {
-        let symbol: String; let markPrice: String; let time: Double
-    }
+    typealias BinanceMark = BinanceSnapshots.Mark
     struct BinanceMarkReference: Sendable {
         private static let day: TimeInterval = 86_400
         private let price: Double

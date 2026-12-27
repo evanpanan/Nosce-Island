@@ -89,16 +89,13 @@ enum WidgetQuoteFetcher {
             }
         } catch { return [] }
     }
-    private struct BinanceMark: Decodable { let symbol: String; let markPrice: String; let time: Double }
     private static func binance(_ item: WidgetWatchItem, session: URLSession) async -> IslandQuote? {
         do {
             let symbol = String(item.id.dropFirst(3))
-            guard !symbol.isEmpty, symbol.count <= 40, symbol.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) else { return nil }
-            var url = URLComponents(string: "https://fapi.binance.com/fapi/v1/premiumIndex")!
-            url.queryItems = [URLQueryItem(name: "symbol", value: symbol)]
-            var request = URLRequest(url: url.url!)
-            request.cachePolicy = .reloadIgnoringLocalCacheData; request.timeoutInterval = 7
-            let mark = try JSONDecoder().decode(BinanceMark.self, from: try await data(request, session: session))
+            guard !symbol.isEmpty, symbol.count <= 84,
+                  symbol.allSatisfy({ $0.isLetter || $0.isNumber || "._-".contains($0) }) else { return nil }
+            let data = try await BinanceSnapshots.shared.read("/fapi/v1/premiumIndex?symbol=" + symbol, session: session)
+            let mark = try JSONDecoder().decode(BinanceSnapshots.Mark.self, from: data)
             let received = Date(), timestamp = Date(timeIntervalSince1970: mark.time / 1000)
             guard mark.symbol == symbol, let price = Double(mark.markPrice), price.isFinite, price > 0,
                   mark.time.isFinite, mark.time > 0, timestamp <= received.addingTimeInterval(5) else { return nil }

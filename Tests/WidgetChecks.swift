@@ -3,6 +3,8 @@ import Foundation
 final class WidgetFixtureProtocol: URLProtocol {
     static var fixture: Data = Data()
     static var failBinance = false
+    static var failDirect = false
+    static var usedRelay = false
     static var stockData = Data()
     static var stockRequests = 0
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -19,7 +21,14 @@ final class WidgetFixtureProtocol: URLProtocol {
             return
         }
         let hl = request.url?.host == "api.hyperliquid.xyz"
-        let status = !hl && Self.failBinance ? 503 : 200
+        let relay = request.url?.host == "island.nosce.xyz"
+        if relay {
+            Self.usedRelay = true
+            precondition(request.url?.path == "/api/public/binance")
+            precondition(request.url?.query == "feed=premiumIndex&symbol=ETHUSDT")
+            precondition(request.value(forHTTPHeaderField: "Authorization") == nil)
+        }
+        let status = !hl && (Self.failBinance || (Self.failDirect && !relay)) ? 503 : 200
         let body = hl ? Self.fixture : Data("{\"symbol\":\"ETHUSDT\",\"markPrice\":\"123.45\",\"time\":\(Int(Date().timeIntervalSince1970 * 1000))}".utf8)
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: body)
@@ -89,6 +98,10 @@ final class WidgetFixtureProtocol: URLProtocol {
         let quotes = await WidgetQuoteFetcher.fetch([btc, eth], session: session)
         precondition(Set(quotes.map(\.id)) == Set([btc.id, eth.id]))
         precondition(quotes.first { $0.id == eth.id }?.price == 123.45)
+        precondition(!WidgetFixtureProtocol.usedRelay)
+        WidgetFixtureProtocol.failDirect = true
+        let recovered = await WidgetQuoteFetcher.fetch([eth], session: session)
+        precondition(WidgetFixtureProtocol.usedRelay && recovered.first?.price == 123.45)
         WidgetFixtureProtocol.failBinance = true
         let partial = await WidgetQuoteFetcher.fetch([btc, eth], session: session)
         precondition(partial.count == 1 && partial[0].id == btc.id)

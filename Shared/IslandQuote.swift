@@ -183,3 +183,61 @@ extension IslandQuote {
         return price == previous.price ? lastMovement : price - previous.price
     }
 }
+
+/// Keep both routes on the same USD-M instrument and price basis. A failing route
+/// gets a short break, but remains available immediately if the other route fails.
+actor BinanceSnapshots {
+    static let shared = BinanceSnapshots()
+    private var preferRelayUntil = ContinuousClock.now
+
+    func read(_ path: String, session: URLSession = .shared) async throws -> Data {
+        guard let direct = URL(string: "https://fapi.binance.com" + path),
+              direct.host == "fapi.binance.com", path.hasPrefix("/fapi/v1/"),
+              let components = URLComponents(url: direct, resolvingAgainstBaseURL: false),
+              ["exchangeInfo", "premiumIndex", "klines", "markPriceKlines"].contains(direct.lastPathComponent)
+        else { throw URLError(.badURL) }
+        let feed = direct.lastPathComponent
+        let query = components.queryItems ?? []
+        var relay = URLComponents(string: "https://island.nosce.xyz/api/public/binance")!
+        relay.queryItems = [URLQueryItem(name: "feed", value: feed)] + query
+        guard let backup = relay.url else { throw URLError(.badURL) }
+        let urls = ContinuousClock.now < preferRelayUntil ? [backup, direct] : [direct, backup]
+        for url in urls {
+            try Task.checkCancellation()
+            do {
+                let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
+                                         timeoutInterval: url == direct ? 4 : 7)
+                let (data, response) = try await session.data(for: request)
+                guard (response as? HTTPURLResponse)?.statusCode == 200,
+                      data.count <= 4_194_304 else { throw URLError(.badServerResponse) }
+                switch feed {
+                case "premiumIndex":
+                    let mark = try JSONDecoder().decode(Mark.self, from: data)
+                    guard mark.symbol == query.first(where: { $0.name == "symbol" })?.value,
+                          let price = Double(mark.markPrice), price.isFinite, price > 0,
+                          (-5..<90).contains(Date().timeIntervalSince1970 - mark.time / 1000)
+                    else { throw URLError(.cannotParseResponse) }
+                case "exchangeInfo":
+                    let listing = try JSONSerialization.jsonObject(with: data) as? [String:Any]
+                    guard let rows = listing?["symbols"] as? [[String:Any]], !rows.isEmpty
+                    else { throw URLError(.cannotParseResponse) }
+                default:
+                    guard let rows = try JSONSerialization.jsonObject(with: data) as? [[Any]],
+                          rows.isEmpty || (rows.first?.count ?? 0) >= 7 else { throw URLError(.cannotParseResponse) }
+                }
+                if url == direct { preferRelayUntil = .now }
+                return data
+            } catch {
+                try Task.checkCancellation()
+                if url == direct { preferRelayUntil = .now.advanced(by: .seconds(60)) }
+            }
+        }
+        throw URLError(.resourceUnavailable)
+    }
+
+    struct Mark: Decodable {
+        let symbol: String
+        let markPrice: String
+        let time: Double
+    }
+}
