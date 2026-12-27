@@ -32,6 +32,17 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
         }
         return route.fulfill({headers,json:{items,account}});
       }
+      if(url.hostname==='fapi.binance.com'){
+        if(url.pathname.endsWith('/klines')){
+          assert.equal(url.searchParams.get('symbol'),'BTCUSDT');
+          return route.fulfill({headers,json:candles(205)});
+        }
+        assert.equal(url.pathname,'/fapi/v1/ticker/24hr');
+        return route.fulfill({headers,json:[
+          {symbol:'ETHUSDT',lastPrice:'203',openPrice:'200',closeTime:Date.now()},
+          {symbol:'SOLUSDT',lastPrice:'204',openPrice:'200',closeTime:Date.now()-120000}
+        ]});
+      }
       if(url.hostname==='www.okx.com'){
         assert.equal(url.searchParams.get('instId'),'BTC-USDT');
         if(!backup)return route.abort();
@@ -92,7 +103,14 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
     await page.reload();
     await page.waitForSelector('#symbols button');
     assert.equal(await page.locator('#symbols button').count(),1);
+    outage=true;
+    await page.click('[data-market=crypto]');
+    await page.click('#venues [data-venue=bn]');
+    await price(205);
+    await page.waitForFunction(()=>document.querySelector('#symbols button:nth-child(2) .last').textContent==='203.00');
+    assert.equal(await page.innerText('#symbols button:nth-child(3) .last'),'—');
+    assert.equal(await page.innerText('#provider'),'Binance Futures');
     assert.deepEqual(errors,[]);
-    console.log('OKX spot/swap isolation, OI, outage, recovery and scoped favorites passed');
+    console.log('Binance fallback, stale ticker rejection, OKX spot/swap isolation, OI, outage, recovery and scoped favorites passed');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

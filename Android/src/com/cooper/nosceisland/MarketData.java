@@ -54,13 +54,12 @@ final class MarketData {
             java.util.concurrent.Executors.newFixedThreadPool(4);
     private static final Set<String> REFERENCE_PENDING = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    private static Double binanceChange(String symbol, long markTime, double price, boolean bulk) {
+    private static Double binanceChange(String symbol, long markTime, double price) {
         long close = (markTime - 86_400_000L) / 60_000L * 60_000L - 1;
         MarkReference reference = MARK_REFERENCES.get(symbol);
         if ((reference == null || reference.time != close) && REFERENCE_PENDING.add(symbol)) {
             if (Long.valueOf(close).equals(MARK_ATTEMPTS.put(symbol, close))) REFERENCE_PENDING.remove(symbol);
-            else if (bulk) REFERENCE_WORKERS.execute(() -> fetchMarkReference(symbol, close));
-            else fetchMarkReference(symbol, close);
+            else REFERENCE_WORKERS.execute(() -> fetchMarkReference(symbol, close));
             reference = MARK_REFERENCES.get(symbol);
         }
         if (reference == null || reference.time > close || close - reference.time >= 180_000) return null;
@@ -70,8 +69,8 @@ final class MarketData {
 
     private static void fetchMarkReference(String symbol, long close) {
         try {
-            JSONArray rows = new JSONArray(binance("/fapi/v1/markPriceKlines?symbol=" + Uri.encode(symbol)
-                    + "&interval=1m&startTime=" + (close - 59_999) + "&endTime=" + close + "&limit=1"));
+            JSONArray rows = binanceArray("/fapi/v1/markPriceKlines?symbol=" + Uri.encode(symbol)
+                    + "&interval=1m&startTime=" + (close - 59_999) + "&endTime=" + close + "&limit=1");
             JSONArray candle = rows.optJSONArray(0);
             if (candle != null && candle.optLong(6) == close && positive(candle.optDouble(4))) {
                 MARK_REFERENCES.put(symbol, new MarkReference(close, candle.getDouble(4)));
@@ -353,7 +352,7 @@ final class MarketData {
             }
         }
         try {
-            JSONArray list = new JSONObject(binance("/fapi/v1/exchangeInfo")).getJSONArray("symbols");
+            JSONArray list = binanceObject("/fapi/v1/exchangeInfo").getJSONArray("symbols");
             for (int i = 0; i < list.length(); i++) {
                 JSONObject raw = list.optJSONObject(i);
                 if (raw == null || !"TRADING".equals(raw.optString("status"))
@@ -485,15 +484,15 @@ final class MarketData {
         }
         Set<String> symbols = new LinkedHashSet<>();
         for (String id : requested) if (isBinance(id)) symbols.add(id.substring(3));
-        if (symbols.size() >= 10) {
+        if (symbols.size() >= 3) {
             try {
-                JSONArray marks = new JSONArray(binance("/fapi/v1/premiumIndex"));
+                JSONArray marks = binanceArray("/fapi/v1/premiumIndex");
                 long received = System.currentTimeMillis();
                 Map<String, Quote> quotes = new LinkedHashMap<>();
                 for (int i = 0; i < marks.length(); i++) {
                     JSONObject mark = marks.optJSONObject(i);
                     if (mark == null || !symbols.contains(mark.optString("symbol"))) continue;
-                    addBinanceQuote(quotes, mark.optString("symbol"), mark, received, true);
+                    addBinanceQuote(quotes, mark.optString("symbol"), mark, received);
                 }
                 saveQuotes(quotes);
                 updated.addAll(quotes.keySet());
@@ -504,9 +503,9 @@ final class MarketData {
             Map<String, Quote> quotes = new LinkedHashMap<>();
             for (String symbol : symbols) {
                 try {
-                    JSONObject mark = new JSONObject(binance("/fapi/v1/premiumIndex?symbol=" + Uri.encode(symbol)));
-                    addBinanceQuote(quotes, symbol, mark, System.currentTimeMillis(), false);
-                } catch (IOException | JSONException ignored) { }
+                    JSONObject mark = binanceObject("/fapi/v1/premiumIndex?symbol=" + Uri.encode(symbol));
+                    addBinanceQuote(quotes, symbol, mark, System.currentTimeMillis());
+                } catch (IOException ignored) { }
             }
             try {
                 saveQuotes(quotes);
@@ -562,12 +561,12 @@ final class MarketData {
     }
 
     private void addBinanceQuote(Map<String, Quote> quotes, String symbol, JSONObject mark,
-                                long received, boolean bulk) {
+                                long received) {
         double price = mark.optDouble("markPrice", Double.NaN);
         long time = mark.optLong("time");
         if (!symbol.equals(mark.optString("symbol")) || !positive(price)
                 || time <= received - STALE_AFTER_MS || time > received + 5_000) return;
-        quotes.put("bn:" + symbol, new Quote(price, binanceChange(symbol, time, price, bulk), received));
+        quotes.put("bn:" + symbol, new Quote(price, binanceChange(symbol, time, price), null, received, time, 0, false, ""));
     }
 
     enum TrendRange {
@@ -642,8 +641,8 @@ final class MarketData {
                         bar.getDouble(1), bar.getDouble(2), bar.getDouble(3), bar.getDouble(4), bar.getDouble(5));
             }
         } else if (isBinance(id)) {
-            JSONArray candles = new JSONArray(binance("/fapi/v1/klines?symbol=" + Uri.encode(id.substring(3))
-                    + "&interval=" + range.interval + "&startTime=" + begin + "&endTime=" + end));
+            JSONArray candles = binanceArray("/fapi/v1/klines?symbol=" + Uri.encode(id.substring(3))
+                    + "&interval=" + range.interval + "&startTime=" + begin + "&endTime=" + end);
             for (int row = 0; row < candles.length(); row++) {
                 JSONArray candle = candles.optJSONArray(row);
                 if (candle == null) continue;
@@ -759,8 +758,59 @@ final class MarketData {
         return response("https://api.hyperliquid.xyz/info", message.toString());
     }
 
-    private static String binance(String path) throws IOException {
-        return response(BINANCE + path, null);
+    private static volatile long preferRelayUntil;
+
+    private static JSONObject binanceObject(String path) throws IOException {
+        return (JSONObject) binance(path, false);
+    }
+
+    private static JSONArray binanceArray(String path) throws IOException {
+        return (JSONArray) binance(path, true);
+    }
+
+    private static Object binance(String path, boolean array) throws IOException {
+        String relay = PUBLIC + "binance?feed=" + path.substring("/fapi/v1/".length()).replace('?', '&');
+        boolean relayFirst = android.os.SystemClock.elapsedRealtime() < preferRelayUntil;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            boolean useRelay = (attempt == 0) == relayFirst;
+            try {
+                String raw = response(useRelay ? relay : BINANCE + path, null, useRelay ? 6500 : 3000);
+                Object value;
+                if (array) {
+                    JSONArray rows = new JSONArray(raw);
+                    if (path.endsWith("premiumIndex")) {
+                        boolean fresh = false;
+                        for (int i = 0; i < rows.length(); i++) {
+                            if (validMark(rows.optJSONObject(i), null)) { fresh = true; break; }
+                        }
+                        if (!fresh) throw new IOException("Empty Binance marks");
+                    } else if (rows.length() > 0 && rows.getJSONArray(0).length() < 7) {
+                        throw new IOException("Invalid Binance candle");
+                    }
+                    value = rows;
+                } else {
+                    JSONObject row = new JSONObject(raw);
+                    if (path.endsWith("exchangeInfo")) {
+                        if (row.getJSONArray("symbols").length() == 0) throw new IOException("Empty Binance markets");
+                    } else if (!validMark(row, Uri.parse(path).getQueryParameter("symbol"))) {
+                        throw new IOException("Invalid Binance mark");
+                    }
+                    value = row;
+                }
+                if (!useRelay) preferRelayUntil = 0;
+                return value;
+            } catch (IOException | JSONException unavailable) {
+                if (!useRelay) preferRelayUntil = android.os.SystemClock.elapsedRealtime() + 60_000;
+                if (Thread.currentThread().isInterrupted()) break;
+            }
+        }
+        throw new IOException("Binance snapshot unavailable");
+    }
+
+    private static boolean validMark(JSONObject mark, String symbol) {
+        if (mark == null || (symbol != null && !symbol.equals(mark.optString("symbol")))) return false;
+        long age = System.currentTimeMillis() - mark.optLong("time");
+        return age >= -5000 && age < STALE_AFTER_MS && positive(mark.optDouble("markPrice"));
     }
 
     private static String response(String url, String payload) throws IOException {

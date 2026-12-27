@@ -433,18 +433,44 @@
     row.change.classList.toggle('wide',row.change.textContent.length>8);
     row.change.dataset.direction=delta>=.00005?'up':delta<=-.00005?'down':'';
   }
+  // Leave time for direct futures data when the Island relay hangs.
+  async function relayJSON(url,signal,binance){
+    const task=new AbortController();
+    const cancel=()=>task.abort();
+    if(signal.aborted)cancel();
+    signal.addEventListener('abort',cancel,{once:true});
+    const timeout=binance?setTimeout(cancel,5000):null;
+    try{
+      const res=await fetch(url,{credentials:'omit',signal:task.signal});
+      if(!res.ok)throw Error();
+      return await res.json();
+    }finally{clearTimeout(timeout);signal.removeEventListener('abort',cancel);}
+  }
+  const validQuote=q=>[q?.price,q?.previous].every(v=>Number.isFinite(v)&&v>0);
   async function requestQuotes(m,names){
     const keys=names.map(s=>quoteKey(m,s));
     keys.forEach(key=>pendingQuotes.add(key));
-    const abort=new AbortController(), timeout=setTimeout(()=>abort.abort(),8500);
+    const abort=new AbortController(), timeout=setTimeout(()=>abort.abort(),m==='bn'?11500:8500);
     try{
-      const res=await fetch('/api/public/chart-quotes?'+new URLSearchParams({market:m,symbols:names.join(',')}),
-        {credentials:'omit',signal:abort.signal});
-      if(!res.ok)return;
-      const data=await res.json();
+      let data={};
+      try{
+        data=await relayJSON('/api/public/chart-quotes?'+new URLSearchParams({market:m,symbols:names.join(',')}),
+          abort.signal,m==='bn') || {};
+      }catch(error){if(m!=='bn')throw error;}
+      if(m==='bn' && !names.some(s=>validQuote(data[s]))){
+        const query=names.length===1?'?symbol='+encodeURIComponent(names[0]):'';
+        const res=await fetch('https://fapi.binance.com/fapi/v1/ticker/24hr'+query,
+          {credentials:'omit',referrerPolicy:'no-referrer',signal:abort.signal});
+        if(!res.ok)throw Error();
+        const raw=await res.json();
+        for(const row of Array.isArray(raw)?raw:[raw]){
+          if(names.includes(row?.symbol) && Math.abs(Date.now()-Number(row.closeTime))<90000)
+            data[row.symbol]={price:Number(row.lastPrice),previous:Number(row.openPrice)};
+        }
+      }
       names.forEach((s,i)=>{
         const q=data[s];
-        if(!quoteRows.has(keys[i])||![q?.price,q?.previous].every(v=>Number.isFinite(v)&&v>0))return;
+        if(!quoteRows.has(keys[i])||!validQuote(q))return;
         quotes.set(keys[i],{price:q.price,previous:q.previous,time:Date.now()});
         showQuote(keys[i]);
       });
@@ -668,9 +694,9 @@
       if(!isCrypto(market))params.source=$('provider').textContent;
     }
     try {
-      const res=await fetch('/api/public/candles?'+new URLSearchParams(params),{signal,credentials:'omit'});
-      if(!res.ok) throw Error();
-      return await res.json();
+      const data=await relayJSON('/api/public/candles?'+new URLSearchParams(params),signal,market==='bn');
+      if(market==='bn' && checkedRows(data).length<2 && !before)throw Error();
+      return data;
     } catch (error) {
       if(signal.aborted)throw error;
       if(market==='okx'){
