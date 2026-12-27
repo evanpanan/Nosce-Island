@@ -9,6 +9,7 @@ import httpx
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
+from .public_binance import mount_binance
 from .contract_data import OKX_PERIOD, OKX_SYMBOL, mount_contract_data, okx
 from .public_chart_quotes import mount_chart_quotes
 
@@ -206,6 +207,7 @@ async def okx_candles(client, symbol, interval, before=None):
 
 
 def mount_candles(app):
+    mount_binance(app)
     mount_contract_data(app, PATTERNS)
     mount_chart_quotes(app, PATTERNS)
 

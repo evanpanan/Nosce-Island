@@ -102,7 +102,7 @@ def create_app(settings=None, injected_store=None, injected_hub=None, injected_s
             return JSONResponse({'detail':'配置格式不正确，请检查填写内容'},status_code=422)
         return await request_validation_exception_handler(request,exc)
 
-    chart_routes = {'/api/public/candles', '/api/public/chart-quotes', '/api/public/contract-stats', '/api/public/okx-markets'}
+    chart_routes = {'/api/public/binance', '/api/public/candles', '/api/public/chart-quotes', '/api/public/contract-stats', '/api/public/okx-markets'}
     public_pages = chart_routes | {'/', '/admin', '/healthz', '/admin/api/config', '/api/public/plans', '/api/public/benefits',
                     '/api/public/market-rankings', '/chart/'}
     public_pages.update(f'/{code}/{page}' for code in LANGUAGES for page in ('', 'chart/'))
