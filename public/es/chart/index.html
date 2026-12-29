@@ -5,9 +5,9 @@
 <title>Gráficos de mercado · Nosce Island</title>
 <link rel="icon" href="/site-assets/mark.svg?v=3">
 <link rel="stylesheet" href="/site-assets/site.css?v=40">
-<link rel="stylesheet" href="/site-assets/chart.css?v=11">
+<link rel="stylesheet" href="/site-assets/chart.css?v=12">
 <script defer src="/site-assets/site-language.js?v=3"></script>
-<script defer src="/site-assets/chart.js?v=13"></script>
+<script defer src="/site-assets/chart.js?v=14"></script>
 <link rel="stylesheet" href="/site-assets/session.css?v=4">
 <script defer src="/site-assets/session.js?v=5"></script>
 </head>
@@ -82,10 +82,11 @@
       <button data-interval="15m">15m</button><button data-interval="1h">1H</button><button data-interval="4h">4H</button><button data-interval="1d">1D</button><button data-interval="1w">1W</button>
     </div>
     <div class="instruments">
-      <button data-study="MA">MA</button><button data-study="BOLL">BOLL</button><button data-study="TD">TD</button><button data-study="VOL">VOL</button><button data-study="MACD">MACD</button><button data-study="OI" title="Interés abierto">OI</button>
-      <button id="draw" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24"><circle cx="5" cy="19" r="3"/><circle cx="19" cy="5" r="3"/><path d="m7 17 10-10"/></svg>Dibujar</button>
-      <button id="delete" hidden>Eliminar</button>
-      <button id="locate" hidden aria-label="Localizar línea de tendencia" title="Localizar línea de tendencia"><svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5M9 14l6-4"/></svg></button>
+      <button id="draw" aria-pressed="false" aria-label="Dibujar" title="Elige dos puntos. Selecciona la línea para borrarla."><svg width="16" height="16" viewBox="0 0 24 24"><circle cx="5" cy="19" r="3"/><circle cx="19" cy="5" r="3"/><path d="m7 17 10-10"/></svg><span>Dibujar</span></button>
+      <div class="line-actions">
+        <button id="delete" hidden>Eliminar</button>
+        <button id="locate" hidden aria-label="Localizar línea de tendencia" title="Localizar línea de tendencia"><svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5M9 14l6-4"/></svg></button>
+      </div>
     </div>
     <div class="group zoom">
       <button id="minus" aria-label="Alejar">−</button><button id="plus" aria-label="Acercar">+</button>
@@ -97,7 +98,24 @@
     <canvas tabindex="0" aria-label="Gráfico de velas"></canvas>
     <div class="message" role="status"><span id="pending">Cargando gráfico…</span><span id="unavailable" hidden>Sin datos. Comprueba el símbolo o inténtalo más tarde.</span><button id="retry" hidden>Reintentar</button></div>
   </div>
-  <footer><span id="feed"><i></i><span id="stream" hidden>En vivo</span><span id="poll" hidden>Actualización periódica</span><span id="stale" hidden>Desconectado · Últimos datos</span></span><span id="history" role="status" hidden><span id="historyLoading" hidden>Cargando historial…</span><span id="historyEnd" hidden>Inicio del historial disponible</span><button id="historyRetry" hidden>Volver a cargar el historial</button></span><span id="help">Arrastra para mover · Rueda o pellizca para ampliar</span><span id="lineHelp" hidden>Elige dos puntos. Selecciona la línea para borrarla.</span></footer>
+  <footer>
+    <div class="studies">
+      <div role="group" aria-label="Indicadores principales">
+        <button data-study="MA">MA</button><button data-study="BOLL">BOLL</button><button data-study="TD">TD</button>
+      </div>
+      <div role="group" aria-label="Indicadores secundarios">
+        <button data-study="VOL">VOL</button><button data-study="MACD">MACD</button><button data-study="OI" title="Interés abierto">OI</button>
+      </div>
+    </div>
+    <div class="chart-status" role="status">
+      <span id="stale" hidden>Desconectado · Últimos datos</span>
+      <span id="history" hidden>
+        <span id="historyLoading" hidden>Cargando historial…</span>
+        <span id="historyEnd" hidden>Inicio del historial disponible</span>
+        <button id="historyRetry" hidden>Volver a cargar el historial</button>
+      </span>
+    </div>
+  </footer>
 </article>
 </main>
 </body>

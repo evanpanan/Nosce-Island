@@ -616,9 +616,7 @@
     document.querySelectorAll('.site-languages a').forEach(link=>link.search=location.search);
   }
   function health(mode) {
-    $('feed').hidden=!mode;
-    for(const id of ['stream','poll','stale']) $(id).hidden=mode!==id;
-    $('help').hidden=drawing||mode==='stale';
+    $('stale').hidden=mode!=='stale';
   }
   const oiSamples=new Map(), rateLabel=$('funding').querySelector('b');
   let statsTimer,statsRequest;
@@ -1137,7 +1135,6 @@
     drawing=on;draft=null;selected=-1;historyLine=-1;
     $('draw').setAttribute('aria-pressed',on);
     $('delete').hidden=true;
-    $('lineHelp').hidden=!on;$('help').hidden=on;
     schedule();
   }
   function zoom(n,center=.5){

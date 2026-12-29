@@ -85,9 +85,11 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
     assert.equal(await oi.isVisible(),false);
     assert.equal(await page.isVisible('#funding'),false);
     assert.equal(await page.getAttribute('#favorite','aria-pressed'),'false');
+    const toolbar=await page.locator('.studies').boundingBox();
     outage=true;
     await page.evaluate(()=>window.dispatchEvent(new Event('online')));
     await page.waitForSelector('#stale');
+    assert.deepEqual(await page.locator('.studies').boundingBox(),toolbar);
     await price(202);
     backup=true;
     await page.evaluate(()=>window.dispatchEvent(new Event('online')));
@@ -95,6 +97,7 @@ const csp=require('../../vercel.json').headers.find(x=>x.source.endsWith(')/char
     outage=false;
     await page.evaluate(()=>window.dispatchEvent(new Event('online')));
     await price(202);
+    await page.waitForSelector('#stale',{state:'hidden'});
     assert(!requests.includes('BTC-USDT'));
     await page.reload();
     await page.waitForSelector('#symbols .venue');

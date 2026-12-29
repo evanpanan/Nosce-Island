@@ -37,7 +37,15 @@ const path = require('node:path');
       });
       await page.goto('https://island.test/zh/');
       await page.click('.nav-chart');
-      await page.waitForSelector('#stream:visible');
+      await page.waitForFunction(()=>document.querySelector('#price').textContent==='203.00');
+      assert.equal(await page.isVisible('#stale'),false);
+      assert.equal(await page.locator('.controls [data-study]').count(),0);
+      assert.deepEqual(await page.locator('article footer [role=group]').evaluateAll(groups=>
+        groups.map(group=>Array.from(group.querySelectorAll('button'),b=>b.dataset.study))
+      ),[['MA','BOLL','TD'],['VOL','MACD','OI']]);
+      assert.ok(await page.locator('.studies button[aria-pressed=true]').first().evaluate(b=>
+        getComputedStyle(b).backgroundColor==='rgba(0, 0, 0, 0)' && getComputedStyle(b,'::after').height==='3px'
+      ));
       assert.equal(await page.innerText('#price'),'203.00');
       assert.equal(await page.getAttribute('[data-market=favorites]','aria-pressed'),'true');
       await page.click('[data-market=crypto]');
@@ -73,12 +81,10 @@ const path = require('node:path');
       const ma=await page.locator('[data-study=MA]').boundingBox();
       const zoom=await page.locator('.zoom').boundingBox();
       const draw=await page.locator('#draw').boundingBox();
-      if(mobile){
-        assert.ok(ma.y>=periods.y+periods.height,'studies use a separate row');
-      }else{
-        assert.ok(ma.x>periods.x+periods.width+80,'space between periods and studies');
-        assert.ok(Math.abs(zoom.x-(draw.x+draw.width)-14)<1,'studies align next to zoom');
-      }
+      const plot=await page.locator('.plot').boundingBox();
+      assert.ok(ma.y>=plot.y+plot.height-1,'indicators sit below the plot');
+      assert.ok(Math.abs(draw.y+draw.height/2-periods.y-periods.height/2)<1 && zoom.x>draw.x,'tools share one row');
+      assert.equal(await page.isVisible('[data-study=OI]'),false);
       await page.click('[data-study=BOLL]');
       await page.click('[data-study=MACD]');
       assert.equal(await page.getAttribute('[data-study=MA]','aria-pressed'),'false');
@@ -88,6 +94,7 @@ const path = require('node:path');
       await tap(x+w*.2,y+h*.46);await tap(x+w*.6,y+h*.3);
       const count=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('island.drawings.v2.hk.00700')).length);
       assert.equal(await count(),1);
+      assert.deepEqual(await page.locator('.plot').boundingBox(),plot,'line actions keep the chart in place');
       await page.click('#delete');
       assert.equal(await count(),0);
       const cdp=mobile?await page.context().newCDPSession(page):null;
