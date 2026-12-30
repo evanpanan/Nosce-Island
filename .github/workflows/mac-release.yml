@@ -69,7 +69,7 @@ jobs:
 
           Menu bar and floating-card quotes keep updating after the main window closes.
 
-          Enable TD from the Indicators menu. Zoom in to see all candle counts in outlined badges. Zoom out to show only the filled 9 and 13 badges.
+          Switch chart indicators in the bottom bar. MA and BOLL replace each other, and TD can be combined with either one. Zoom in to see all candle counts in outlined badges. Zoom out to show only the filled 9 and 13 badges.
 
           The selected watchlist asset uses the same latest trade as its chart. Quote and chart updates are coalesced to keep the window responsive.
 

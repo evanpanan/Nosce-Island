@@ -144,6 +144,13 @@ struct Instrument {
         precondition(!MACDHistogram.hollow(-1, previous: 2) && !MACDHistogram.hollow(1, previous: -2))
         precondition(!MACDHistogram.hollow(1, previous: nil) && !MACDHistogram.hollow(1, previous: 1))
         precondition(!MACDHistogram.hollow(0, previous: -1))
+        precondition(CandleIndicator.allCases.map(\.shortcut) == ["MA", "BOLL", "TD", "VOL", "MACD", "OI"])
+        let studies: Set<CandleIndicator> = [.td, .volume, .macd, .oi]
+        let withMA = CandleIndicator.ma.toggled(in: studies)
+        let withBands = CandleIndicator.bollinger.toggled(in: withMA)
+        precondition(withBands == studies.union([.bollinger]))
+        precondition(CandleIndicator.ma.toggled(in: withBands) == withMA)
+        precondition(CandleIndicator.ma.toggled(in: withMA) == studies)
         precondition(CandleIndicator.selection("none").isEmpty)
         precondition(CandleIndicator.selection("ma,volume,bollinger,macd") == [.ma, .volume, .bollinger, .macd])
         precondition(CandleIndicator.selection("ma,volume,bollinger,macd,td,oi") == Set(CandleIndicator.allCases))

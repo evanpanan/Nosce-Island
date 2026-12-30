@@ -77,7 +77,6 @@ struct MarketTrendView: View {
     @AppStorage("mac.candleIndicator") private var legacyIndicator = ""
     @AppStorage("mac.candleIndicators") private var previousIndicatorSelection: String?
     @State private var indicatorSelection: String?
-    @State private var indicatorMenuOpen = false
     @State private var earlierRequests: AsyncStream<Date>.Continuation?
     @State private var drawing = false
     @AppStorage("mac.candleTrendLines") private var savedTrendLines = Data()
@@ -264,12 +263,12 @@ struct MarketTrendView: View {
                 HStack(spacing: 8) {
                     intervalPicker.frame(maxWidth: 390)
                     Spacer(minLength: 0)
-                    if candlesticks {
-                        indicatorMenu
-                        drawingMenu
-                    }
+                    if candlesticks { drawingMenu }
                 }
-                chartPanel
+                VStack(spacing: 0) {
+                    chartPanel
+                    if candlesticks { indicatorBar }
+                }
             } else {
                 unavailableChart
             }
@@ -448,15 +447,14 @@ struct MarketTrendView: View {
             }
             Divider()
             if nativeChart {
-                HStack(spacing: 10) {
-                    indicatorMenu
+                HStack(spacing: 6) {
+                    intervalPicker
                     drawingMenu
-                    Spacer(minLength: 0)
                 }
-                .frame(minHeight: 44)
-                .padding(.horizontal, 12)
-                intervalPicker.padding(.horizontal, 12).padding(.bottom, 9)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
                 chartPanel
+                indicatorBar
             } else {
                 unavailableChart.padding(.horizontal, 12)
                 Spacer()
@@ -624,42 +622,55 @@ struct MarketTrendView: View {
         return perpetual ? selected : selected.subtracting([.oi])
     }
 
-    private var indicatorMenu: some View {
-        Button {
-            indicatorMenuOpen.toggle()
-        } label: {
-            HStack(spacing: 5) {
-                Label(tr("指标", "Indicators"), systemImage: "chart.bar.xaxis").labelStyle(.titleAndIcon)
-                Image(systemName: "chevron.down").font(.caption2)
-            }
-        }
-        .buttonStyle(ChartToolStyle(active: !indicators.isEmpty || indicatorMenuOpen))
-        .fixedSize()
-        .popover(isPresented: $indicatorMenuOpen, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(CandleIndicator.allCases.filter { $0 != .oi || perpetual }) { indicator in
-                    Toggle(indicator.label, isOn: Binding {
-                        indicators.contains(indicator)
-                    } set: { selected in
-                        var choices = indicators
-                        if selected { choices.insert(indicator) } else { choices.remove(indicator) }
-                        let selection = CandleIndicator.allCases.filter { choices.contains($0) }
-                            .map(\.rawValue).joined(separator: ",")
-                        indicatorSelection = selection
-                        UserDefaults.standard.set(selection, forKey: "chart.indicators." + item.id)
-                    })
-                    #if os(macOS)
-                    .toggleStyle(.checkbox)
-                    #endif
-                }
-            }
-            .padding(14)
-            .frame(minWidth: 140, alignment: .leading)
-            #if os(iOS)
-            .presentationDetents([.medium])
+    private var indicatorBar: some View {
+        let selected = indicators
+        return HStack(spacing: 0) {
+            indicatorButtons([.ma, .bollinger, .td], selected: selected)
+            Rectangle().fill(MarketPalette.rule).frame(width: 1, height: 15)
+                .padding(.horizontal, 6)
+            indicatorButtons(perpetual ? [.volume, .macd, .oi] : [.volume, .macd], selected: selected)
+            #if os(macOS)
+            Spacer(minLength: 0)
             #endif
         }
+        .padding(.horizontal, 6)
+        .overlay(alignment: .top) { MarketPalette.rule.frame(height: 1) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(tr("指标", "Indicators"))
     }
+
+    private func indicatorButtons(_ options: [CandleIndicator], selected: Set<CandleIndicator>) -> some View {
+        ForEach(options) { indicator in
+            let active = selected.contains(indicator)
+            Button {
+                let choices = indicator.toggled(in: indicators)
+                let value = CandleIndicator.allCases.filter { choices.contains($0) }
+                    .map(\.rawValue).joined(separator: ",")
+                indicatorSelection = value
+                UserDefaults.standard.set(value, forKey: "chart.indicators." + item.id)
+            } label: {
+                Text(indicator.shortcut)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .foregroundStyle(active ? MarketPalette.accent : MarketPalette.muted)
+                    #if os(macOS)
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    #else
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    #endif
+                    .overlay(alignment: .bottom) {
+                        if active { Capsule().fill(MarketPalette.accent).frame(height: 3).padding(.horizontal, 10) }
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(indicator.label)
+            .accessibilityLabel(indicator.label)
+            .accessibilityAddTraits(active ? .isSelected : [])
+        }
+    }
+
     private var trendLines: Binding<[CandleTrendLine]> {
         let key = item.id + "/" + displayedRange.rawValue
         return Binding {
@@ -693,7 +704,12 @@ struct MarketTrendView: View {
 
     private var drawingLabel: some View {
         Label(drawing ? tr("正在画线", "Drawing") : tr("画线", "Draw"),
-              systemImage: drawing ? "pencil.circle.fill" : "pencil").labelStyle(.titleAndIcon)
+              systemImage: drawing ? "pencil.circle.fill" : "pencil")
+            #if os(iOS)
+            .labelStyle(.iconOnly).font(.title3).frame(width: 24)
+            #else
+            .labelStyle(.titleAndIcon)
+            #endif
     }
 
     #endif

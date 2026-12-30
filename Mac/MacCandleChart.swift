@@ -8,6 +8,25 @@ import UIKit
 enum CandleIndicator: String, CaseIterable, Identifiable {
     case ma, bollinger, td, volume, macd, oi
     var id: Self { self }
+    var shortcut: String {
+        switch self {
+        case .volume: return "VOL"
+        case .bollinger: return "BOLL"
+        case .oi: return "OI"
+        default: return label
+        }
+    }
+
+    func toggled(in selected: Set<Self>) -> Set<Self> {
+        var next = selected
+        if next.remove(self) == nil {
+            if self == .ma { next.remove(.bollinger) }
+            if self == .bollinger { next.remove(.ma) }
+            next.insert(self)
+        }
+        return next
+    }
+
     var label: String {
         switch self {
         case .oi: return "OI · " + tr("持仓量", "Open interest")
