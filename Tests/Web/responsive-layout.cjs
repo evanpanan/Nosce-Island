@@ -2,16 +2,17 @@ const {chromium}=require('playwright');
 const fs=require('fs'),path=require('path'),assert=require('assert');
 (async()=>{
 const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
-const version='0.9.0-beta.1',releaseRoot='https://github.com/evanpanan/Nosce-Island/releases/download/mac-v'+version+'/';
+const macRelease=require('../../public/site-assets/mac-release.json');
+const androidRelease=require('../../public/site-assets/android-release.json');
+const minimumMac=macRelease.minimum_macos.split('.')[0];
 const money=new Intl.NumberFormat('zh-CN',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:2});
-const macRelease={version,minimum_macos:'13.0',architectures:['arm64','x86_64'],channel:'beta',notarized:false,url:releaseRoot+'Nosce-Island-'+version+'-mac-universal.dmg',zip_url:releaseRoot+'Nosce-Island-'+version+'-mac-universal.zip',checksums_url:releaseRoot+'SHA256SUMS.txt',sha256:'a'.repeat(64)};
 
 for(const width of [320,360,375,390,402,430,768,1024,1440]){
  const mobile=width<761, userAgent=mobile
   ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'
   : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 Safari/605.1.15';
  const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce',locale:'zh-CN',isMobile:mobile,hasTouch:mobile,userAgent});
- const serve=route=>{let p=new URL(route.request().url()).pathname;if(p==='/site-assets/mac-release.json')return route.fulfill({json:macRelease});if(p==='/api/public/downloads')return route.fulfill({json:{mac:macRelease,
+ const serve=route=>{let p=new URL(route.request().url()).pathname;if(p==='/api/public/downloads')return route.fulfill({json:{mac:macRelease,
   ios:width===430?'https://testflight.apple.com/join/fixture':null,
   android:width===1024?'https://example.com/official-android.apk':null,
   privacy:width===430?'https://example.com/privacy':null,
@@ -52,7 +53,9 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
   await page.waitForFunction(()=>document.getElementById('android-phone-download').href==='https://example.com/official-android.apk');
   assert.equal(await page.locator('#android-phone-download').getAttribute('download'),null);
  }else{
-  assert.match(await page.locator('#android-phone-download').getAttribute('href'),/^\/site-assets\/Nosce-Island-Android-.*\.apk$/);
+  assert.equal(await page.locator('#android-phone-download').getAttribute('href'),androidRelease.path);
+  assert.equal(await page.locator('#android-download').getAttribute('href'),androidRelease.path);
+  assert.equal(await page.locator('#android-download-card .download-version').innerText(),androidRelease.version);
   assert.equal(await page.locator('#android-phone-download').getAttribute('download'),'');
  }
  if(mobile)assert.equal(await page.locator('.phone-downloads').evaluate(node=>node.firstElementChild.id),'ios-hero-status');
@@ -83,12 +86,13 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
   }
  }
  await page.waitForFunction(()=>document.querySelector('#mac-download').getAttribute('href'));
- assert((await page.locator('#mac-download').getAttribute('href'))===macRelease.url);
+ assert.equal(await page.locator('#mac-download').getAttribute('href'),macRelease.url);
+ assert.equal(await page.locator('#mac-version').innerText(),macRelease.version);
  assert((await page.locator('#mac-download').getAttribute('aria-disabled'))===null);
  assert((await page.locator('.mac-compatibility').innerText()).includes('Intel'));
- assert((await page.locator('.mac-compatibility').innerText()).includes('macOS 13+'));
- assert((await page.locator('.mac-requirements').innerText()).includes('macOS 13+'));
- assert((await page.locator('#mac-minimum-version').textContent())==='13');
+ assert((await page.locator('.mac-compatibility').innerText()).includes('macOS '+minimumMac+'+'));
+ assert((await page.locator('.mac-requirements').innerText()).includes('macOS '+minimumMac+'+'));
+ assert((await page.locator('#mac-minimum-version').textContent())===minimumMac);
  assert.equal(await page.locator('#download .download-card').count(),3);
  assert.equal(await page.locator('#download #mac-zip,#download #mac-checksums,#download #mac-warning').count(),0);
  const downloadBoxes=await page.locator('#download .download-card').evaluateAll(cards=>cards.map(card=>{
@@ -230,6 +234,8 @@ for(const width of [320,360,375,390,402,430,768,1024,1440]){
   await page.fill('#entry',code.toUpperCase());
   await page.click('#invite-form [type=submit]');
   assert.equal(await page.getAttribute('#open-island','href'),'nosceisland://invite/'+code);
+  assert.equal(await page.locator('#platforms #mac-link').getAttribute('href'),macRelease.url);
+  assert.equal(await page.locator('#platforms a[download]').getAttribute('href'),androidRelease.path);
   assert(await page.evaluate(()=>window.sameInvitePage));
   await page.goBack();
   await page.waitForSelector('#to-host');

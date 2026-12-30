@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const {chromium} = require('playwright');
 const {headers} = require('../../vercel.json');
+const mac = require('../../public/site-assets/mac-release.json');
+const android = require('../../public/site-assets/android-release.json');
 const site = 'https://island.nosce.xyz';
 const api = 'https://www.nosce.xyz/api/island/invitations';
 const csp = headers.find(rule => rule.source.endsWith(')/invite')).headers
@@ -55,8 +57,20 @@ const csp = headers.find(rule => rule.source.endsWith(')/invite')).headers
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.click('#edit');
     assert.equal(await page.inputValue('#entry'),'');
-    await page.goto(host+'?invite='+second);
-    assert.equal(await page.getAttribute('#open-island','href'),'nosceisland://invite/'+second);
+    // Exercise the committed static pages, including the unprefixed Chinese entry.
+    for (const prefix of ['', '/zh', '/en', '/fr', '/ko', '/es']) {
+      const invitePath = prefix + '/invite';
+      await page.goto(site + invitePath + '?invite=' + second);
+      assert.equal(new URL(page.url()).pathname, invitePath, 'Unexpected invite redirect');
+      assert.equal(await page.getAttribute('#open-island','href'),'nosceisland://invite/'+second);
+      // Platform order depends on the visitor's device.
+      const dmg = page.locator('#platforms a#mac-link');
+      const apk = page.locator('#platforms a[download]');
+      assert.ok(await dmg.isVisible(), invitePath + ' Mac link');
+      assert.ok(await apk.isVisible(), invitePath + ' Android link');
+      assert.equal(await dmg.getAttribute('href'), mac.url, invitePath + ' Mac DMG');
+      assert.equal(await apk.getAttribute('href'), android.path, invitePath + ' Android APK');
+    }
     await page.goto(host+'?join=1');
     assert.equal(calls,1);
     items = [{label:null,code:first}];
@@ -90,6 +104,6 @@ const csp = headers.find(rule => rule.source.endsWith(')/invite')).headers
     await page.waitForSelector('#entry');
     assert.equal(await page.inputValue('#entry'),'');
     assert(await page.isHidden('#share-card'));
-    console.log('Passed personal invites, device selection, guest priority, manual entry and anonymous use');
+    console.log('Passed six invite download pages, personal invites, device selection, guest priority, manual entry and anonymous use');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
