@@ -94,9 +94,23 @@ public final class TrendActivity extends Activity {
     private TextView title, source, summary, amount, dailyChange, startDate, endDate, retry;
     private ScrollView scroll;
     private LinearLayout column, assetHeading, candleReadout, periods;
-    private TextView backControl, themeControl, studyControl, drawControl, deleteLineControl;
+    private TextView backControl, themeControl, drawControl, deleteLineControl;
     private boolean drawing;
-    private final String[] studyNames = {"MA", "布林带", "量能", "MACD", "TD", "OI · 持仓量"};
+    // Preserve the stored mask independently of the shortcut order.
+    private enum Study {
+        MA(1, "MA"), BOLL(2, "布林带"), TD(TD_STUDY, "TD"),
+        VOL(4, "量能"), MACD(8, "MACD"), OI(32, "OI · 持仓量");
+
+        final int flag;
+        final String label;
+
+        Study(int flag, String label) {
+            this.flag = flag;
+            this.label = label;
+        }
+    }
+    private final TextView[] studyButtons = new TextView[Study.values().length];
+    private View studyDivider, studyBorder;
     private final ExecutorService statsWorker = Executors.newSingleThreadExecutor();
     private final Runnable statsRefresh = this::refreshStats;
     private final java.util.Map<Long, Double> openInterest = new java.util.HashMap<>();
@@ -201,6 +215,7 @@ public final class TrendActivity extends Activity {
         quoteStale = false;
         setChartVisible(false);
         readChartPreferences();
+        styleStudies();
         showAsset();
         load(range);
         readQuote();
@@ -397,8 +412,6 @@ public final class TrendActivity extends Activity {
         summary.setCompoundDrawablePadding(ui.dp(5));
         summary.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
         tools.addView(summary, new LinearLayout.LayoutParams(0, -2, 1));
-        studyControl = ui.button(IslandLanguage.text(this, "指标"), 12, this::chooseStudies);
-        tools.addView(studyControl);
         drawControl = ui.button(IslandLanguage.text(this, "画线"), 12, () -> setDrawing(!drawing));
         tools.addView(drawControl);
         deleteLineControl = ui.button("", 12, () -> plot.deleteSelectedLine());
@@ -432,8 +445,6 @@ public final class TrendActivity extends Activity {
         // Overlays do not participate in the vertical measurement of the header.
         FrameLayout chartSlot = new FrameLayout(this);
         chartFrame = new FrameLayout(this);
-        // Keep the price pane usable when both lower studies and TD are visible.
-        chartFrame.setMinimumHeight(ui.dp(240));
         plot = new Plot();
         chartFrame.addView(plot, new FrameLayout.LayoutParams(-1, -1));
         latestBadge = ui.column();
@@ -494,6 +505,9 @@ public final class TrendActivity extends Activity {
             params.leftMargin = params.rightMargin = ui.dp(row == header ? 4 : 14);
             row.setLayoutParams(params);
         }
+        studyBorder = new View(this);
+        column.addView(studyBorder, new LinearLayout.LayoutParams(-1, ui.dp(1)));
+        column.addView(createStudyBar(), new LinearLayout.LayoutParams(-1, ui.dp(44)));
         return scroll;
     }
 
@@ -681,21 +695,59 @@ public final class TrendActivity extends Activity {
         });
     }
 
-    private void chooseStudies() {
-        String[] labels = new String[MarketData.perpetual(id) ? studyNames.length : studyNames.length-1];
-        boolean[] selections = new boolean[labels.length];
-        for (int i = 0; i < labels.length; i++) {
-            labels[i] = IslandLanguage.text(this, studyNames[i]);
-            selections[i] = (studiesMask & (1 << i)) != 0;
+    private LinearLayout createStudyBar() {
+        LinearLayout bar = ui.row();
+        bar.setPadding(ui.dp(6), 0, ui.dp(6), 0);
+        for (Study study : Study.values()) {
+            if (study == Study.VOL) {
+                studyDivider = new View(this);
+                LinearLayout.LayoutParams divider = new LinearLayout.LayoutParams(ui.dp(1), ui.dp(15));
+                divider.leftMargin = divider.rightMargin = ui.dp(5);
+                bar.addView(studyDivider, divider);
+            }
+            TextView button = ui.button(study.name(), 13, () -> toggleStudy(study));
+            button.setContentDescription(IslandLanguage.text(this, study.label));
+            button.setPadding(0, 0, 0, 0);
+            button.setMinWidth(0);
+            button.setMaxLines(1);
+            button.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, TypedValue.COMPLEX_UNIT_SP);
+            bar.addView(button, new LinearLayout.LayoutParams(0, -1, 1));
+            studyButtons[study.ordinal()] = button;
         }
-        new AlertDialog.Builder(this).setTitle(IslandLanguage.text(this, "指标"))
-                .setMultiChoiceItems(labels, selections, (dialog, which, checked) -> {
-                    studiesMask = checked ? studiesMask | 1 << which : studiesMask & ~(1 << which);
-                    DisplayOptions.settings(this).edit().putInt("chart_studies/" + id, studiesMask).apply();
-                    styleTools();
-                    if (history != null) showHistory(plot.selected < 0 ? -1 : plot.points.get(plot.selected).time, true);
-                })
-                .setPositiveButton(android.R.string.ok, null).show();
+        return bar;
+    }
+
+    private void toggleStudy(Study study) {
+        studiesMask ^= study.flag;
+        if ((studiesMask & study.flag) != 0) {
+            if (study == Study.MA) studiesMask &= ~Study.BOLL.flag;
+            if (study == Study.BOLL) studiesMask &= ~Study.MA.flag;
+        }
+        DisplayOptions.settings(this).edit().putInt("chart_studies/" + id, studiesMask).apply();
+        styleStudies();
+        if (history != null && !plot.points.isEmpty()) {
+            if (study == Study.TD) plot.updateTD();
+            plot.updateScale();
+            plot.select(plot.selected);
+        }
+    }
+
+    private void styleStudies() {
+        studyBorder.setBackgroundColor(ui.border);
+        studyDivider.setBackgroundColor(ui.border);
+        for (Study study : Study.values()) {
+            TextView button = studyButtons[study.ordinal()];
+            boolean active = (studiesMask & study.flag) != 0;
+            button.setVisibility(study == Study.OI && !MarketData.perpetual(id) ? View.GONE : View.VISIBLE);
+            button.setSelected(active);
+            button.setTextColor(active ? ui.accent : ui.secondary);
+            button.setBackground(ui.interactive(Color.TRANSPARENT, 6, Color.TRANSPARENT));
+            button.setForeground(active ? new InsetDrawable(ui.background(ui.accent, 2, Color.TRANSPARENT),
+                    ui.dp(10), ui.dp(41), ui.dp(10), 0) : null);
+        }
+        // Let the page scroll on short displays instead of collapsing the price chart.
+        int panes = Integer.bitCount(studiesMask & (Study.VOL.flag | Study.OI.flag | Study.MACD.flag));
+        chartFrame.setMinimumHeight(ui.dp(240 + 54 * Math.max(0, panes - 1)));
     }
 
     private void styleTools() {
@@ -722,16 +774,7 @@ public final class TrendActivity extends Activity {
         }
         toolIcon(themeControl, theme, 20, ui.ink, false);
 
-        Path indicators = new Path();
-        indicators.moveTo(3, 20);
-        indicators.lineTo(21, 20);
-        indicators.moveTo(6, 16);
-        indicators.lineTo(6, 10);
-        indicators.moveTo(12, 16);
-        indicators.lineTo(12, 4);
-        indicators.moveTo(18, 16);
-        indicators.lineTo(18, 8);
-        toolIcon(studyControl, indicators, 17, studiesMask == 0 ? ui.ink : ui.accent, studiesMask != 0);
+        styleStudies();
 
         Path remove = new Path();
         remove.moveTo(4, 6);
@@ -770,10 +813,10 @@ public final class TrendActivity extends Activity {
         icon.setIntrinsicWidth(ui.dp(size));
         icon.setIntrinsicHeight(ui.dp(size));
         Configuration config = getResources().getConfiguration();
-        boolean labeled = button == studyControl || button == drawControl;
+        boolean labeled = button == drawControl;
         boolean compact = config.screenWidthDp < 330 * config.fontScale;
         if (labeled) {
-            String label = IslandLanguage.text(this, button == studyControl ? "指标" : active ? "正在画线" : "画线");
+            String label = IslandLanguage.text(this, active ? "正在画线" : "画线");
             button.setContentDescription(label);
             button.setText(compact ? "" : label);
             button.setSingleLine(true);
@@ -1401,6 +1444,14 @@ public final class TrendActivity extends Activity {
             double gap = Math.min(.33, Math.max(.17, (double) ui.dp(PRICE_BADGE_WIDTH + 18) / width));
             double extent = points.get(points.size() - 1).time - latestStart;
             return extent + Math.max(minGap / 2d, extent * gap / (1 - gap));
+        }
+
+        private void updateTD() {
+            tdCounts = null;
+            if ((studiesMask & TD_STUDY) == 0) return;
+            double[] closes = new double[points.size()];
+            for (int i = 0; i < closes.length; i++) closes[i] = points.get(i).close;
+            tdCounts = TdSequence.counts(closes);
         }
 
         void updateScale() {
